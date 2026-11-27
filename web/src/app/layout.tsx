@@ -6,6 +6,7 @@ import "@fontsource/vazirmatn/latin-700.css";
 import "@/styles/tokens.css";
 import "@/styles/base.css";
 import "@/styles/components.css";
+import "@/styles/shop.css";
 import "@/styles/admin.css";
 import { brand } from "@/lib/brand";
 

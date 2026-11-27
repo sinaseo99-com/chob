@@ -147,7 +147,7 @@ tr:hover .row-actions, tr:focus-within .row-actions { inline-size: auto; block-s
 
 /* تنظیمات */
 .nav-tab-wrapper { display: flex; flex-wrap: wrap; border-block-end: 1px solid var(--adm-border); margin-block-end: var(--space-3); }
-.nav-tab { padding: var(--space-2) var(--space-4); margin-inline-end: var(--space-1); background: var(--adm-border-soft); border: 1px solid var(--adm-border); border-block-end: 0; color: var(--adm-muted); font: inherit; cursor: pointer; margin-block-end: -1px; }
+.nav-tab { padding: var(--space-2) var(--space-4); margin-inline-end: var(--space-1); background: var(--adm-border-soft); border: 1px solid var(--adm-border); border-block-end: 0; color: var(--adm-text); font: inherit; cursor: pointer; margin-block-end: -1px; }
 .nav-tab:hover { background: var(--adm-surface); color: var(--adm-link-hover); }
 .nav-tab-active, .nav-tab-active:hover { background: var(--adm-bg); color: var(--adm-text); border-block-end: 1px solid var(--adm-bg); font-weight: var(--weight-bold); }
 .form-table { inline-size: 100%; min-inline-size: 0; border-collapse: collapse; }
@@ -198,3 +198,43 @@ tr:hover .row-actions, tr:focus-within .row-actions { inline-size: auto; block-s
   .regular-text, .form-table textarea { inline-size: 100%; }
 }
 @media (max-width: 48.8125em) { .wp-list-table tr.is-expanded td.column-primary ~ td { border-block-end: 0; } }
+
+/* ——— افزوده‌های وردپرسی/یوآستی ——— */
+.page-title-action { display: inline-block; margin-inline-start: var(--space-3); padding: var(--space-1) var(--space-3); border: 1px solid var(--adm-primary); border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: var(--weight-regular); text-decoration: none; color: var(--adm-primary); background: var(--adm-surface); }
+.page-title-action:hover { background: var(--adm-primary); color: var(--color-on-primary); }
+.adm-title-input { font-size: var(--text-lg); }
+.adm-permalink { margin-block: 0 var(--space-3); color: var(--adm-muted); font-size: var(--text-sm); }
+.adm-thumb { max-inline-size: 100%; block-size: auto; border: 1px solid var(--adm-border); }
+.adm-inline-form { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: end; margin-block: var(--space-3); }
+.adm-inline-form .field { margin: 0; min-inline-size: 0; }
+.adm-inline-form input, .adm-inline-form select { min-inline-size: 0; max-inline-size: 100%; }
+.dim-row { display: flex; gap: var(--space-3); border: 0; padding: 0; flex-wrap: wrap; }
+.dim-row input { inline-size: 6rem; }
+.color-row { display: inline-flex; align-items: center; gap: var(--space-2); }
+.color-row input[type="color"] { inline-size: 3rem; block-size: var(--tap-min); padding: 0; }
+.adm-media-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.adm-media-grid li { background: var(--adm-surface); border: 1px solid var(--adm-border); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; }
+.adm-media-grid img { inline-size: 100%; block-size: auto; aspect-ratio: 4/3; object-fit: cover; }
+.adm-media-name { overflow-wrap: anywhere; font-size: var(--text-xs); }
+.adm-menu-edit { list-style: none; padding: 0; margin: 0 0 var(--space-3); display: grid; gap: var(--space-2); }
+.adm-menu-edit > li { background: var(--adm-surface); border: 1px solid var(--adm-border); padding: var(--space-2) var(--space-3); display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.adm-menu-edit ul { inline-size: 100%; margin: 0; padding-inline-start: var(--space-5); color: var(--adm-muted); }
+.adm-menu-edit-actions { display: flex; gap: var(--space-1); }
+/* سئو */
+.seo-dot { display: inline-block; inline-size: 0.8rem; block-size: 0.8rem; border-radius: 50%; vertical-align: middle; background: var(--adm-muted); }
+.seo-good { background: var(--color-success); } .seo-ok { background: var(--color-warning); } .seo-bad { background: var(--color-danger); }
+.seo-bar { block-size: 0.4rem; background: var(--adm-border-soft); margin-block-start: var(--space-1); border-radius: 999px; overflow: hidden; }
+.seo-bar-fill { block-size: 100%; }
+.seo-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.seo-checks li { display: flex; gap: var(--space-2); align-items: baseline; }
+.seo-snippet { background: var(--color-surface); border: 1px solid var(--adm-border); border-radius: var(--radius-md); padding: var(--space-3); margin-block: var(--space-3); max-inline-size: 40rem; }
+.seo-snippet.is-mobile { max-inline-size: 22rem; }
+.seo-snippet-url { color: var(--color-text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.seo-snippet-title { color: var(--adm-link); font-size: var(--text-lg); line-height: var(--leading-tight); }
+.seo-snippet-desc { color: var(--color-text-muted); font-size: var(--text-sm); }
+.seo-preview-switch { border: 0; padding: 0; display: flex; gap: var(--space-4); }
+.seo-share { border: 1px solid var(--adm-border); background: var(--color-surface); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); max-inline-size: 28rem; }
+.seo-box textarea, .seo-box input:not([type="checkbox"]):not([type="radio"]), .seo-box select { max-inline-size: 100%; }
+.widefat input, .widefat textarea { inline-size: 100%; min-inline-size: 8rem; }
+.widefat th, .widefat td { position: relative; }
+.adm-table-wrap { max-inline-size: 100%; }

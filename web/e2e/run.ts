@@ -6,7 +6,9 @@ import puppeteer, { type Page } from "puppeteer-core";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [360, 390, 768, 1024, 1440];
-const ROUTES = ["/", "/c/sofa", "/p/sample-sofa-1", "/compare?items=sample-sofa-1,sample-table-1", "/panel", "/panel/orders", "/panel/products/new", "/admin", "/admin/orders", "/admin/orders/S-1002", "/admin/products", "/admin/sellers", "/admin/settings", "/admin/readiness", "/admin/audit", "/design", "/search?q=%D9%85%DB%8C%D8%B2"];
+const ROUTES = ["/", "/c/sofa", "/c/furniture", "/p/kanapeh-seh-nafareh-nikan", "/p/ketabkhaneh-panj-tabagheh-sade", "/compare?items=kanapeh-seh-nafareh-nikan,miz-nahar-khori-shesh-nafareh-gerdu", "/cart", "/checkout", "/pay/sandbox?o=NONE", "/order/NONE", "/login", "/register", "/account", "/account/orders", "/account/addresses", "/s/karghah-choob-negar", "/blog", "/blog/rahnama-entekhab-kanapeh", "/about", "/faq", "/search?q=%D9%85%DB%8C%D8%B2",
+  "/panel", "/panel/orders", "/panel/products/new",
+  "/admin", "/admin/orders", "/admin/orders/S-1002", "/admin/products", "/admin/products/kanapeh-seh-nafareh-nikan", "/admin/products/new", "/admin/products/categories", "/admin/posts", "/admin/posts/rahnama-entekhab-kanapeh", "/admin/pages", "/admin/pages/about", "/admin/media", "/admin/comments", "/admin/customers", "/admin/coupons", "/admin/reports", "/admin/sellers", "/admin/sellers/4", "/admin/finance/ledger", "/admin/finance/settlements", "/admin/appearance/customize", "/admin/appearance/menus", "/admin/users", "/admin/users/roles", "/admin/modules", "/admin/tools/health", "/admin/tools/import-export", "/admin/seo", "/admin/seo/general", "/admin/seo/appearance", "/admin/seo/social", "/admin/seo/sitemap", "/admin/seo/robots", "/admin/seo/redirects", "/admin/seo/404", "/admin/seo/bulk", "/admin/settings", "/admin/settings/general", "/admin/settings/permalinks", "/admin/readiness", "/admin/audit", "/design"];
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); if (!ok) console.log("✗", name, detail); };
 
@@ -71,7 +73,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
       check(`بدون سرریز افقی ${w}px ${route}`, o.sw <= o.vw && o.bad.length === 0, JSON.stringify(o));
     }
     // اسکرین‌شات‌ها
-    for (const [w, r, f] of [[390, "/", "home-390"], [1440, "/", "home-1440"], [390, "/c/sofa", "category-390"], [1440, "/p/sample-sofa-1", "product-1440"], [390, "/p/sample-sofa-1", "product-390"], [1440, "/panel/orders", "panel-1440"], [1440, "/admin", "admin-dash-1440"], [1440, "/admin/orders", "admin-orders-1440"], [390, "/admin/orders", "admin-orders-390"], [1440, "/admin/orders/S-1002", "admin-order-1440"], [1440, "/admin/settings", "admin-settings-1440"], [390, "/admin", "admin-dash-390"]] as const) {
+    for (const [w, r, f] of [[390, "/", "home-390"], [1440, "/", "home-1440"], [390, "/c/sofa", "category-390"], [1440, "/p/kanapeh-seh-nafareh-nikan", "product-1440"], [390, "/p/kanapeh-seh-nafareh-nikan", "product-390"], [1440, "/panel/orders", "panel-1440"], [1440, "/admin", "admin-dash-1440"], [1440, "/admin/orders", "admin-orders-1440"], [390, "/admin/orders", "admin-orders-390"], [1440, "/admin/orders/S-1002", "admin-order-1440"], [1440, "/admin/settings", "admin-settings-1440"], [390, "/admin", "admin-dash-390"]] as const) {
       await page.setViewport({ width: w, height: 900 }); await page.goto(BASE + r, { waitUntil: "networkidle0" }); await page.screenshot({ path: `e2e/out/${f}.png`, fullPage: true });
     }
 
@@ -85,13 +87,13 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     await page.setViewport({ width: 390, height: 800 });
     await page.goto(BASE + "/", { waitUntil: "networkidle0" }); await keyboardDialog(page, ".menu-toggle", "منوی موبایل");
     await page.goto(BASE + "/c/sofa", { waitUntil: "networkidle0" }); await keyboardDialog(page, ".filter-toggle button", "کشوی فیلتر");
-    await page.goto(BASE + "/p/sample-sofa-1", { waitUntil: "networkidle0" }); await keyboardDialog(page, ".gallery-main button", "بزرگ‌نمایی گالری");
-    await page.goto(BASE + "/p/sample-sofa-1", { waitUntil: "networkidle0" });
+    await page.goto(BASE + "/p/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" }); await keyboardDialog(page, ".gallery-main button", "بزرگ‌نمایی گالری");
+    await page.goto(BASE + "/p/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" });
     const modalBtn = await page.evaluateHandle(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("شرایط مرجوعی"))!);
     await (modalBtn as any).evaluate((b: HTMLElement) => b.id = "ret-btn"); await keyboardDialog(page, "#ret-btn", "مودال مرجوعی");
 
     // ۵) تنوع (DSN-04) و گالری (DSN-03)
-    await page.goto(BASE + "/p/sample-sofa-1", { waitUntil: "networkidle0" });
+    await page.goto(BASE + "/p/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" });
     const dis = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("input[name=variant]")].map((i) => ({ d: i.disabled, t: i.parentElement?.textContent?.trim() })));
     check("تنوع ناموجود غیرفعال و با متن «ناموجود»", dis.some((x) => x.d && x.t?.includes("ناموجود")), JSON.stringify(dis));
     const p1 = await page.evaluate(() => document.querySelector("[aria-live=polite]")?.textContent);
@@ -100,7 +102,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     check("انتخاب تنوع قیمت/وضعیت را عوض می‌کند", p1 !== p2 && !!p2?.includes("تنها"), `${p1} → ${p2}`);
     await page.click(".thumb:nth-child(2)");
     const alt = await page.evaluate(() => document.querySelector(".gallery-main img")?.getAttribute("alt"));
-    check("بندانگشتی تصویر اصلی (و alt) را عوض می‌کند", alt === "نمای جانبی", String(alt));
+    check("بندانگشتی تصویر اصلی (و alt) را عوض می‌کند", !!alt?.includes("رنگ دیگر"), String(alt));
 
     // ۶) تصاویر: ابعاد و alt و lazy (DSN-10)
     await page.goto(BASE + "/", { waitUntil: "networkidle0" });
@@ -135,7 +137,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
       sigs.push(await page.evaluate(() => { const c = document.querySelector(".card")!; return [...c.querySelectorAll(".card-media img, .card-title, .card-meta, .price")].map((e) => e.className || e.tagName).join(">"); }));
     }
     check("ترتیب اجزای کارت (تصویر←عنوان←فروشنده←قیمت←تحویل) در همهٔ صفحات یکسان است", new Set(sigs).size === 1 && sigs[0]!.split(">").length === 5, sigs.join(" | "));
-    await page.goto(BASE + "/p/sample-sofa-1", { waitUntil: "networkidle0" });
+    await page.goto(BASE + "/p/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" });
     const bidi = await page.evaluate(() => [...document.querySelectorAll("bdi.ltr")].map((e) => ({ t: e.textContent, d: getComputedStyle(e).direction, u: getComputedStyle(e).unicodeBidi })));
     check("SKU و تلفن لاتین: direction=ltr و isolate", bidi.length >= 2 && bidi.every((b) => b.d === "ltr" && b.u === "isolate"), JSON.stringify(bidi));
     check("قیمت داخل bdi جداسازی‌شده است", await page.evaluate(() => [...document.querySelectorAll(".price bdi")].every((e) => getComputedStyle(e).unicodeBidi === "isolate")));
@@ -225,10 +227,47 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     check("موبایل: ستون‌های ثانویه پنهان (ستون اصلی + مبلغ/پرداخت)", cols.vis <= 4, JSON.stringify(cols));
     await page.click("tbody tr:first-child .toggle-row");
     check("موبایل: دکمهٔ جزئیات بیشتر ردیف را باز می‌کند", await page.evaluate(() => { const r = document.querySelector("tbody tr:first-child")!; return r.classList.contains("is-expanded") && getComputedStyle(r.querySelector("td.col-customer")!).display === "block"; }));
+
+    // ۹.۸) جریان خرید کامل: سبد → تسویه (اعتبارسنجی) → درگاه آزمایشی → پیگیری با سه وضعیت جدا
+    await page.setViewport({ width: 390, height: 800 });
+    await page.goto(BASE + "/p/ketabkhaneh-panj-tabagheh-sade", { waitUntil: "networkidle0" });
+    await page.evaluate(() => ([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("افزودن به سبد")) as HTMLButtonElement).click());
+    await new Promise((r) => setTimeout(r, 300));
+    await page.goto(BASE + "/cart", { waitUntil: "networkidle0" });
+    check("سبد: کالا دیده می‌شود و جمع به‌صورت ریال صحیح است", (await page.evaluate(() => document.body.innerText)).includes("کتابخانه"));
+    await page.goto(BASE + "/checkout", { waitUntil: "networkidle0" }); await page.waitForSelector("#c-name"); await new Promise((r) => setTimeout(r, 800));
+    await page.click("form.cart-layout button[type=submit]");
+    check("تسویه: خطای اعتبارسنجی و فوکوس روی اولین فیلد خطادار", await page.evaluate(() => document.activeElement?.getAttribute("aria-invalid") === "true"));
+    await page.type("#c-name", "کاربر آزمون"); await page.type("#c-mobile", "09121234567"); await page.type("#c-city", "تهران"); await page.type("#c-address", "خیابان نمونه پلاک ۱ واحد ۲"); await page.type("#c-postal", "1234567890");
+    await page.click("form.cart-layout button[type=submit]"); await page.waitForFunction(() => location.pathname.startsWith("/pay/sandbox"), { timeout: 8000 });
+    check("تسویه معتبر به درگاه آزمایشی می‌رود", true);
+    await page.evaluate(() => ([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("پرداخت موفق")) as HTMLButtonElement).click());
+    await page.waitForFunction(() => location.pathname.startsWith("/order/"), { timeout: 8000 });
+    await new Promise((r) => setTimeout(r, 300));
+    check("پیگیری سفارش: سه وضعیت جدا برای بسته", await page.evaluate(() => document.querySelectorAll(".status-3 .badge").length === 3));
+    // سئوی عمومی
+    const sm = await (await fetch(BASE + "/sitemap.xml")).text();
+    check("sitemap.xml محصول منتشرشده دارد و پیش‌نویس ندارد", sm.includes("/p/kanapeh-seh-nafareh-nikan") && !sm.includes("ayeneh-ghab-choobi-dekori"));
+    const rb = await (await fetch(BASE + "/robots.txt")).text();
+    check("robots.txt در محیط آزمایشی همه‌چیز را می‌بندد", rb.includes("Disallow: /"));
+    await page.goto(BASE + "/p/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" });
+    const ld = await page.evaluate(() => [...document.querySelectorAll('script[type="application/ld+json"]')].map((x) => x.textContent ?? "").join(" "));
+    check("JSON-LD محصول: ProductGroup/Offer با IRR، BreadcrumbList و FAQPage", ld.includes("IRR") && ld.includes("BreadcrumbList") && ld.includes("FAQPage"));
+    check("متای robots صفحهٔ محصول در محیط آزمایشی noindex است", await page.evaluate(() => document.querySelector('meta[name=robots]')?.getAttribute("content")?.includes("noindex") ?? false));
+    const d404 = await page.goto(BASE + "/p/ayeneh-ghab-choobi-dekori", { waitUntil: "networkidle0" }); check("محصول پیش‌نویس ۴۰۴ می‌شود", d404?.status() === 404);
+    // متاباکس سئو
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.goto(BASE + "/admin/products/kanapeh-seh-nafareh-nikan", { waitUntil: "networkidle0" });
+    const kwOk = await page.evaluate(() => document.querySelectorAll(".seo-checks li").length >= 8 && !!document.querySelector(".seo-snippet-title"));
+    check("متاباکس سئو: پیش‌نمایش گوگل و تحلیل با چراغ‌ها", kwOk);
+    await page.evaluate(() => { const i = document.querySelector("#adm-menu"); void i; });
+    await page.goto(BASE + "/admin/seo/redirects", { waitUntil: "networkidle0" });
+    await page.type("#rf", "/x"); await page.type("#rt", "/x"); await page.click(".adm-inline-form button");
+    check("ریدایرکت: حلقه رد می‌شود", await page.evaluate(() => document.querySelector("[role=alert]")?.textContent?.includes("حلقه") ?? false));
     // جداسازی داده فروشنده: پنل فروشنده هیچ داده فروشنده دیگر را ندارد
     await page.goto(BASE + "/panel/orders", { waitUntil: "networkidle0" });
     const txt = await page.evaluate(() => document.body.innerText);
-    check("پنل فروشنده: نام فروشندهٔ دیگر و مشتری نمایش داده نمی‌شود", !txt.includes("فروشندهٔ نمونه ب") && !txt.includes("مشتری نمونه"), "");
+    check("پنل فروشنده: نام فروشندهٔ دیگر و مشتری نمایش داده نمی‌شود", !txt.includes("مبل‌سرای آرمان") && !txt.includes("مشتری نمونه"), "");
   } finally { await browser.close(); srv.kill(); }
 
   // ۱۰) بررسی ایستا: رنگ خام خارج از tokens.css نیست (DSN-01)

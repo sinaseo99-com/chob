@@ -1,0 +1,5 @@
+import { DataTable, type Col } from "@/components/admin/DataTable";
+import { catRows } from "@/lib/admin-data2";
+export const metadata = { title: "دسته‌بندی محصولات" };
+const columns: Col[] = [{ key: "name", title: "نام", primary: true, sortable: true }, { key: "slug", title: "نامک", type: "id", low: true }, { key: "parent", title: "والد", low: true, sortable: true }, { key: "description", title: "توضیح", low: true }, { key: "count", title: "تعداد", type: "number", sortable: true }];
+export default function Cats() { return (<><h1>دسته‌بندی محصولات</h1><p className="adm-lead">دسته‌ها درختی‌اند (والد/فرزند) و در منوی فروشگاه و مسیر breadcrumb و JSON-LD استفاده می‌شوند.</p><DataTable id="cats" caption="دسته‌ها" itemNoun="دسته" columns={columns} rows={catRows} searchKeys={["name", "slug"]} searchLabel="جستجوی دسته:" emptyTitle="دسته‌ای نیست." bulk={[{ value: "delete", label: "حذف" }]} rowActions={[{ label: "ویرایش", note: "فرم ویرایش دسته در بستهٔ ۲ است." }, { label: "نمایش", href: "/c/{id}" }]} /></>); }

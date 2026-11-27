@@ -1,0 +1,3 @@
+import { roles } from "@/lib/admin-data2";
+export const metadata = { title: "نقش‌ها" };
+export default function Roles() { return (<><h1>نقش‌ها و دسترسی‌ها</h1><p className="adm-lead">اصل کمترین دسترسی. تنظیمات مالی فقط مدیر کل و نقش مالی؛ پشتیبان فقط‌خواندنی.</p><div className="adm-table-wrap" role="region" aria-label="نقش‌ها" tabIndex={0}><table className="widefat striped"><caption className="sr-only">نقش‌ها</caption><thead><tr><th scope="col">نقش</th><th scope="col">توان</th></tr></thead><tbody>{roles.map((r) => <tr key={r.key}><th scope="row">{r.label}</th><td>{r.caps}</td></tr>)}</tbody></table></div></>); }

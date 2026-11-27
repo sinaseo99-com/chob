@@ -13,6 +13,7 @@ export function CompareTable({ items }: { items: Product[] }) {
     ["ضمانت (ماه)", (p) => <bdi className="num">{formatNumber(p.warrantyMonths)}</bdi>],
     ["تحویل", (p) => p.delivery],
     ["فروشنده", (p) => `${p.sellerName} (${p.sellerCity})`],
+    ["وزن (کیلوگرم)", (p) => <bdi className="num">{formatNumber(p.weightKg)}</bdi>],
   ];
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label="جدول مقایسه، با کیبورد قابل پیمایش">

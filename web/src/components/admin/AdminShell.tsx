@@ -48,7 +48,7 @@ export function AdminShell({ area, home, menu, userLabel, newLinks = [], childre
       <nav ref={navRef} id="adm-menu" className="adm-menu" aria-label={`منوی ${area}`}>
         <ul>
           {menu.map((m) => {
-            const cur = isCurrent(m.href); const hasSub = !!m.children?.length;
+            const cur = isCurrent(m.href) || (m.href !== home && !!m.children?.some((c) => path === c.href || path.startsWith(c.href + "/"))); const hasSub = !!m.children?.length;
             return (
               <li key={m.href} className={`adm-item${cur ? " is-current" : ""}${hasSub ? " has-sub" : ""}${m.separatorBefore ? " sep" : ""}`}>
                 <Link href={m.href} aria-current={path === m.href ? "page" : undefined}>

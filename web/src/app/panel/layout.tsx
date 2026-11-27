@@ -10,5 +10,5 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     { href: "/panel/orders", label: "سفارش‌ها", icon: "orders", badge: attention },
     { href: "/panel/products/new", label: "کالای جدید", icon: "products", children: [{ href: "/panel/products/new", label: "افزودن کالا (فرم نمونه)" }] },
   ];
-  return <AdminShell area="پنل فروشنده" home="/panel" menu={menu} userLabel="فروشندهٔ نمونه الف" newLinks={[{ href: "/panel/products/new", label: "کالا" }]}>{children}</AdminShell>;
+  return <AdminShell area="پنل فروشنده" home="/panel" menu={menu} userLabel="کارگاه چوب‌نگار" newLinks={[{ href: "/panel/products/new", label: "کالا" }]}>{children}</AdminShell>;
 }

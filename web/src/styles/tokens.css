@@ -5,22 +5,22 @@
  */
 :root {
   /* رنگ‌های برند (نمونه، قابل تغییر) */
-  --brand-50: #f3f6f1;
-  --brand-100: #e1eadb;
-  --brand-500: #4a6b3a;
-  --brand-600: #3d5a2f;
-  --brand-700: #2f4524;
-  --accent-500: #b4672b;
-  --accent-700: #8a4c1b;
+  --brand-50: #eef3ef;
+  --brand-100: #d5dfd7;
+  --brand-500: #2f5c4b;
+  --brand-600: #24483b;
+  --brand-700: #18372c;
+  --accent-500: #a66a3f;
+  --accent-700: #8b4b24;
 
   /* خنثی */
   --neutral-0: #ffffff;
-  --neutral-50: #f7f6f4;
-  --neutral-100: #eceae6;
-  --neutral-300: #c9c5bd;
-  --neutral-500: #77726a;
-  --neutral-700: #403c36;
-  --neutral-900: #1d1b18;
+  --neutral-50: #f7f5f1;
+  --neutral-100: #efede7;
+  --neutral-300: #dedcd5;
+  --neutral-500: #5e665c;
+  --neutral-700: #424a40;
+  --neutral-900: #20251f;
 
   /* معنایی (نسبت تضاد ≥ 4.5 روی سطح مربوط؛ آزمون axe) */
   --color-bg: var(--neutral-50);
@@ -33,45 +33,45 @@
   --color-primary-hover: var(--brand-700);
   --color-on-primary: var(--neutral-0);
   --color-accent: var(--accent-700);
-  --color-focus: #1a56c4;
-  --color-danger: #a4262c;
-  --color-danger-bg: #fcebec;
-  --color-success: #1d6b3a;
-  --color-success-bg: #e6f4ea;
-  --color-warning: #7a4e00;
+  --color-focus: #a66a3f;
+  --color-danger: #b3261e;
+  --color-danger-bg: #fbe9e7;
+  --color-success: #21714a;
+  --color-success-bg: #e3f1e9;
+  --color-warning: #8a5700;
   --color-warning-bg: #fff4d6;
   --color-sample-bg: #fff4d6;
   --color-sample-text: #5c3b00;
   --color-overlay: rgb(29 27 24 / 0.55);
 
   /* پنل‌ها (مدیریت/فروشنده) — الگوی مدیریت وردپرس؛ مقادیر نمونه و قابل تغییرند */
-  --adm-bar: #1d2327;
-  --adm-menu: #1d2327;
-  --adm-menu-hover: #2c3338;
-  --adm-menu-hover-text: #72aee6;
-  --adm-menu-text: #f0f0f1;
-  --adm-menu-muted: #c3c4c7;
-  --adm-current: #2271b1;
+  --adm-bar: #18372c;
+  --adm-menu: #24483b;
+  --adm-menu-hover: #18372c;
+  --adm-menu-hover-text: #f0d9c4;
+  --adm-menu-text: #f7f5f1;
+  --adm-menu-muted: #d5dfd7;
+  --adm-current: #8b4b24;
   --adm-current-text: #ffffff;
-  --adm-count: #b32d2e;
-  --adm-bg: #f0f0f1;
+  --adm-count: #b3261e;
+  --adm-bg: #f7f5f1;
   --adm-surface: #ffffff;
-  --adm-stripe: #f6f7f7;
-  --adm-border: #c3c4c7;
-  --adm-border-soft: #dcdcde;
-  --adm-text: #1d2327;
-  --adm-muted: #50575e;
-  --adm-link: #135e96;
-  --adm-link-hover: #0a4b78;
-  --adm-button-bg: #f6f7f7;
-  --adm-button-text: #0a4b78;
-  --adm-button-border: #2271b1;
-  --adm-primary: #2271b1;
-  --adm-primary-hover: #135e96;
-  --adm-notice-ok: #1d6b3a;
-  --adm-notice-err: #a4262c;
-  --color-info: #0a4b78;
-  --color-info-bg: #e5f1fa;
+  --adm-stripe: #faf9f6;
+  --adm-border: #c9c5bb;
+  --adm-border-soft: #dedcd5;
+  --adm-text: #20251f;
+  --adm-muted: #5e665c;
+  --adm-link: #205542;
+  --adm-link-hover: #8b4b24;
+  --adm-button-bg: #ffffff;
+  --adm-button-text: #24483b;
+  --adm-button-border: #24483b;
+  --adm-primary: #24483b;
+  --adm-primary-hover: #18372c;
+  --adm-notice-ok: #21714a;
+  --adm-notice-err: #b3261e;
+  --color-info: #18372c;
+  --color-info-bg: #e4ece6;
   --adm-bar-h: 2rem;
   --adm-menu-w: 10rem;
   --adm-menu-w-folded: 2.5rem;

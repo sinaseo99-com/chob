@@ -1,0 +1,5 @@
+import { DataTable, type Col } from "@/components/admin/DataTable";
+import { customers } from "@/lib/admin-data2";
+export const metadata = { title: "مشتریان" };
+const columns: Col[] = [{ key: "name", title: "نام", primary: true, sortable: true }, { key: "id", title: "شناسه", type: "id", low: true }, { key: "city", title: "شهر", sortable: true, low: true }, { key: "orders", title: "سفارش", type: "number", sortable: true }, { key: "spent", title: "پرداخت‌شده", type: "money", sortable: true }, { key: "last", title: "آخرین سفارش", type: "date", sortable: true, low: true }];
+export default function Cust() { return (<><h1>مشتریان <span className="badge badge-sample">نمونه</span></h1><p className="adm-lead">اطلاعات تماس مشتری فقط در پنل مدیر دیده می‌شود؛ فروشنده فقط شهر و سفارش خودش را می‌بیند.</p><DataTable id="cust" caption="مشتریان" itemNoun="مشتری" columns={columns} rows={customers as never} searchKeys={["name", "city"]} searchLabel="جستجوی مشتری:" emptyTitle="مشتری‌ای نیست." rowActions={[{ label: "سفارش‌ها", href: "/admin/orders" }]} /></>); }
