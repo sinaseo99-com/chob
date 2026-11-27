@@ -27,7 +27,7 @@ export function SandboxGateway() {
       <p className="badge badge-sample">درگاه آزمایشی — پول واقعی جابه‌جا نمی‌شود</p>
       <h1>پرداخت سفارش <bdi className="ltr">{o.id}</bdi></h1>
       <p>مبلغ قابل پرداخت: <strong><M r={o.payNow} /></strong></p>
-      <div className="modal-actions"><button className="btn btn-primary" onClick={() => finish("paid")}>پرداخت موفق (آزمایشی)</button><button className="btn btn-secondary" onClick={() => finish("failed")}>پرداخت ناموفق (آزمایشی)</button><Link className="btn btn-ghost" href="/cart">انصراف و بازگشت</Link></div>
+      <div className="modal-actions"><button className="btn btn-accent" onClick={() => finish("paid")}>پرداخت موفق (آزمایشی)</button><button className="btn btn-secondary" onClick={() => finish("failed")}>پرداخت ناموفق (آزمایشی)</button><Link className="btn btn-ghost" href="/cart">انصراف و بازگشت</Link></div>
       <p className="field-hint">در سیستم واقعی، نتیجهٔ مرورگر هیچ اعتباری ندارد و فقط استعلام سرور از درگاه و وب‌هوک یکتا ملاک است.</p>
     </div>
   );

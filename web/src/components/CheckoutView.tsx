@@ -69,7 +69,7 @@ export function CheckoutView() {
       <aside className="summary" aria-label="خلاصه و پرداخت">
         <h2>خلاصه</h2>
         <dl className="dl2"><dt>کالاها</dt><dd><M r={g.items} /></dd><dt>ارسال</dt><dd><M r={g.shipping} /></dd>{g.discount > 0n && <><dt>تخفیف</dt><dd>−<M r={g.discount} /></dd></>}<dt>جمع کل</dt><dd><M r={g.total} /></dd><dt><strong>پرداخت اکنون</strong></dt><dd><strong><M r={payNow} /></strong></dd></dl>
-        <button className="btn btn-primary block" type="submit">ثبت سفارش و رفتن به درگاه آزمایشی</button>
+        <button className="btn btn-accent block" type="submit">ثبت سفارش و رفتن به درگاه آزمایشی</button>
         <p className="field-hint">درگاه واقعی وصل نیست؛ صفحهٔ بعد «درگاه آزمایشی» است و هیچ پولی جابه‌جا نمی‌شود. <Link href="/cart">بازگشت به سبد</Link></p>
       </aside>
     </form>

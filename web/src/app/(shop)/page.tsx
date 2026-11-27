@@ -16,7 +16,7 @@ export default function Home() {
         <div className="hero-text">
           <h1 id="h">{brand.tagline}</h1>
           <p>کاناپه، میز، کتابخانه و تخت‌خواب از چوب طبیعی؛ با ارسال به سراسر کشور و ضمانت اصالت.</p>
-          <p><Link className="btn btn-accent" href="/c/furniture">مشاهدهٔ مبلمان</Link> <Link className="btn btn-light" href="/c/table">میزها</Link></p>
+          <p><Link className="btn btn-accent" href="/c/furniture">مشاهدهٔ مبلمان</Link> <Link className="btn btn-secondary" href="/c/table">میزها</Link></p>
         </div>
         <img className="hero-img" src="/sample/hero.svg" alt="" width={1200} height={520} fetchPriority="high" />
       </section>

@@ -3,10 +3,10 @@ import os
 OUT = os.path.join(os.path.dirname(__file__), "..", "web", "public", "sample")
 os.makedirs(OUT, exist_ok=True)
 W, H = 800, 600
-def svg(body, bg="#efede7", floor="#e1ddd2"):
+def svg(body, bg="#f6efe4", floor="#e8dccb"):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img">'
             f'<rect width="{W}" height="{H}" fill="{bg}"/><rect y="430" width="{W}" height="170" fill="{floor}"/>'
-            f'<ellipse cx="400" cy="470" rx="250" ry="20" fill="#20251f" opacity=".10"/>{body}</svg>')
+            f'<ellipse cx="400" cy="470" rx="250" ry="20" fill="#2a2723" opacity=".10"/>{body}</svg>')
 def shade(hexc, f):
     h = hexc.lstrip("#"); r, g, b = [int(h[i:i+2], 16) for i in (0, 2, 4)]
     r, g, b = [max(0, min(255, int(c * f))) for c in (r, g, b)]
@@ -72,7 +72,7 @@ for slug, kind, c, w in P:
     f = KINDS[kind]
     open(f"{OUT}/{slug}-1.svg", "w").write(svg(f(c, w)))
     open(f"{OUT}/{slug}-2.svg", "w").write(svg(f(shade(c, 1.25), shade(w, 1.15)), bg="#e4ece6", floor="#d5dfd7"))
-    open(f"{OUT}/{slug}-3.svg", "w").write(svg(f'<g transform="translate(-260 -190) scale(1.65)">{f(c, w)}</g>', bg="#f7f5f1", floor="#efede7"))
+    open(f"{OUT}/{slug}-3.svg", "w").write(svg(f'<g transform="translate(-260 -190) scale(1.65)">{f(c, w)}</g>', bg="#f7f5f1", floor="#f6efe4"))
 # دسته‌ها، بنر، وبلاگ، لوگوی فروشنده
 def card(name, color, kind):
     return svg(KINDS[kind](color, shade(color, .75)), bg="#e4ece6", floor="#d5dfd7")
@@ -80,9 +80,9 @@ for n, col, k in [("cat-sofa", "#8a8f98", "sofa"), ("cat-table", "#7a5230", "tab
     open(f"{OUT}/{n}.svg", "w").write(card(n, col, k))
 for n, col, k in [("blog-1", "#8a8f98", "sofa"), ("blog-2", "#7a5230", "table"), ("blog-3", "#2f5c4b", "armchair")]:
     open(f"{OUT}/{n}.svg", "w").write(card(n, col, k))
-hero = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img"><rect width="1200" height="520" fill="#24483b"/>'
-        f'<rect y="390" width="1200" height="130" fill="#18372c"/><g transform="translate(560 40) scale(.95)">{sofa("#d5c7b0", "#a66a3f")}</g>'
-        f'<g transform="translate(180 120) scale(.55)">{shelf("#a66a3f", "#e3d7c3")}</g><circle cx="1010" cy="120" r="70" fill="#a66a3f" opacity=".25"/></svg>')
+hero = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img"><rect width="1200" height="520" fill="#ece2d3"/>'
+        f'<rect y="390" width="1200" height="130" fill="#e1d3bd"/><g transform="translate(560 40) scale(.95)">{sofa("#7f9a8a", "#8b5a35")}</g>'
+        f'<g transform="translate(180 120) scale(.55)">{shelf("#c8683f", "#b98a5e")}</g><circle cx="1010" cy="120" r="70" fill="#f7e6de"/></svg>')
 open(f"{OUT}/hero.svg", "w").write(hero)
 for old in ("sofa", "table", "shelf", "bed"):
     p = f"{OUT}/{old}.svg"

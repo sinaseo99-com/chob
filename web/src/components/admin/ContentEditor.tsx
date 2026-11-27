@@ -76,7 +76,7 @@ export function ContentEditor({ init }: { init: EditorInit }) {
               </div>
             </Postbox>
           )}
-          <Postbox title="سئو (هم‌ارز Yoast)"><SeoMetabox kind={kindT} title={f.title} excerpt={f.excerpt || f.body.slice(0, 160)} category={f.category} body={f.body} initial={seo} onChange={setSeo} /></Postbox>
+          <Postbox title="سئو (هم‌ارز Yoast)"><SeoMetabox kind={kindT} title={f.title} excerpt={f.excerpt || f.body.slice(0, 160)} category={init.categories.find(([v]) => v === f.category)?.[1] ?? f.category} body={f.body} initial={seo} onChange={setSeo} /></Postbox>
         </div>
         <aside aria-label="تنظیمات انتشار">
           <Postbox title="انتشار">

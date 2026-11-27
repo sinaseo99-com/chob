@@ -5,22 +5,27 @@
  */
 :root {
   /* رنگ‌های برند (نمونه، قابل تغییر) */
-  --brand-50: #eef3ef;
-  --brand-100: #d5dfd7;
-  --brand-500: #2f5c4b;
-  --brand-600: #24483b;
-  --brand-700: #18372c;
-  --accent-500: #a66a3f;
-  --accent-700: #8b4b24;
+  --brand-50: #f0f4ef;
+  --brand-100: #dbe5d9;
+  --brand-500: #4a6e5d;
+  --brand-600: #3b5d4e;
+  --brand-700: #2b463a;
+  --accent-500: #c8683f;
+  --accent-700: #a9482a;
 
   /* خنثی */
   --neutral-0: #ffffff;
-  --neutral-50: #f7f5f1;
-  --neutral-100: #efede7;
-  --neutral-300: #dedcd5;
-  --neutral-500: #5e665c;
-  --neutral-700: #424a40;
-  --neutral-900: #20251f;
+  --neutral-50: #fbf8f3;
+  --neutral-100: #f4eee5;
+  --neutral-300: #e4d9ca;
+  --neutral-500: #6a6157;
+  --neutral-700: #4f4840;
+  --neutral-900: #2a2723;
+
+  /* مکمل‌های محدود (فقط کم‌کاربرد: نشان‌ها و زمینه‌های ملایم) */
+  --blush-100: #f7e6de;
+  --butter-100: #f8efd0;
+  --oat-200: #ece2d3;
 
   /* معنایی (نسبت تضاد ≥ 4.5 روی سطح مربوط؛ آزمون axe) */
   --color-bg: var(--neutral-50);
@@ -33,7 +38,7 @@
   --color-primary-hover: var(--brand-700);
   --color-on-primary: var(--neutral-0);
   --color-accent: var(--accent-700);
-  --color-focus: #a66a3f;
+  --color-focus: #a9482a;
   --color-danger: #b3261e;
   --color-danger-bg: #fbe9e7;
   --color-success: #21714a;
@@ -42,36 +47,36 @@
   --color-warning-bg: #fff4d6;
   --color-sample-bg: #fff4d6;
   --color-sample-text: #5c3b00;
-  --color-overlay: rgb(29 27 24 / 0.55);
+  --color-overlay: rgb(42 39 35 / 0.5);
 
   /* پنل‌ها (مدیریت/فروشنده) — الگوی مدیریت وردپرس؛ مقادیر نمونه و قابل تغییرند */
-  --adm-bar: #18372c;
-  --adm-menu: #24483b;
-  --adm-menu-hover: #18372c;
-  --adm-menu-hover-text: #f0d9c4;
-  --adm-menu-text: #f7f5f1;
-  --adm-menu-muted: #d5dfd7;
-  --adm-current: #8b4b24;
+  --adm-bar: #2b463a;
+  --adm-menu: #3b5d4e;
+  --adm-menu-hover: #2b463a;
+  --adm-menu-hover-text: #f7e6de;
+  --adm-menu-text: #fbf8f3;
+  --adm-menu-muted: #dbe5d9;
+  --adm-current: #a9482a;
   --adm-current-text: #ffffff;
   --adm-count: #b3261e;
-  --adm-bg: #f7f5f1;
+  --adm-bg: #fbf8f3;
   --adm-surface: #ffffff;
-  --adm-stripe: #faf9f6;
-  --adm-border: #c9c5bb;
-  --adm-border-soft: #dedcd5;
-  --adm-text: #20251f;
-  --adm-muted: #5e665c;
-  --adm-link: #205542;
-  --adm-link-hover: #8b4b24;
+  --adm-stripe: #fdfbf7;
+  --adm-border: #d9cdbb;
+  --adm-border-soft: #e4d9ca;
+  --adm-text: #2a2723;
+  --adm-muted: #6a6157;
+  --adm-link: #3b5d4e;
+  --adm-link-hover: #a9482a;
   --adm-button-bg: #ffffff;
-  --adm-button-text: #24483b;
-  --adm-button-border: #24483b;
-  --adm-primary: #24483b;
-  --adm-primary-hover: #18372c;
+  --adm-button-text: #3b5d4e;
+  --adm-button-border: #3b5d4e;
+  --adm-primary: #3b5d4e;
+  --adm-primary-hover: #2b463a;
   --adm-notice-ok: #21714a;
   --adm-notice-err: #b3261e;
-  --color-info: #18372c;
-  --color-info-bg: #e4ece6;
+  --color-info: #2b463a;
+  --color-info-bg: #f0f4ef;
   --adm-bar-h: 2rem;
   --adm-menu-w: 10rem;
   --adm-menu-w-folded: 2.5rem;
@@ -99,12 +104,19 @@
   --weight-regular: 400;
   --weight-bold: 700;
 
-  /* شکل و سایه */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1.25rem;
-  --shadow-1: 0 1px 2px rgb(29 27 24 / 0.08), 0 1px 3px rgb(29 27 24 / 0.1);
-  --shadow-2: 0 6px 20px rgb(29 27 24 / 0.14);
+  /* شکل: سیستم گردی ملایم و منظم (ورودی ۸، دکمه ۱۲، کارت ۱۶، بنر ۲۰) */
+  --radius-input: 0.5rem;
+  --radius-btn: 0.75rem;
+  --radius-card: 1rem;
+  --radius-banner: 1.25rem;
+  --radius-chip: 999px;
+  --radius-sm: var(--radius-input);
+  --radius-md: var(--radius-card);
+  --radius-lg: var(--radius-banner);
+  --shadow-1: 0 1px 2px rgb(42 39 35 / 0.05), 0 2px 8px rgb(42 39 35 / 0.06);
+  --shadow-2: 0 10px 28px rgb(42 39 35 / 0.12);
+  --shadow-btn: 0 1px 0 rgb(42 39 35 / 0.12);
+  --shadow-accent: 0 2px 8px rgb(169 72 42 / 0.25);
   --focus-ring: 0 0 0 3px var(--color-focus);
 
   /* چیدمان */

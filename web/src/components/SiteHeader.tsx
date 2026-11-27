@@ -24,7 +24,7 @@ export function SiteHeader() {
         <form action="/search" role="search" className="header-search">
           <label className="sr-only" htmlFor="q">جست‌وجو در فروشگاه</label>
           <input id="q" name="q" type="search" placeholder="جست‌وجوی کالا…" />
-          <button className="btn btn-primary" type="submit" aria-label="جست‌وجو">جست‌وجو</button>
+          <button className="btn btn-secondary" type="submit" aria-label="جست‌وجو">جست‌وجو</button>
         </form>
         <nav className="head-actions" aria-label="حساب و سبد">
           <Link href="/account" className="head-link">حساب من</Link>

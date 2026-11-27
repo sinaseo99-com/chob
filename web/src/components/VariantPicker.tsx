@@ -41,7 +41,7 @@ export function VariantPicker({ p }: { p: Product }) {
           <output aria-live="polite"><bdi className="num">{formatNumber(qty)}</bdi></output>
           <button type="button" className="btn btn-secondary" aria-label="زیاد‌کردن تعداد" onClick={() => setQty(Math.min(cur?.stock ?? 1, Math.min(10, qty + 1)))}>+</button>
         </div>
-        <button className="btn btn-primary" type="button" disabled={!cur || cur.stock === 0} onClick={() => { if (cur) { cart.add(p.slug, cur.id, qty); setAdded(true); } }}>افزودن به سبد</button>
+        <button className="btn btn-accent" type="button" disabled={!cur || cur.stock === 0} onClick={() => { if (cur) { cart.add(p.slug, cur.id, qty); setAdded(true); } }}>افزودن به سبد</button>
       </div>
       {added && <p className="alert alert-success" role="status">به سبد اضافه شد. <Link href="/cart">مشاهدهٔ سبد</Link></p>}
       <p className="field-hint">قیمت و موجودی نهایی هنگام ثبت سفارش در سرور بررسی می‌شود (در این نمونه سرور وصل نیست).</p>

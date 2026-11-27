@@ -238,3 +238,15 @@ tr:hover .row-actions, tr:focus-within .row-actions { inline-size: auto; block-s
 .widefat input, .widefat textarea { inline-size: 100%; min-inline-size: 8rem; }
 .widefat th, .widefat td { position: relative; }
 .adm-table-wrap { max-inline-size: 100%; }
+
+/* ═══ لطافت پنل‌ها (همان سیستم گردی سایت) ═══ */
+.button, .button-primary, .page-title-action { border-radius: 0.625rem; }
+.adm select, .adm input[type="text"], .adm input[type="search"], .adm input[type="number"], .adm input[type="url"], .adm input:not([type]), .adm textarea, .widefat input, .widefat textarea { border-radius: var(--radius-input); }
+.postbox, .notice, .adm-table-wrap, .wp-list-table, .seo-snippet, .seo-share, .adm-media-grid li, .adm-menu-edit > li, .kpi { border-radius: var(--radius-card); }
+.postbox, .adm-media-grid li { overflow: hidden; }
+.adm-table-wrap { overflow-x: auto; }
+.nav-tab { border-start-start-radius: var(--radius-input); border-start-end-radius: var(--radius-input); }
+.adm-media-grid img, .adm-thumb { border-radius: var(--radius-input); }
+.adm-menu a, .adm-sub a { border-radius: var(--radius-input); }
+.badge { border-radius: var(--radius-chip); }
+.notice { border-inline-start-width: 4px; }

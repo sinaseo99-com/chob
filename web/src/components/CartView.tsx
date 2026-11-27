@@ -45,7 +45,7 @@ export function CartView() {
           <label htmlFor="cp">کد تخفیف (مثلاً TEST10)</label><div className="row"><input id="cp" dir="ltr" value={coupon} onChange={(e) => setCoupon(e.target.value)} /><button className="btn btn-secondary" type="submit">اعمال</button></div>
           {g.couponMsg && <p className={g.couponOk ? "field-hint" : "field-error"} role="status">{g.couponMsg}</p>}
         </form>
-        <Link className="btn btn-primary block" href={`/checkout${applied ? `?coupon=${encodeURIComponent(applied)}` : ""}`}>ادامه و تسویه‌حساب</Link>
+        <Link className="btn btn-accent block" href={`/checkout${applied ? `?coupon=${encodeURIComponent(applied)}` : ""}`}>ادامه و تسویه‌حساب</Link>
         <p className="field-hint">مبلغ نهایی هنگام ثبت سفارش در سرور محاسبه می‌شود (در این نمونه سرور وصل نیست).</p>
       </aside>
     </div>
