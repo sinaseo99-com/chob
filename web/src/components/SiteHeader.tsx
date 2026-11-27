@@ -8,7 +8,6 @@ export function SiteHeader() {
     <>
       {categories.map((c) => <Link key={c.slug} href={`/c/${c.slug}`}>{c.title}</Link>)}
       <Link href="/compare?items=sample-sofa-1,sample-table-1">مقایسه</Link>
-      <Link href="/panel">پنل فروشنده (نمونه)</Link>
       <Link href="/design">راهنمای طراحی</Link>
     </>
   );

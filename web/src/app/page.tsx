@@ -7,8 +7,8 @@ export default function Home() {
   return (
     <>
       <section aria-labelledby="h">
-        <h1 id="h">خانهٔ خود را از میان فروشندگان مختلف بسازید</h1>
-        <p>صفحهٔ نمونه برای {brand.name}. داده‌ها آزمایشی‌اند.</p>
+        <h1 id="h">مبلمان و لوازم چوبی خانهٔ شما</h1>
+        <p>فروشگاه {brand.name}؛ نمونهٔ آزمایشی. داده‌ها واقعی نیستند.</p>
       </section>
       <section className="section" aria-labelledby="cats">
         <h2 id="cats">دسته‌ها</h2>

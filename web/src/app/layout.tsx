@@ -12,7 +12,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: { default: brand.name, template: `%s | ${brand.name}` },
-  description: "نمونهٔ آزمایشی بازارگاه لوازم خانه — محیط محلی، نه انتشار عمومی.",
+  description: "نمونهٔ آزمایشی فروشگاه لوازم خانه — محیط محلی، نه انتشار عمومی.",
   robots: { index: false, follow: false }, // پروژه محلی/آزمایشی است
 };
 
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <aside className="sample-banner" aria-label="اطلاعیه داده نمونه">{DEMO_DATA_NOTICE}{brand.isPlaceholder && " نام برند موقت است."}</aside>
         <SiteHeader />
         <main id="main" className="container section">{children}</main>
-        <footer className="footer"><div className="container">محیط آزمایشی محلی · <Link href="/design">راهنمای طراحی</Link></div></footer>
+        <footer className="footer"><div className="container">محیط آزمایشی محلی · <Link href="/design">راهنمای طراحی</Link> · <Link href="/panel">ورود فروشندگان (نمونه)</Link></div></footer>
       </body>
     </html>
   );
