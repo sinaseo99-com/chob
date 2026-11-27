@@ -1,0 +1,88 @@
+/*
+ * توکن‌های طراحی (DSN-01). همهٔ اجزا فقط از این متغیرها رنگ/فاصله/متن می‌گیرند.
+ * برند هنوز تعیین نشده: مقادیر زیر «نمونه»‌اند و با override در [data-brand] یا
+ * جایگزینی این فایل عوض می‌شوند؛ هیچ جزئی رنگ خام ندارد (آزمون tokens آن را می‌سنجد).
+ */
+:root {
+  /* رنگ‌های برند (نمونه، قابل تغییر) */
+  --brand-50: #f3f6f1;
+  --brand-100: #e1eadb;
+  --brand-500: #4a6b3a;
+  --brand-600: #3d5a2f;
+  --brand-700: #2f4524;
+  --accent-500: #b4672b;
+  --accent-700: #8a4c1b;
+
+  /* خنثی */
+  --neutral-0: #ffffff;
+  --neutral-50: #f7f6f4;
+  --neutral-100: #eceae6;
+  --neutral-300: #c9c5bd;
+  --neutral-500: #77726a;
+  --neutral-700: #403c36;
+  --neutral-900: #1d1b18;
+
+  /* معنایی (نسبت تضاد ≥ 4.5 روی سطح مربوط؛ آزمون axe) */
+  --color-bg: var(--neutral-50);
+  --color-surface: var(--neutral-0);
+  --color-surface-muted: var(--neutral-100);
+  --color-text: var(--neutral-900);
+  --color-text-muted: var(--neutral-700);
+  --color-border: var(--neutral-300);
+  --color-primary: var(--brand-600);
+  --color-primary-hover: var(--brand-700);
+  --color-on-primary: var(--neutral-0);
+  --color-accent: var(--accent-700);
+  --color-focus: #1a56c4;
+  --color-danger: #a4262c;
+  --color-danger-bg: #fcebec;
+  --color-success: #1d6b3a;
+  --color-success-bg: #e6f4ea;
+  --color-warning: #7a4e00;
+  --color-warning-bg: #fff4d6;
+  --color-sample-bg: #fff4d6;
+  --color-sample-text: #5c3b00;
+  --color-overlay: rgb(29 27 24 / 0.55);
+
+  /* فاصله (مقیاس ۴پیکسلی) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* متن */
+  --font-sans: "Vazirmatn", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.125rem;
+  --leading-tight: 1.4;
+  --leading-body: 1.9;
+  --weight-regular: 400;
+  --weight-bold: 700;
+
+  /* شکل و سایه */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --shadow-1: 0 1px 2px rgb(29 27 24 / 0.08), 0 1px 3px rgb(29 27 24 / 0.1);
+  --shadow-2: 0 6px 20px rgb(29 27 24 / 0.14);
+  --focus-ring: 0 0 0 3px var(--color-focus);
+
+  /* چیدمان */
+  --container: 76rem;
+  --tap-min: 2.75rem; /* حداقل هدف لمسی */
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { --motion: 160ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion: 0ms linear; }
+}

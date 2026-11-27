@@ -47,3 +47,12 @@ docs/source/          سند تحقیق v1.1، JSON نیازمندی‌ها، د
 - جدول‌های `spike.*` طرح نهایی نیستند.
 - `FakeGateway` تنها آداپتر پرداخت است؛ هیچ درگاه/پیامک واقعی آزموده نشده.
 - Next.js/فروشگاه/پنل‌ها، جستجو، صفحه‌ساز، بلاگ هنوز ساخته نشده‌اند.
+
+## اپ وب (بسته ۱)
+```bash
+pnpm install
+pnpm web:build && pnpm web:start     # http://127.0.0.1:3100  (یا pnpm web:dev)
+pnpm web:typecheck
+pnpm web:e2e                          # آزمون Chrome واقعی؛ نیازمند /usr/bin/google-chrome
+```
+همهٔ داده‌های وب نمونه‌اند و با بنر/نشان مشخص شده‌اند. نام برند با `NEXT_PUBLIC_BRAND_NAME` عوض می‌شود؛ رنگ‌ها فقط در `web/src/styles/tokens.css`.

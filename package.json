@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "بازارگاه لوازم خانه (نام موقت: Homee) — بسته ۰",
-  "packageManager": "pnpm@10",
+  "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22.12"
   },
@@ -20,7 +20,12 @@
     "dev:api": "tsx watch src/api/server.ts",
     "requirements:status": "tsx scripts/gen-requirements-status.ts",
     "requirements:check": "tsx scripts/gen-requirements-status.ts --check",
-    "start:api": "tsx src/api/server.ts"
+    "start:api": "tsx src/api/server.ts",
+    "web:dev": "pnpm --filter homee-web dev",
+    "web:build": "pnpm --filter homee-web build",
+    "web:start": "pnpm --filter homee-web start",
+    "web:typecheck": "pnpm --filter homee-web typecheck",
+    "web:e2e": "pnpm --filter homee-web e2e"
   },
   "dependencies": {
     "fastify": "^5.12.8",

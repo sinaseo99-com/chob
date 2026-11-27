@@ -129,3 +129,18 @@ cash_paid    = base − subsidy                    ← آنچه مشتری بر�
 - مهاجرت: SQL خام نسخه‌دار با `up`/`down` و checksum؛ فایل اعمال‌شده تغییر نمی‌کند (`src/db/migrate.ts`).
 - خطای API: `{code, message_fa}`؛ شناسهٔ درخواست در لاگ (OPS-05، بسته ۲ به بعد کامل می‌شود).
 - اسرار فقط از محیط/Secret Manager؛ هرگز در مخزن (`.env` در `.gitignore`، فقط `.env.example`).
+
+## ۸. اپ وب (بسته ۱)
+`web/` (Next.js 16، App Router، SSR). فقط مصرف‌کنندهٔ API است و مرجع مبلغ/مجوز نیست (§۱). در بسته ۱ داده از `web/src/lib/sample-data.ts` (نمونه، با نشان) می‌آید؛ از بسته ۲ به API وصل می‌شود.
+
+| مسیر | هدف | حالت‌ها |
+|---|---|---|
+| `/` | خانه | — |
+| `/c/[slug]` | فهرست دسته + فیلتر/مرتب‌سازی | خالی، خطا (`?fail=1`)، بارگذاری (`?slow=1`) |
+| `/p/[slug]` | صفحهٔ کالا: گالری، تنوع، مشخصات، مودال | ۴۰۴ |
+| `/compare` | مقایسه با واحد هماهنگ | کمتر از ۲ کالا = خالی |
+| `/search` | جست‌وجوی ساده (نمونه) | خالی |
+| `/panel`، `/panel/orders`، `/panel/products/new` | قالب پنل فروشنده (نمایشی) | خالی (`?empty=1`)، فرم با خطا |
+| `/design` | راهنمای زندهٔ توکن‌ها و حالت‌ها | — |
+
+اجزای مشترک: `Money`، `ProductCard`، `States` (خالی/خطا/اسکلت)، `Dialogs` (Drawer/Modal)، `Gallery`، `VariantPicker`، `CompareTable`، `FilterForm`، `SampleForm`، `PanelNav`، `SiteHeader`. توکن‌ها: `web/src/styles/tokens.css`.

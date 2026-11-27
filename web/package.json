@@ -1,0 +1,28 @@
+{
+  "name": "homee-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3100",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3100",
+    "typecheck": "tsc --noEmit",
+    "e2e": "tsx e2e/run.ts"
+  },
+  "dependencies": {
+    "@fontsource/vazirmatn": "^5.3.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "axe-core": "^4",
+    "puppeteer-core": "^24",
+    "typescript": "7.0.2",
+    "tsx": "^4.23.15"
+  }
+}

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 type Req = { id: string; module: string; role: string; stage: number; priority: string; requirement: string; acceptance: string; status: string };
-type Ev = { progress: string; location: string; evidence: string; remaining: string };
+type Ev = { status?: string; progress: string; location: string; evidence: string; remaining: string };
 
 export function loadAll() {
   const src = JSON.parse(readFileSync(join(root, "docs/source/requirements.json"), "utf8")) as { requirements: Req[] };
@@ -52,29 +52,31 @@ export function render(): string {
     const e = ev[r.id];
     const dep = [`بسته‌های پیش‌نیاز: ${PKG_DEPS[r.stage] ?? "-"}`, ORDER_NOTES[r.id], EARLY[r.module], EXTERNAL.has(r.id) ? "پذیرش نهایی نیازمند اتصال/آزمون بیرونی" : undefined, e?.remaining ? `باقی‌مانده: ${e.remaining}` : undefined].filter(Boolean).join("؛ ");
     const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
-    return `| ${r.id} | ${r.module} | ${r.stage} | تکمیل‌نشده | ${e?.progress ?? "—"} | ${cell(e?.location ?? "—")} | ${cell(e?.evidence ?? "—")} | ${cell(dep)} |`;
+    return `| ${r.id} | ${r.module} | ${r.stage} | ${e?.status ?? "تکمیل‌نشده"} | ${e?.progress ?? "—"} | ${cell(e?.location ?? "—")} | ${cell(e?.evidence ?? "—")} | ${cell(dep)} |`;
   });
   const withEv = reqs.filter((r) => ev[r.id]).length;
+  const tested = reqs.filter((r) => ev[r.id]?.status === "آزموده‌شده").length;
   const byStage = [...new Set(reqs.map((r) => r.stage))].sort().map((s) => `بسته ${s}: ${reqs.filter((r) => r.stage === s).length}`).join(" · ");
   return `# وضعیت نیازمندی‌ها (تولیدشده — دستی ویرایش نشود)
 
 > منبع: \`docs/source/requirements.json\` + شواهد \`scripts/requirements-evidence.json\`. بازتولید: \`pnpm requirements:status\`.
-> آخرین به‌روزرسانی: پایان بسته ۰.
+> آخرین به‌روزرسانی: پایان بسته ۱.
 
 ## واژگان وضعیت
-- **تکمیل‌نشده**: معیار پذیرش به‌طور کامل ساخته و آزموده نشده است (همه ۱۹۹ مورد در پایان بسته ۰).
+- **تکمیل‌نشده**: معیار پذیرش به‌طور کامل ساخته و آزموده نشده است.
+- **آزموده‌شده**: معیار پذیرش در دامنهٔ بستهٔ مالک با آزمون اجراشده تأیید شده؛ ستون «وابستگی» می‌گوید چه چیزی باید در بستهٔ بعد دوباره آزموده شود.
 - **ساخته‌شده**: کد وجود دارد ولی آزمون پذیرش کامل نشده. **آزموده‌شده**: معیار پذیرش با آزمون اجراشده تأیید شده. **نیازمند اتصال بیرونی**: منطق ساخته/آزموده با آداپتر آزمایشی، ولی اتصال واقعی (درگاه، پیامک، ...) آزموده نشده.
-- ستون «پیشرفت بسته ۰» فقط ردیف‌هایی را علامت می‌زند که نمونه فنی یا پایهٔ آزموده‌شده دارند. این‌ها **تکمیل نیستند**؛ طرح روی جدول‌های اصلی در بسته مربوط ساخته می‌شود.
+- ستون «پیشرفت» فقط ردیف‌هایی را علامت می‌زند که نمونه فنی یا پایهٔ آزموده‌شده دارند. این‌ها **تکمیل نیستند**؛ طرح روی جدول‌های اصلی در بسته مربوط ساخته می‌شود.
 
 ## خلاصه
 - کل: ${reqs.length} نیازمندی (${byStage})
-- تکمیل‌نشده: ${reqs.length} · ساخته‌شده: 0 · آزموده‌شده: 0 · نیازمند اتصال بیرونی: 0
-- دارای نمونه فنی/پایهٔ آزموده‌شده در بسته ۰: ${withEv} (جزئیات در جدول)
+- آزموده‌شده: ${tested} · تکمیل‌نشده: ${reqs.length - tested} · نیازمند اتصال بیرونی: 0
+- دارای نمونه فنی/پایهٔ آزموده‌شده (بسته ۰ و ۱): ${withEv} (جزئیات در جدول)
 - شناسه‌ای حذف یا به بسته دیگر منتقل نشده است. پیش‌نیازهای ترتیبی در ستون آخر و ADR-011 ثبت شده‌اند.
 
 ## جدول
 
-| شناسه | ماژول | بسته | وضعیت | پیشرفت بسته ۰ | محل پیاده‌سازی | شواهد بررسی | وابستگی باقی‌مانده |
+| شناسه | ماژول | بسته | وضعیت | پیشرفت | محل پیاده‌سازی | شواهد بررسی | وابستگی باقی‌مانده |
 |---|---|---|---|---|---|---|---|
 ${rows.join("\n")}
 `;
