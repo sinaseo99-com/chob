@@ -1,0 +1,38 @@
+{
+  "name": "homee",
+  "private": true,
+  "version": "0.0.0",
+  "description": "بازارگاه لوازم خانه (نام موقت: Homee) — بسته ۰",
+  "packageManager": "pnpm@10",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "db:start": "bash scripts/dev-db.sh start",
+    "db:stop": "bash scripts/dev-db.sh stop",
+    "db:status": "bash scripts/dev-db.sh status",
+    "db:reset": "bash scripts/dev-db.sh reset",
+    "db:migrate": "tsx src/db/cli.ts up",
+    "db:migrate:status": "tsx src/db/cli.ts status",
+    "db:migrate:down": "tsx src/db/cli.ts down",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev:api": "tsx watch src/api/server.ts",
+    "requirements:status": "tsx scripts/gen-requirements-status.ts",
+    "requirements:check": "tsx scripts/gen-requirements-status.ts --check",
+    "start:api": "tsx src/api/server.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}
