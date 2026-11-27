@@ -14,8 +14,8 @@ export function buildServer(databaseUrl = loadConfig().DATABASE_URL) {
   });
   // آمادگی انتشار: تنظیم‌های تعیین‌نشده/نمونه مانع‌اند (در بسته ۰ بدیهی است که مسدود است)
   app.get("/ops/launch-readiness", async () => {
-    const { rows } = await pool.query("SELECT key, problem FROM config.launch_blockers()");
-    return { ready: rows.length === 0, blockers: rows };
+    const { rows } = await pool.query<{ setting_key: string; problem: string }>("SELECT setting_key, problem FROM config_launch_blockers ORDER BY setting_key");
+    return { ready: rows.length === 0, blockers: rows.map((r) => ({ key: r.setting_key, problem: r.problem })) };
   });
   app.addHook("onClose", async () => { await pool.end(); });
   return app;

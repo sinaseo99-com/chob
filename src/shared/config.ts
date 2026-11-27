@@ -2,8 +2,7 @@ import { z } from "zod";
 
 const Env = z.object({
   APP_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
-  DATABASE_URL: z.string().default("postgres://postgres@127.0.0.1:54329/homee_dev"),
-  TEST_DATABASE_URL: z.string().default("postgres://postgres@127.0.0.1:54329/homee_test"),
+  DATABASE_URL: z.string().default("mysql://root@127.0.0.1:33061/homee_dev"),
   API_PORT: z.coerce.number().int().default(4000),
   PAYMENT_ADAPTER: z.string().default("sandbox"),
   SMS_ADAPTER: z.string().default("sandbox"),

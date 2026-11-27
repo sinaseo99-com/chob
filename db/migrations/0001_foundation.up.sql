@@ -1,75 +1,63 @@
--- بسته ۰: پایه. طرح‌واره‌ها مرز ماژول‌ها را در پایگاه داده نشان می‌دهند (docs/ARCHITECTURE.md).
--- جدول‌های دامنه (کاتالوگ، سفارش، ...) در بسته‌های بعدی و با مهاجرت‌های خودشان اضافه می‌شوند.
-
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE EXTENSION IF NOT EXISTS unaccent;
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-
-CREATE SCHEMA shared;     -- انواع و توابع مشترک
-CREATE SCHEMA config;     -- تنظیمات قابل پیکربندی (برند، نرخ‌ها، اشتراک، بیعانه)
-CREATE SCHEMA iam;        -- کاربر، نقش، دسترسی
-CREATE SCHEMA sellers;    -- فروشنده، مدارک، کارمند، پوشش
-CREATE SCHEMA catalog;    -- دسته، ویژگی، محصول، تنوع، ست، رسانه
-CREATE SCHEMA inventory;  -- انبار، گردش، رزرو، ظرفیت ساخت
-CREATE SCHEMA orders;     -- سبد، سفارش مادر/زیرسفارش، پیشنهاد ساخت، مرسوله، مرجوعی
-CREATE SCHEMA payments;   -- پرداخت، وب‌هوک، استرداد
-CREATE SCHEMA finance;    -- دفتر مالی، کمیسیون، اشتراک، تسویه
-CREATE SCHEMA content;    -- صفحه‌ساز، بلاگ، منو، فرم
-CREATE SCHEMA seo;        -- الگوهای متا، تغییرمسیر، sitemap
-CREATE SCHEMA ops;        -- لاگ تغییرات، صف، رویدادهای خروجی
-
--- پول: ریال صحیح (PAY-01). تومان فقط در نمایش.
-CREATE DOMAIN shared.rial AS bigint;
+-- بسته ۰ (بازنویسی برای MariaDB/MySQL، ADR-015): پایه.
+-- MySQL/MariaDB «schema» جدا ندارد؛ مرز ماژول‌ها با پیشوند نام جدول نشان داده می‌شود:
+--   config_ iam_ sellers_ catalog_ inventory_ orders_ payments_ finance_ content_ seo_ ops_
+-- جدول‌های دامنه (کاتالوگ، سفارش، ...) در بسته‌های بعدی با مهاجرت‌های خودشان و همین پیشوندها اضافه می‌شوند.
+-- جداکنندهٔ دستورها: خط `--//` (migrate.ts). قراردادها: ENGINE=InnoDB، utf8mb4، پول BIGINT ریال، زمان DATETIME(6) به UTC.
 
 -- ───────── تنظیمات قابل پیکربندی ─────────
 -- مقدارهای تعیین‌نشده (نام برند، نرخ کمیسیون، مبلغ اشتراک، شرایط بیعانه ...) «تعریف» دارند و «مقدار» ندارند.
 -- مقدار نمونه باید state='sample' باشد و هرگز تنظیم واقعی انتشار حساب نشود.
-CREATE TABLE config.setting_definitions (
-  key                  text PRIMARY KEY,
-  module               text NOT NULL,
-  description_fa       text NOT NULL,
-  value_type           text NOT NULL CHECK (value_type IN ('text','int','bool','json','rial','bp')),
-  required_for_launch  boolean NOT NULL DEFAULT true
-);
-
-CREATE TABLE config.setting_values (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  key            text NOT NULL REFERENCES config.setting_definitions(key),
-  scope_type     text NOT NULL DEFAULT 'platform' CHECK (scope_type IN ('platform','seller')),
-  scope_id       uuid,
-  value          jsonb NOT NULL,
-  state          text NOT NULL CHECK (state IN ('sample','confirmed')),
-  effective_from timestamptz NOT NULL DEFAULT now(),
-  set_by         text NOT NULL,
-  reason         text,
-  created_at     timestamptz NOT NULL DEFAULT now(),
-  CHECK ((scope_type = 'platform' AND scope_id IS NULL) OR (scope_type = 'seller' AND scope_id IS NOT NULL))
-);
-CREATE INDEX ON config.setting_values (key, scope_type, scope_id, effective_from DESC);
-
+CREATE TABLE config_setting_definitions (
+  setting_key          VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  module               VARCHAR(50)  NOT NULL,
+  description_fa       VARCHAR(500) NOT NULL,
+  value_type           VARCHAR(10)  NOT NULL,
+  required_for_launch  BOOLEAN      NOT NULL DEFAULT 1,
+  CONSTRAINT chk_setting_def_type CHECK (value_type IN ('text','int','bool','json','rial','bp'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE config_setting_values (
+  id             CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  seq            BIGINT NOT NULL AUTO_INCREMENT,
+  setting_key    VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  scope_type     VARCHAR(10)  NOT NULL DEFAULT 'platform',
+  scope_id       CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  value          JSON NOT NULL,
+  state          VARCHAR(10)  NOT NULL,
+  effective_from DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  set_by         VARCHAR(100) NOT NULL,
+  reason         VARCHAR(500) NULL,
+  created_at     DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE KEY uq_setting_values_seq (seq),
+  KEY ix_setting_values_lookup (setting_key, scope_type, scope_id, effective_from),
+  CONSTRAINT fk_setting_values_def FOREIGN KEY (setting_key) REFERENCES config_setting_definitions(setting_key),
+  CONSTRAINT chk_setting_values_scope_type CHECK (scope_type IN ('platform','seller')),
+  CONSTRAINT chk_setting_values_state CHECK (state IN ('sample','confirmed')),
+  CONSTRAINT chk_setting_values_scope CHECK ((scope_type = 'platform' AND scope_id IS NULL) OR (scope_type = 'seller' AND scope_id IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
 -- نسخه‌دار و بدون ویرایش: تغییر = ردیف جدید (FIN-01، SEL-11).
-CREATE FUNCTION shared.forbid_update_delete() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'جدول % فقط‌افزودنی است؛ ویرایش/حذف مجاز نیست', TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME USING ERRCODE = 'restrict_violation'; END $$;
-CREATE TRIGGER setting_values_append_only BEFORE UPDATE OR DELETE ON config.setting_values
-  FOR EACH ROW EXECUTE FUNCTION shared.forbid_update_delete();
-
--- مقدار مؤثر فعلی یک تنظیم (آخرین مقدار با effective_from ≤ اکنون)
-CREATE FUNCTION config.effective_value(p_key text, p_scope_type text DEFAULT 'platform', p_scope_id uuid DEFAULT NULL)
-RETURNS TABLE(value jsonb, state text) LANGUAGE sql STABLE AS $$
-  SELECT v.value, v.state FROM config.setting_values v
-  WHERE v.key = p_key AND v.scope_type = p_scope_type AND v.scope_id IS NOT DISTINCT FROM p_scope_id AND v.effective_from <= now()
-  ORDER BY v.effective_from DESC, v.created_at DESC LIMIT 1 $$;
-
+CREATE TRIGGER trg_setting_values_no_update BEFORE UPDATE ON config_setting_values FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'جدول config_setting_values فقط‌افزودنی است؛ ویرایش/حذف مجاز نیست';
+--//
+CREATE TRIGGER trg_setting_values_no_delete BEFORE DELETE ON config_setting_values FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'جدول config_setting_values فقط‌افزودنی است؛ ویرایش/حذف مجاز نیست';
+--//
+-- مقدار مؤثر فعلی هر (کلید، دامنه): آخرین ردیف با effective_from ≤ اکنون. (به‌جای تابع جدولی PostgreSQL، یک view)
+CREATE VIEW config_effective_values AS
+  SELECT setting_key, scope_type, scope_id, value, state, effective_from FROM (
+    SELECT v.*, ROW_NUMBER() OVER (PARTITION BY v.setting_key, v.scope_type, v.scope_id ORDER BY v.effective_from DESC, v.seq DESC) AS rn
+    FROM config_setting_values v WHERE v.effective_from <= CURRENT_TIMESTAMP(6)
+  ) ranked WHERE rn = 1;
+--//
 -- آمادگی انتشار: هر تنظیم لازم یا مقدار ندارد (missing) یا نمونه است (sample).
-CREATE FUNCTION config.launch_blockers() RETURNS TABLE(key text, problem text) LANGUAGE sql STABLE AS $$
-  SELECT d.key, CASE WHEN e.state IS NULL THEN 'missing' ELSE 'sample' END
-  FROM config.setting_definitions d
-  LEFT JOIN LATERAL config.effective_value(d.key) e ON true
-  WHERE d.required_for_launch AND (e.state IS NULL OR e.state <> 'confirmed')
-  ORDER BY d.key $$;
-
-INSERT INTO config.setting_definitions(key, module, description_fa, value_type) VALUES
+CREATE VIEW config_launch_blockers AS
+  SELECT d.setting_key AS setting_key, CASE WHEN e.state IS NULL THEN 'missing' ELSE 'sample' END AS problem
+  FROM config_setting_definitions d
+  LEFT JOIN config_effective_values e ON e.setting_key = d.setting_key AND e.scope_type = 'platform'
+  WHERE d.required_for_launch = 1 AND (e.state IS NULL OR e.state <> 'confirmed');
+--//
+INSERT INTO config_setting_definitions(setting_key, module, description_fa, value_type) VALUES
   ('brand.name',                       'brand',    'نام نهایی برند',                                   'text'),
   ('brand.domain',                     'brand',    'دامنه نهایی',                                       'text'),
   ('brand.logo_asset',                 'brand',    'شناسه دارایی لوگو',                                 'text'),
@@ -80,24 +68,30 @@ INSERT INTO config.setting_definitions(key, module, description_fa, value_type) 
   ('payments.deposit.balance_due',     'payments', 'قاعده سررسید مانده',                                'json'),
   ('policy.returns.versions',          'orders',   'متن نسخه‌دار سیاست‌های مرجوعی/ضمانت (نیازمند تأیید حقوقی)', 'json'),
   ('platform.timezone',                'shared',   'منطقه زمانی مصوب گزارش‌ها',                         'text');
--- منطقه زمانی مصوب پیش‌فرض طراحی (قابل تغییر): ایران
-INSERT INTO config.setting_values(key, value, state, set_by, reason)
-VALUES ('platform.timezone', '"Asia/Tehran"', 'confirmed', 'migration:0001', 'فرض طراحی سند §۲۳: بازار ایران');
-
+--//
+-- منطقه زمانی مصوب پیش‌فرض طراحی (قابل تغییر): ایران. زمان‌ها در پایگاه داده همیشه UTC ذخیره می‌شوند.
+INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason)
+VALUES (UUID(), 'platform.timezone', '"Asia/Tehran"', 'confirmed', 'migration:0001', 'فرض طراحی سند §۲۳: بازار ایران');
+--//
 -- ───────── لاگ تغییرات (SEC-09 — پایه) ─────────
-CREATE TABLE ops.audit_log (
-  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  occurred_at timestamptz NOT NULL DEFAULT now(),
-  actor_type  text NOT NULL CHECK (actor_type IN ('user','seller_staff','system','migration')),
-  actor_id    text,
-  action      text NOT NULL,
-  entity      text NOT NULL,
-  entity_id   text,
-  before      jsonb,
-  after       jsonb,
-  reason      text,
-  request_id  text
-);
-CREATE INDEX ON ops.audit_log (entity, entity_id, occurred_at DESC);
-CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON ops.audit_log
-  FOR EACH ROW EXECUTE FUNCTION shared.forbid_update_delete();
+CREATE TABLE ops_audit_log (
+  id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  actor_type  VARCHAR(20) NOT NULL,
+  actor_id    VARCHAR(100) NULL,
+  action      VARCHAR(100) NOT NULL,
+  entity      VARCHAR(100) NOT NULL,
+  entity_id   VARCHAR(100) NULL,
+  before_json JSON NULL,
+  after_json  JSON NULL,
+  reason      VARCHAR(500) NULL,
+  request_id  VARCHAR(100) NULL,
+  KEY ix_audit_entity (entity, entity_id, occurred_at),
+  CONSTRAINT chk_audit_actor CHECK (actor_type IN ('user','seller_staff','system','migration'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TRIGGER trg_audit_no_update BEFORE UPDATE ON ops_audit_log FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'جدول ops_audit_log فقط‌افزودنی است؛ ویرایش/حذف مجاز نیست';
+--//
+CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON ops_audit_log FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'جدول ops_audit_log فقط‌افزودنی است؛ ویرایش/حذف مجاز نیست';

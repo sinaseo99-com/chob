@@ -1,107 +1,186 @@
--- نمونه فنی بسته ۰ (ارزیابی موتور/هسته): جدا از طرح‌واره‌های محصول. فقط برای اثبات سناریوهای دشوار.
--- این جدول‌ها «طرح نهایی» نیستند؛ طرح نهایی در بسته‌های ۳ تا ۵ با مهاجرت‌های اصلی ساخته می‌شود.
-DROP SCHEMA IF EXISTS spike CASCADE;
-CREATE SCHEMA spike;
-SET search_path = spike;
-
-CREATE TABLE sellers (
-  id int PRIMARY KEY, name text NOT NULL,
-  deposit_enabled boolean NOT NULL DEFAULT false,
-  commission_override_bp int CHECK (commission_override_bp BETWEEN 0 AND 10000),  -- NULL = بدون نرخ اختصاصی؛ 0 = نرخ صفر صریح
-  sub_valid_until date
-);
-CREATE TABLE platform (
-  id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  commission_default_bp int NOT NULL, deposit_bp int NOT NULL, version int NOT NULL DEFAULT 1
-);
-
-CREATE TABLE stock (
-  seller_id int NOT NULL REFERENCES sellers, sku text NOT NULL,
-  sellable int NOT NULL CHECK (sellable >= 0),
-  reserved int NOT NULL DEFAULT 0 CHECK (reserved >= 0),
+-- نمونه فنی بسته ۰ روی MariaDB/MySQL (ADR-015): جدا از جدول‌های محصول، با پیشوند spike_.
+-- جداکنندهٔ دستورها: خط `--//`. این جدول‌ها «طرح نهایی» نیستند.
+-- تفاوت با PostgreSQL: قید deferred/partial-index/دامنه نیست؛ جایگزین‌ها:
+--   • جمع زیرسفارش‌ها = مادر: «مهر» کردن سفارش با UPDATE total (تریگر می‌سنجد) + ممنوعیت افزودن/تغییر پس از مهر.
+--   • توازن دفتر: سند «open» ← خطوط ← «posted» (تریگر توازن را هنگام پست می‌سنجد؛ پس از آن تغییرناپذیر).
+--   • یک پرداخت در انتظار: ستون تولیدشده با UNIQUE (NULL برای غیرمعلق).
+DROP TABLE IF EXISTS spike_subscription_invoices, spike_ledger_lines, spike_ledger_journals, spike_returns, spike_recon_cases, spike_webhook_events,
+  spike_payment_allocations, spike_payments, spike_reservations, spike_order_items, spike_sub_orders, spike_orders, spike_bundle_components, spike_stock, spike_platform, spike_sellers;
+--//
+CREATE TABLE spike_sellers (
+  id INT NOT NULL PRIMARY KEY, name VARCHAR(100) NOT NULL,
+  deposit_enabled BOOLEAN NOT NULL DEFAULT 0,
+  commission_override_bp INT NULL,  -- NULL = بدون نرخ اختصاصی؛ 0 = نرخ صفر صریح
+  sub_valid_until DATE NULL,
+  CONSTRAINT chk_sellers_override CHECK (commission_override_bp IS NULL OR commission_override_bp BETWEEN 0 AND 10000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_platform (
+  id INT NOT NULL PRIMARY KEY DEFAULT 1, commission_default_bp INT NOT NULL, deposit_bp INT NOT NULL, version INT NOT NULL DEFAULT 1,
+  CONSTRAINT chk_platform_single CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_stock (
+  seller_id INT NOT NULL, sku VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  sellable INT NOT NULL, reserved INT NOT NULL DEFAULT 0,
   PRIMARY KEY (seller_id, sku),
-  CONSTRAINT never_oversold CHECK (reserved <= sellable)   -- آخرین خط دفاع در پایگاه داده
-);
-CREATE TABLE bundle_components (
-  seller_id int NOT NULL, bundle_sku text NOT NULL, component_sku text NOT NULL,
-  qty int NOT NULL CHECK (qty > 0), list_price bigint NOT NULL CHECK (list_price > 0),
-  PRIMARY KEY (seller_id, bundle_sku, component_sku)
-);
-
-CREATE TABLE orders (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), idem_key text NOT NULL UNIQUE,
-  customer_id text NOT NULL, status text NOT NULL, total bigint NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE sub_orders (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES orders, seller_id int NOT NULL REFERENCES sellers,
-  payment_mode text NOT NULL CHECK (payment_mode IN ('full','deposit')),
-  shipping bigint NOT NULL DEFAULT 0, items_cash bigint NOT NULL, total bigint NOT NULL,
-  pay_now bigint NOT NULL, balance bigint NOT NULL, paid bigint NOT NULL DEFAULT 0,
-  commission_rate_bp int NOT NULL, commission_source text NOT NULL CHECK (commission_source IN ('seller_override','platform_default')),
-  platform_version int NOT NULL, recognized boolean NOT NULL DEFAULT false,
-  CHECK (pay_now + balance = total), CHECK (paid <= total)
-);
-CREATE TABLE order_items (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sub_order_id uuid NOT NULL REFERENCES sub_orders,
-  sku text NOT NULL, parent_bundle_sku text, qty int NOT NULL CHECK (qty > 0),
-  gross bigint NOT NULL, seller_discount bigint NOT NULL, subsidy bigint NOT NULL,
-  base bigint NOT NULL, commission bigint NOT NULL, seller_net bigint NOT NULL, cash_paid bigint NOT NULL,
-  returned_qty int NOT NULL DEFAULT 0,
-  CHECK (base = gross - seller_discount), CHECK (cash_paid = base - subsidy), CHECK (seller_net = base - commission),
-  CHECK (returned_qty <= qty)
-);
+  CONSTRAINT fk_stock_seller FOREIGN KEY (seller_id) REFERENCES spike_sellers(id),
+  CONSTRAINT chk_stock_sellable CHECK (sellable >= 0),
+  CONSTRAINT chk_stock_reserved CHECK (reserved >= 0),
+  CONSTRAINT chk_stock_never_oversold CHECK (reserved <= sellable)   -- آخرین خط دفاع در پایگاه داده
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_bundle_components (
+  seller_id INT NOT NULL, bundle_sku VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, component_sku VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  qty INT NOT NULL, list_price BIGINT NOT NULL,
+  PRIMARY KEY (seller_id, bundle_sku, component_sku),
+  CONSTRAINT chk_bundle_qty CHECK (qty > 0), CONSTRAINT chk_bundle_price CHECK (list_price > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_orders (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, idem_key VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  customer_id VARCHAR(100) NOT NULL, status VARCHAR(30) NOT NULL, total BIGINT NOT NULL DEFAULT 0, created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE KEY uq_orders_idem (idem_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_sub_orders (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, seller_id INT NOT NULL,
+  payment_mode VARCHAR(10) NOT NULL,
+  shipping BIGINT NOT NULL DEFAULT 0, items_cash BIGINT NOT NULL, total BIGINT NOT NULL,
+  pay_now BIGINT NOT NULL, balance BIGINT NOT NULL, paid BIGINT NOT NULL DEFAULT 0,
+  commission_rate_bp INT NOT NULL, commission_source VARCHAR(20) NOT NULL,
+  platform_version INT NOT NULL, recognized BOOLEAN NOT NULL DEFAULT 0,
+  CONSTRAINT fk_sub_order FOREIGN KEY (order_id) REFERENCES spike_orders(id),
+  CONSTRAINT fk_sub_seller FOREIGN KEY (seller_id) REFERENCES spike_sellers(id),
+  CONSTRAINT chk_sub_mode CHECK (payment_mode IN ('full','deposit')),
+  CONSTRAINT chk_sub_source CHECK (commission_source IN ('seller_override','platform_default')),
+  CONSTRAINT chk_sub_split CHECK (pay_now + balance = total), CONSTRAINT chk_sub_paid CHECK (paid <= total)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_order_items (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  sub_order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  sku VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, parent_bundle_sku VARCHAR(100) NULL, qty INT NOT NULL,
+  gross BIGINT NOT NULL, seller_discount BIGINT NOT NULL, subsidy BIGINT NOT NULL,
+  base BIGINT NOT NULL, commission BIGINT NOT NULL, seller_net BIGINT NOT NULL, cash_paid BIGINT NOT NULL,
+  returned_qty INT NOT NULL DEFAULT 0,
+  CONSTRAINT fk_item_sub FOREIGN KEY (sub_order_id) REFERENCES spike_sub_orders(id),
+  CONSTRAINT chk_item_qty CHECK (qty > 0),
+  CONSTRAINT chk_item_base CHECK (base = gross - seller_discount), CONSTRAINT chk_item_cash CHECK (cash_paid = base - subsidy),
+  CONSTRAINT chk_item_net CHECK (seller_net = base - commission), CONSTRAINT chk_item_returned CHECK (returned_qty <= qty)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
 -- بیعانه فقط برای فروشنده‌ای که فعال کرده؛ دفاع در پایگاه داده علاوه بر سرور
-CREATE FUNCTION chk_deposit_allowed() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE TRIGGER trg_sub_deposit BEFORE INSERT ON spike_sub_orders FOR EACH ROW
 BEGIN
-  IF NEW.payment_mode = 'deposit' AND NOT (SELECT deposit_enabled FROM spike.sellers WHERE id = NEW.seller_id) THEN
-    RAISE EXCEPTION 'DEPOSIT_NOT_ALLOWED' USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END $$;
-CREATE TRIGGER sub_orders_deposit BEFORE INSERT ON sub_orders FOR EACH ROW EXECUTE FUNCTION chk_deposit_allowed();
--- جمع زیرسفارش‌ها = مبلغ سفارش مادر (ORD-02)، هنگام commit
-CREATE FUNCTION chk_order_total() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE oid uuid; t bigint; s bigint;
+  DECLARE allowed BOOLEAN;
+  DECLARE sealed BIGINT;
+  SELECT deposit_enabled INTO allowed FROM spike_sellers WHERE id = NEW.seller_id;
+  IF NEW.payment_mode = 'deposit' AND NOT COALESCE(allowed, 0) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DEPOSIT_NOT_ALLOWED'; END IF;
+  SELECT total INTO sealed FROM spike_orders WHERE id = NEW.order_id;
+  IF sealed <> 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ORDER_SEALED'; END IF;
+END;
+--//
+-- مبلغ زیرسفارش پس از ثبت قابل تغییر نیست؛ جمع آن با مبلغ مادر هنگام «مهر» سنجیده می‌شود (ORD-02)
+CREATE TRIGGER trg_sub_total_frozen BEFORE UPDATE ON spike_sub_orders FOR EACH ROW
 BEGIN
-  IF TG_TABLE_NAME = 'orders' THEN oid := NEW.id; ELSE oid := NEW.order_id; END IF;
-  SELECT total INTO t FROM spike.orders WHERE id = oid;
-  SELECT COALESCE(sum(total),0) INTO s FROM spike.sub_orders WHERE order_id = oid;
-  IF t IS NOT NULL AND t <> s THEN RAISE EXCEPTION 'ORDER_TOTAL_MISMATCH % <> %', t, s USING ERRCODE = 'check_violation'; END IF; RETURN NULL; END $$;
-CREATE CONSTRAINT TRIGGER orders_total_chk AFTER INSERT OR UPDATE ON orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_order_total();
-CREATE CONSTRAINT TRIGGER sub_orders_total_chk AFTER INSERT OR UPDATE ON sub_orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_order_total();
-
-CREATE TABLE reservations (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES orders,
-  seller_id int NOT NULL, sku text NOT NULL, qty int NOT NULL CHECK (qty > 0),
-  status text NOT NULL CHECK (status IN ('active','allocated','expired','consumed')), expires_at timestamptz NOT NULL,
-  UNIQUE (order_id, seller_id, sku)
-);
-CREATE TABLE payments (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES orders,
-  kind text NOT NULL CHECK (kind IN ('initial','balance')), provider text NOT NULL, provider_ref text NOT NULL,
-  amount bigint NOT NULL CHECK (amount > 0),
-  status text NOT NULL CHECK (status IN ('pending','succeeded','failed','unknown','mismatch')),
-  refunded bigint NOT NULL DEFAULT 0, UNIQUE (provider, provider_ref),
-  CONSTRAINT refund_cap CHECK (refunded <= amount)
-);
-CREATE UNIQUE INDEX one_pending_payment ON payments (order_id, kind) WHERE status IN ('pending','unknown');
-CREATE TABLE payment_allocations (payment_id uuid NOT NULL REFERENCES payments, sub_order_id uuid NOT NULL REFERENCES sub_orders, amount bigint NOT NULL, PRIMARY KEY (payment_id, sub_order_id));
-CREATE TABLE webhook_events (provider text NOT NULL, event_id text NOT NULL, received_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (provider, event_id));
-CREATE TABLE recon_cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), payment_id uuid, order_id uuid, kind text NOT NULL, status text NOT NULL DEFAULT 'open', created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (payment_id, kind));
-CREATE TABLE returns (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_item_id uuid NOT NULL REFERENCES order_items, qty int NOT NULL, qc_passed boolean NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-
-CREATE TABLE ledger_journals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), key text NOT NULL UNIQUE, kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE ledger_lines (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, journal_id uuid NOT NULL REFERENCES ledger_journals, account text NOT NULL,
-  debit bigint NOT NULL DEFAULT 0 CHECK (debit >= 0), credit bigint NOT NULL DEFAULT 0 CHECK (credit >= 0), CHECK ((debit = 0) <> (credit = 0))
-);
-CREATE FUNCTION ledger_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE d bigint; c bigint; n int;
+  IF NEW.total <> OLD.total OR NEW.order_id <> OLD.order_id THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ORDER_SEALED'; END IF;
+END;
+--//
+CREATE TRIGGER trg_orders_total_chk BEFORE UPDATE ON spike_orders FOR EACH ROW
 BEGIN
-  SELECT COALESCE(sum(debit),0), COALESCE(sum(credit),0), count(*) INTO d, c, n FROM spike.ledger_lines WHERE journal_id = NEW.journal_id;
-  IF d <> c OR n < 2 THEN RAISE EXCEPTION 'JOURNAL_UNBALANCED debit=% credit=%', d, c USING ERRCODE = 'check_violation'; END IF; RETURN NULL; END $$;
-CREATE CONSTRAINT TRIGGER ledger_balanced_chk AFTER INSERT ON ledger_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ledger_balanced();
-CREATE FUNCTION ledger_immutable() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'LEDGER_IMMUTABLE' USING ERRCODE = 'restrict_violation'; END $$;
-CREATE TRIGGER lines_immutable BEFORE UPDATE OR DELETE ON ledger_lines FOR EACH ROW EXECUTE FUNCTION ledger_immutable();
-CREATE TRIGGER journals_immutable BEFORE UPDATE OR DELETE ON ledger_journals FOR EACH ROW EXECUTE FUNCTION ledger_immutable();
-
-CREATE TABLE subscription_invoices (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), seller_id int NOT NULL REFERENCES sellers, amount bigint NOT NULL, period_days int NOT NULL, status text NOT NULL DEFAULT 'pending', paid_at timestamptz);
-
-RESET search_path;
+  DECLARE s BIGINT;
+  SELECT COALESCE(SUM(total), 0) INTO s FROM spike_sub_orders WHERE order_id = NEW.id;
+  IF NEW.total <> s AND NOT (OLD.total = NEW.total) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ORDER_TOTAL_MISMATCH'; END IF;
+  IF OLD.total <> 0 AND NEW.total <> OLD.total THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ORDER_TOTAL_MISMATCH'; END IF;
+END;
+--//
+CREATE TABLE spike_reservations (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  seller_id INT NOT NULL, sku VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, qty INT NOT NULL,
+  status VARCHAR(10) NOT NULL, expires_at DATETIME(6) NOT NULL,
+  UNIQUE KEY uq_res (order_id, seller_id, sku),
+  CONSTRAINT fk_res_order FOREIGN KEY (order_id) REFERENCES spike_orders(id),
+  CONSTRAINT chk_res_qty CHECK (qty > 0), CONSTRAINT chk_res_status CHECK (status IN ('active','allocated','expired','consumed'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_payments (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  kind VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, provider VARCHAR(50) NOT NULL, provider_ref VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  amount BIGINT NOT NULL, status VARCHAR(10) NOT NULL, refunded BIGINT NOT NULL DEFAULT 0,
+  pend_flag TINYINT GENERATED ALWAYS AS (IF(status IN ('pending','unknown'), 1, NULL)) STORED,
+  UNIQUE KEY uq_pay_provider (provider, provider_ref),
+  UNIQUE KEY one_pending_payment (order_id, kind, pend_flag),
+  CONSTRAINT fk_pay_order FOREIGN KEY (order_id) REFERENCES spike_orders(id),
+  CONSTRAINT chk_pay_kind CHECK (kind IN ('initial','balance')), CONSTRAINT chk_pay_amount CHECK (amount > 0),
+  CONSTRAINT chk_pay_status CHECK (status IN ('pending','succeeded','failed','unknown','mismatch')),
+  CONSTRAINT chk_pay_refund_cap CHECK (refunded <= amount)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_payment_allocations (
+  payment_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, sub_order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, amount BIGINT NOT NULL,
+  PRIMARY KEY (payment_id, sub_order_id),
+  CONSTRAINT fk_alloc_pay FOREIGN KEY (payment_id) REFERENCES spike_payments(id), CONSTRAINT fk_alloc_sub FOREIGN KEY (sub_order_id) REFERENCES spike_sub_orders(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_webhook_events (
+  provider VARCHAR(50) NOT NULL, event_id VARCHAR(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, received_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (provider, event_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_recon_cases (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, payment_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL, order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  kind VARCHAR(50) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'open', created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE KEY uq_recon (payment_id, kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_returns (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, order_item_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  qty INT NOT NULL, qc_passed BOOLEAN NOT NULL, created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  CONSTRAINT fk_ret_item FOREIGN KEY (order_item_id) REFERENCES spike_order_items(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_ledger_journals (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, jkey VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  kind VARCHAR(50) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'open', created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  UNIQUE KEY uq_journal_key (jkey), CONSTRAINT chk_journal_status CHECK (status IN ('open','posted'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+CREATE TABLE spike_ledger_lines (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, journal_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  account VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, debit BIGINT NOT NULL DEFAULT 0, credit BIGINT NOT NULL DEFAULT 0,
+  CONSTRAINT fk_line_journal FOREIGN KEY (journal_id) REFERENCES spike_ledger_journals(id),
+  CONSTRAINT chk_line_debit CHECK (debit >= 0), CONSTRAINT chk_line_credit CHECK (credit >= 0), CONSTRAINT chk_line_one_side CHECK ((debit = 0) <> (credit = 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--//
+-- خط فقط به سند باز اضافه می‌شود؛ بعد از پست قطعی است
+CREATE TRIGGER trg_line_only_open BEFORE INSERT ON spike_ledger_lines FOR EACH ROW
+BEGIN
+  DECLARE st VARCHAR(10);
+  SELECT status INTO st FROM spike_ledger_journals WHERE id = NEW.journal_id;
+  IF st IS NULL OR st <> 'open' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LEDGER_IMMUTABLE'; END IF;
+END;
+--//
+CREATE TRIGGER trg_line_no_update BEFORE UPDATE ON spike_ledger_lines FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LEDGER_IMMUTABLE';
+--//
+CREATE TRIGGER trg_line_no_delete BEFORE DELETE ON spike_ledger_lines FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LEDGER_IMMUTABLE';
+--//
+CREATE TRIGGER trg_journal_no_delete BEFORE DELETE ON spike_ledger_journals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LEDGER_IMMUTABLE';
+--//
+-- تنها تغییر مجاز سند: open → posted، و فقط اگر متوازن باشد (PG: constraint trigger deferred)
+CREATE TRIGGER trg_journal_post BEFORE UPDATE ON spike_ledger_journals FOR EACH ROW
+BEGIN
+  DECLARE d BIGINT; DECLARE c BIGINT; DECLARE n INT;
+  IF NOT (OLD.status = 'open' AND NEW.status = 'posted' AND NEW.jkey = OLD.jkey AND NEW.kind = OLD.kind AND NEW.id = OLD.id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LEDGER_IMMUTABLE';
+  END IF;
+  SELECT COALESCE(SUM(debit), 0), COALESCE(SUM(credit), 0), COUNT(*) INTO d, c, n FROM spike_ledger_lines WHERE journal_id = OLD.id;
+  IF d <> c OR n < 2 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'JOURNAL_UNBALANCED'; END IF;
+END;
+--//
+CREATE TABLE spike_subscription_invoices (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, seller_id INT NOT NULL, amount BIGINT NOT NULL, period_days INT NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'pending', paid_at DATETIME(6) NULL,
+  CONSTRAINT fk_inv_seller FOREIGN KEY (seller_id) REFERENCES spike_sellers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
