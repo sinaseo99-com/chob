@@ -44,6 +44,38 @@
   --color-sample-text: #5c3b00;
   --color-overlay: rgb(29 27 24 / 0.55);
 
+  /* پنل‌ها (مدیریت/فروشنده) — الگوی مدیریت وردپرس؛ مقادیر نمونه و قابل تغییرند */
+  --adm-bar: #1d2327;
+  --adm-menu: #1d2327;
+  --adm-menu-hover: #2c3338;
+  --adm-menu-hover-text: #72aee6;
+  --adm-menu-text: #f0f0f1;
+  --adm-menu-muted: #c3c4c7;
+  --adm-current: #2271b1;
+  --adm-current-text: #ffffff;
+  --adm-count: #b32d2e;
+  --adm-bg: #f0f0f1;
+  --adm-surface: #ffffff;
+  --adm-stripe: #f6f7f7;
+  --adm-border: #c3c4c7;
+  --adm-border-soft: #dcdcde;
+  --adm-text: #1d2327;
+  --adm-muted: #50575e;
+  --adm-link: #135e96;
+  --adm-link-hover: #0a4b78;
+  --adm-button-bg: #f6f7f7;
+  --adm-button-text: #0a4b78;
+  --adm-button-border: #2271b1;
+  --adm-primary: #2271b1;
+  --adm-primary-hover: #135e96;
+  --adm-notice-ok: #1d6b3a;
+  --adm-notice-err: #a4262c;
+  --color-info: #0a4b78;
+  --color-info-bg: #e5f1fa;
+  --adm-bar-h: 2rem;
+  --adm-menu-w: 10rem;
+  --adm-menu-w-folded: 2.5rem;
+
   /* فاصله (مقیاس ۴پیکسلی) */
   --space-1: 0.25rem;
   --space-2: 0.5rem;

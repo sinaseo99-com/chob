@@ -22,4 +22,4 @@ p { margin: 0 0 var(--space-3); }
 bdi { unicode-bidi: isolate; }
 .num { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
-main#main { flex: 1; inline-size: 100%; }
+main#main.container { flex: 1; inline-size: 100%; }

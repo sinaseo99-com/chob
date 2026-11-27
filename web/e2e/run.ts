@@ -6,7 +6,7 @@ import puppeteer, { type Page } from "puppeteer-core";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [360, 390, 768, 1024, 1440];
-const ROUTES = ["/", "/c/sofa", "/p/sample-sofa-1", "/compare?items=sample-sofa-1,sample-table-1", "/panel", "/panel/orders", "/panel/products/new", "/design", "/search?q=%D9%85%DB%8C%D8%B2"];
+const ROUTES = ["/", "/c/sofa", "/p/sample-sofa-1", "/compare?items=sample-sofa-1,sample-table-1", "/panel", "/panel/orders", "/panel/products/new", "/admin", "/admin/orders", "/admin/orders/S-1002", "/admin/products", "/admin/sellers", "/admin/settings", "/admin/readiness", "/admin/audit", "/design", "/search?q=%D9%85%DB%8C%D8%B2"];
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); if (!ok) console.log("✗", name, detail); };
 
@@ -16,6 +16,8 @@ async function overflowReport(page: Page) {
     const scrollsX = (el: Element | null) => { for (; el; el = el.parentElement) { const o = getComputedStyle(el).overflowX; if (o === "auto" || o === "scroll") return true; } return false; };
     for (const el of document.querySelectorAll("body *")) {
       const r = el.getBoundingClientRect(); if (r.width === 0) continue;
+      let fx = false; for (let a: Element | null = el; a; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.position === "fixed" || cs.visibility === "hidden") { fx = true; break; } }
+      if (fx) continue; /* عناصر داخل نوار/منوی ثابت یا پنهان اسکرول افقی نمی‌سازند */
       if ((r.right > vw + 1 || r.left < -1) && !scrollsX(el.parentElement) && getComputedStyle(el).position !== "fixed" && !el.closest("dialog:not([open])")) bad.push(`${el.tagName}.${(el as HTMLElement).className}`);
     }
     return { sw: document.documentElement.scrollWidth, vw, bad: bad.slice(0, 5) };
@@ -58,7 +60,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
 
     // ۱) RTL و فونت
     await page.setViewport({ width: 390, height: 800 }); await page.goto(BASE);
-    const root = await page.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, font: document.fonts.check("16px Vazirmatn") }));
+    const root = await page.evaluate(async () => { await document.fonts.load('16px Vazirmatn', 'سلام'); await document.fonts.ready; return ({ dir: document.documentElement.dir, lang: document.documentElement.lang, font: document.fonts.check("16px Vazirmatn") }); });
     check("RTL: dir=rtl و lang=fa", root.dir === "rtl" && root.lang === "fa", JSON.stringify(root));
     check("فونت Vazirmatn بارگذاری می‌شود", root.font);
 
@@ -69,7 +71,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
       check(`بدون سرریز افقی ${w}px ${route}`, o.sw <= o.vw && o.bad.length === 0, JSON.stringify(o));
     }
     // اسکرین‌شات‌ها
-    for (const [w, r, f] of [[390, "/", "home-390"], [1440, "/", "home-1440"], [390, "/c/sofa", "category-390"], [1440, "/p/sample-sofa-1", "product-1440"], [390, "/p/sample-sofa-1", "product-390"], [1440, "/panel/orders", "panel-1440"]] as const) {
+    for (const [w, r, f] of [[390, "/", "home-390"], [1440, "/", "home-1440"], [390, "/c/sofa", "category-390"], [1440, "/p/sample-sofa-1", "product-1440"], [390, "/p/sample-sofa-1", "product-390"], [1440, "/panel/orders", "panel-1440"], [1440, "/admin", "admin-dash-1440"], [1440, "/admin/orders", "admin-orders-1440"], [390, "/admin/orders", "admin-orders-390"], [1440, "/admin/orders/S-1002", "admin-order-1440"], [1440, "/admin/settings", "admin-settings-1440"], [390, "/admin", "admin-dash-390"]] as const) {
       await page.setViewport({ width: w, height: 900 }); await page.goto(BASE + r, { waitUntil: "networkidle0" }); await page.screenshot({ path: `e2e/out/${f}.png`, fullPage: true });
     }
 
@@ -142,6 +144,91 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     await page.goto(BASE + "/c/sofa", { waitUntil: "networkidle0" });
     await page.keyboard.press("Tab"); const first = await page.evaluate(() => document.activeElement?.textContent);
     check("لینک «رفتن به محتوا» اولین توقف Tab است", !!first?.includes("رفتن به محتوای اصلی"));
+
+    // ۹.۵) پنل‌ها (WordPress-style): منو، جدول لیستی، جستجو/مرتب‌سازی/اقدام گروهی، تنظیمات، موبایل
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.goto(BASE + "/admin/orders", { waitUntil: "networkidle0" });
+    const meta = await page.evaluate(() => document.querySelector('meta[name=robots]')?.getAttribute("content"));
+    check("پنل ادمین noindex است", !!meta?.includes("noindex"), String(meta));
+    const lay = await page.evaluate(() => { const m = document.querySelector("#adm-menu")!.getBoundingClientRect(); const b = document.querySelector(".adm-bar")!.getBoundingClientRect(); const c = document.querySelector(".adm-main")!.getBoundingClientRect(); return { menuRight: Math.round(m.right), vw: innerWidth, barH: Math.round(b.height), contentRight: Math.round(c.right), menuLeft: Math.round(m.left), contentLeft: Math.round(c.left) }; });
+    check("منوی کناری در RTL سمت راست و محتوا کنار آن است", lay.menuRight === lay.vw && lay.contentRight === lay.menuLeft, JSON.stringify(lay));
+    check("منوی جاری با aria-current مشخص است", await page.evaluate(() => !!document.querySelector('#adm-menu a[aria-current="page"]')));
+    const rows0 = await page.evaluate(() => document.querySelectorAll("table.wp-list-table tbody tr").length);
+    check("جدول: ۸ سفارش در دو صفحه (۵ در هر صفحه)", rows0 === 5, String(rows0));
+    await page.type('input[type=search]', "اصفهان");
+    check("جستجو بر اساس شهر (متن فارسی)", await page.evaluate(() => document.querySelectorAll("table.wp-list-table tbody tr:not(.no-items)").length) === 0, "شهر ستون جستجو نیست؛ باید بدون نتیجه باشد");
+    await page.click('input[type=search]', { clickCount: 3 }); await page.type('input[type=search]', "مشتري نمونه ۲"); /* ي عربی و رقم فارسی */
+    const found = await page.evaluate(() => [...document.querySelectorAll("table.wp-list-table tbody tr td.col-id strong a")].map((a) => a.textContent));
+    check("جستجو ی/ک عربی و رقم فارسی را نرمال می‌کند", found.length === 1 && found[0] === "S-1002", JSON.stringify(found));
+    await page.click('input[type=search]', { clickCount: 3 }); await page.keyboard.press("Backspace");
+    await page.evaluate(() => ([...document.querySelectorAll(".subsubsub button")].find((x) => x.textContent?.includes("در انتظار پرداخت")) as HTMLButtonElement).click());
+    await new Promise((r) => setTimeout(r, 150));
+    const viewBtn = await page.evaluate(() => document.querySelectorAll("table.wp-list-table tbody tr:not(.no-items)").length);
+    check("نمای «در انتظار پرداخت» فقط سفارش‌های مربوط را نشان می‌دهد (۲)", viewBtn === 2, String(viewBtn));
+    await page.evaluate(() => (document.querySelector(".subsubsub button") as HTMLButtonElement).click());
+    await page.click("th.col-total .sort-btn");
+    const asc = await page.evaluate(() => document.querySelector("th.col-total")?.getAttribute("aria-sort"));
+    const firstAsc = await page.evaluate(() => document.querySelector("table.wp-list-table tbody tr td.col-id strong a")?.textContent);
+    await page.click("th.col-total .sort-btn");
+    const desc = await page.evaluate(() => document.querySelector("th.col-total")?.getAttribute("aria-sort"));
+    const firstDesc = await page.evaluate(() => document.querySelector("table.wp-list-table tbody tr td.col-id strong a")?.textContent);
+    check("مرتب‌سازی مبلغ (عدد صحیح bigint) صعودی/نزولی با aria-sort", asc === "ascending" && desc === "descending" && firstAsc !== firstDesc, `${asc}/${desc} ${firstAsc}/${firstDesc}`);
+    await page.click(".bulkactions button");
+    check("اقدام گروهی بدون انتخاب اقدام: خطای role=alert", await page.evaluate(() => document.querySelector(".notice-error")?.getAttribute("role") === "alert"));
+    await page.select(".bulkactions select", "export"); await page.click(".bulkactions button");
+    check("اقدام گروهی بدون انتخاب سطر: خطا", await page.evaluate(() => document.querySelector(".notice-error")?.textContent?.includes("انتخاب نشده") ?? false));
+    await page.click("tbody .check-column input"); await page.click(".bulkactions button");
+    const okN = await page.evaluate(() => document.querySelector(".notice-success")?.textContent ?? "");
+    check("اقدام گروهی صادقانه می‌گوید چیزی اعمال نشد (نمونه)", okN.includes("اعمال نشد"), okN.slice(0, 60));
+    await page.click(".adm-screen-meta button"); await page.select(".adm-per select", "10");
+    check("گزینه‌های صفحه: تعداد در صفحه عوض می‌شود", await page.evaluate(() => document.querySelectorAll("table.wp-list-table tbody tr").length) === 8);
+    await page.evaluate(() => (document.querySelector('.adm-screen-options input[type=checkbox]') as HTMLInputElement).click());
+    check("گزینه‌های صفحه: ستون پنهان می‌شود", await page.evaluate(() => !document.querySelector("th.col-createdAt")));
+    // ردیف: اقدام‌های ردیف با کیبورد قابل دسترس‌اند
+    await page.focus("tbody tr:first-child td.col-id a"); await page.keyboard.press("Tab");
+    check("اقدام‌های ردیف با Tab دیده می‌شوند", await page.evaluate(() => { const a = document.activeElement as HTMLElement; const r = a.getBoundingClientRect(); return !!a.closest(".row-actions") && r.width > 1 && r.height > 1; }));
+    // جزئیات سفارش: سه وضعیت جدا
+    await page.goto(BASE + "/admin/orders/S-1002", { waitUntil: "networkidle0" });
+    const st = await page.evaluate(() => [...document.querySelectorAll(".adm-status-grid")].map((g) => g.querySelectorAll(".badge").length));
+    check("جزئیات سفارش: برای هر زیرسفارش سه وضعیت جدا (پرداخت/پردازش/ارسال)", st.length === 2 && st.every((n) => n === 3), JSON.stringify(st));
+    check("جزئیات سفارش: بیعانه و مانده برای سفارش بیعانه‌ای دیده می‌شود", (await page.content()).includes("مانده"));
+    const nf404 = await page.goto(BASE + "/admin/orders/NOPE"); check("سفارش ناموجود ۴۰۴", nf404?.status() === 404);
+    // جعبه‌های داشبورد
+    await page.goto(BASE + "/admin", { waitUntil: "networkidle0" });
+    await page.click(".postbox-header button");
+    check("جعبهٔ داشبورد جمع می‌شود (aria-expanded=false و hidden)", await page.evaluate(() => { const b = document.querySelector(".postbox-header button")!; const i = document.getElementById(b.getAttribute("aria-controls")!)!; return b.getAttribute("aria-expanded") === "false" && i.hidden === true; }));
+    // جمع‌کردن منو
+    await page.click(".adm-collapse");
+    const fold = await page.evaluate(() => ({ cls: document.querySelector(".adm")!.classList.contains("is-folded"), w: Math.round(document.querySelector("#adm-menu")!.getBoundingClientRect().width) }));
+    check("منو جمع می‌شود (۴۰px) و دکمه aria-pressed دارد", fold.cls && fold.w <= 45, JSON.stringify(fold));
+    await page.click(".adm-collapse");
+    // تنظیمات
+    await page.goto(BASE + "/admin/settings", { waitUntil: "networkidle0" });
+    await page.type("#f-revenue\\.commission\\.default_bp", "12.5");
+    await page.click("button[type=submit]"); await page.waitForSelector("[role=alert]"); await new Promise((r) => setTimeout(r, 200));
+    const se = await page.evaluate(() => ({ inv: document.activeElement?.getAttribute("aria-invalid"), id: document.activeElement?.id, val: (document.activeElement as HTMLInputElement)?.value, err: document.getElementById("e-revenue.commission.default_bp")?.textContent }));
+    check("تنظیمات: نرخ اعشاری رد می‌شود، فوکوس روی فیلد خطادار، مقدار حفظ", se.inv === "true" && se.val === "12.5" && !!se.err, JSON.stringify(se));
+    await page.keyboard.press("Escape");
+    await page.focus('[role=tab][aria-selected=true]'); await page.keyboard.press("ArrowLeft");
+    check("تب‌ها با کلید جهت (RTL: چپ = بعدی) جابه‌جا می‌شوند", await page.evaluate(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent?.includes("پرداخت") ?? false));
+    // موبایل
+    await page.setViewport({ width: 390, height: 800 });
+    await page.goto(BASE + "/admin", { waitUntil: "networkidle0" });
+    const hidden0 = await page.evaluate(() => getComputedStyle(document.querySelector("#adm-menu")!).visibility);
+    check("موبایل: منو در ابتدا بسته است", hidden0 === "hidden", hidden0);
+    await page.focus(".adm-menu-toggle"); await page.keyboard.press("Enter"); await new Promise((r) => setTimeout(r, 300));
+    check("موبایل: منو با Enter باز می‌شود", await page.evaluate(() => getComputedStyle(document.querySelector("#adm-menu")!).visibility === "visible"));
+    await page.keyboard.press("Escape"); await new Promise((r) => setTimeout(r, 300));
+    check("موبایل: Esc منو را می‌بندد و فوکوس به دکمه برمی‌گردد", await page.evaluate(() => getComputedStyle(document.querySelector("#adm-menu")!).visibility === "hidden" && !!document.activeElement?.classList.contains("adm-menu-toggle")));
+    await page.goto(BASE + "/admin/orders", { waitUntil: "networkidle0" });
+    const cols = await page.evaluate(() => ({ vis: [...document.querySelectorAll("table.wp-list-table tbody tr:first-child td")].filter((c) => getComputedStyle(c).display !== "none").length }));
+    check("موبایل: ستون‌های ثانویه پنهان (ستون اصلی + مبلغ/پرداخت)", cols.vis <= 4, JSON.stringify(cols));
+    await page.click("tbody tr:first-child .toggle-row");
+    check("موبایل: دکمهٔ جزئیات بیشتر ردیف را باز می‌کند", await page.evaluate(() => { const r = document.querySelector("tbody tr:first-child")!; return r.classList.contains("is-expanded") && getComputedStyle(r.querySelector("td.col-customer")!).display === "block"; }));
+    // جداسازی داده فروشنده: پنل فروشنده هیچ داده فروشنده دیگر را ندارد
+    await page.goto(BASE + "/panel/orders", { waitUntil: "networkidle0" });
+    const txt = await page.evaluate(() => document.body.innerText);
+    check("پنل فروشنده: نام فروشندهٔ دیگر و مشتری نمایش داده نمی‌شود", !txt.includes("فروشندهٔ نمونه ب") && !txt.includes("مشتری نمونه"), "");
   } finally { await browser.close(); srv.kill(); }
 
   // ۱۰) بررسی ایستا: رنگ خام خارج از tokens.css نیست (DSN-01)

@@ -104,13 +104,7 @@ caption { text-align: start; padding: var(--space-3) var(--space-4); font-weight
 .sk-line { block-size: 1rem; margin-block-end: var(--space-2); }
 .sk-media { aspect-ratio: 4 / 3; }
 
-.panel { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); }
-.panel > * { min-inline-size: 0; }
-@media (min-width: 64em) { .panel { grid-template-columns: 14rem minmax(0, 1fr); } }
-.panel-nav { display: flex; gap: var(--space-2); overflow-x: auto; }
-.panel-nav a { white-space: nowrap; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); text-decoration: none; color: var(--color-text); }
-.panel-nav a[aria-current="page"] { background: var(--color-primary); color: var(--color-on-primary); }
-@media (min-width: 64em) { .panel-nav { flex-direction: column; } }
+/* پنل‌ها: styles/admin.css */
 .kpis { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
 .kpi { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); }
 .kpi .v { font-size: var(--text-xl); font-weight: var(--weight-bold); }
