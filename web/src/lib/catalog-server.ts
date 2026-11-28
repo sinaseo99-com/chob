@@ -20,7 +20,11 @@ export async function fetchCatalog(): Promise<Catalog> {
     const r = await fetch(`${API_ORIGIN}/api/catalog`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
     if (!r.ok) throw new Error(`catalog API ${r.status}`);
     return (await r.json()) as Catalog;
-  } catch (e) { throw new CatalogUnavailable(e); }
+  } catch (e) {
+    // خطاهای داخلی Next (مثلاً DYNAMIC_SERVER_USAGE هنگام بیلد) باید دست‌نخورده بالا بروند تا صفحه پویا شناخته شود
+    if (typeof (e as { digest?: unknown })?.digest === "string") throw e;
+    throw new CatalogUnavailable(e);
+  }
 }
 /** همان قالب window.KH بستهٔ طراحی؛ مقاله و نویسنده هنوز محتوای نمونهٔ کیت‌اند. */
 export function catalogJs(c: Catalog): string {

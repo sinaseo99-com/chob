@@ -1,0 +1,46 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(panels)/layout,_N_T_/(panels)/admin/layout,_N_T_/(panels)/admin/[[...slug]]/layout,_N_T_/(panels)/admin/[[...slug]]/page,_N_T_/admin/sellers"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/_index",
+    "/!KHBhbmVscyk",
+    "/!KHBhbmVscyk/admin/$oc$slug/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 0,
+        "slots": {
+          "children": {
+            "hints": 64,
+            "slots": {
+              "children": {
+                "hints": 96,
+                "slots": {
+                  "children": {
+                    "hints": 160,
+                    "slots": null
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/a3b64c58c55e169b22c8f74a5f7d1436d2767024d677ea4cc22a5c39c158d782/$/admin/sellers",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(panels)/admin/[[...slug]]/page"
+    },
+    "isFallback": false
+  }
+}

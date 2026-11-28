@@ -1,3 +1,4 @@
+import { JSDOM } from "jsdom";
 /* آزمون مرورگر واقعی (Chrome) روی ساخت تولیدی: ریسپانسیو، RTL، کیبورد/فوکوس، حالت‌ها، دسترسی (axe). */
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 import puppeteer, { type Page } from "puppeteer-core";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
+import { expireStaleOrders } from "../../src/orders/service.js";
 import { seedDev, seedCatalog, SEED_MOBILES as SM } from "../../src/dev/seed.js";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
@@ -187,30 +189,7 @@ async function loginCookie(mobile: string): Promise<string> {
     await page.goto(BASE + "/compare", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
     check("مقایسه: جدول با دست‌کم دو ستون محصول", await page.evaluate(() => document.querySelectorAll(".compare-table thead td").length >= 2));
 
-    // ۹) جریان خرید کامل: افزودن → سبد → کوپن → تسویه (اعتبارسنجی) → درگاه آزمایشی → سفارش
-    await page.evaluate(() => localStorage.clear());
-    await page.goto(BASE + "/p/table-gardo", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 600));
-    await page.click("[data-add-current]"); await new Promise((r) => setTimeout(r, 300));
-    await page.goto(BASE + "/cart", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 600));
-    check("سبد: خط محصول و جمع کل دیده می‌شود", await page.evaluate(() => document.querySelectorAll(".cart-line").length >= 1 && !!document.querySelector(".summary .total-row .price")));
-    await page.type("input[name=coupon]", "TEST10"); await page.click("[data-apply-coupon]"); await new Promise((r) => setTimeout(r, 300));
-    check("کوپن آزمایشی TEST10 تخفیف می‌دهد", await page.evaluate(() => { const dd = [...document.querySelectorAll(".summary dt")].find((d) => d.textContent === "تخفیف")?.nextElementSibling?.textContent ?? "—"; return dd.trim() !== "—"; }));
-    await page.goto(BASE + "/checkout", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 600));
-    await page.click("button[type=submit][form=checkout-form]"); await new Promise((r) => setTimeout(r, 300));
-    check("تسویه: فرم خالی خطا و فوکوس روی اولین فیلد خطادار", await page.evaluate(() => document.activeElement?.getAttribute("aria-invalid") === "true"));
-    const vals: Record<string, string> = { "#full-name": "علی رضایی", "#mobile": "09121234567", "#city": "تهران", "#postal": "1234567890", "#address": "تهران، خیابان نمونه، پلاک ۱۲، واحد ۳" };
-    for (const [s, v] of Object.entries(vals)) await page.$eval(s, (e, v) => { (e as HTMLInputElement).value = v as string; }, v);
-    await page.$eval("#accept-order", (e) => { if (!(e as HTMLInputElement).checked) (e as HTMLInputElement).click(); });
-    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("button[type=submit][form=checkout-form]")]);
-    check("تسویه معتبر به درگاه آزمایشی می‌رود", page.url().includes("/pay/sandbox?order=KH-"), page.url());
-    await new Promise((r) => setTimeout(r, 500));
-    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("[data-payment-result=failed]")]); await new Promise((r) => setTimeout(r, 500));
-    check("پرداخت ناموفق: سفارش محفوظ و امکان ادامه پرداخت", await page.evaluate(() => (document.querySelector(".status-hero")?.className ?? "").includes("failed") && !!document.querySelector("a[href*='/pay/sandbox']")));
-    await page.click("a[href*='/pay/sandbox']"); await page.waitForNavigation({ waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
-    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("[data-payment-result=success]")]); await new Promise((r) => setTimeout(r, 600));
-    check("پرداخت موفق: صفحهٔ سفارش با وضعیت موفق و سه‌وضعیتی جدا", await page.evaluate(() => (document.querySelector(".status-hero h2")?.textContent ?? "").includes("موفقیت") && [...document.querySelectorAll(".pill.outline")].some((p) => p.textContent?.includes("پردازش")) && [...document.querySelectorAll(".pill.outline")].some((p) => p.textContent?.includes("ارسال"))));
-    await page.goto(BASE + "/account", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
-    check("حساب من: سفارش ثبت‌شده در فهرست است", await page.evaluate(() => document.body.innerText.includes("KH-")));
+    // ۹) جریان خرید با سبد/سفارش سروری: بخش «سبد و سفارش از رابط واقعی» در انتهای همین فایل (جایگزین جریان کوپن/درگاه نمونه)
     // ورود با OTP آزمایشی
     // ورود واقعی با سرور: کد غلط، کد درست، کوکی HttpOnly، خروج
     manualAuth = true; await page.deleteCookie(...(await page.cookies(BASE)));
@@ -262,7 +241,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("HTML اولیهٔ صفحهٔ اصلی کارت‌های محصول دارد", (await raw("/")).split('class="product-card"').length > 6);
     check("HTML اولیهٔ مقاله: عنوان و JSON-LD Article", (await raw("/blog/workshop")).includes('"@type":"Article"'));
     const sm = await raw("/sitemap.xml");
-    check("sitemap.xml محصولات، فروشندگان و مقاله‌ها را دارد", sm.includes("/p/sofa-nava") && sm.includes("/s/own") && sm.includes("/blog/sofa-guide"));
+    check("sitemap.xml در محیط آزمایشی/noindex خالی است (نشانی محصول ندارد)", !sm.includes("/p/sofa-nava") && !sm.includes("/s/own"));
     check("robots.txt در محیط آزمایشی همه‌چیز را می‌بندد", (await raw("/robots.txt")).includes("Disallow: /"));
     check("محصول ناموجود در کاتالوگ ۴۰۴ است", (await fetch(BASE + "/p/nope")).status === 404);
     const nf = await page.goto(BASE + "/nope"); check("۴۰۴ با صفحهٔ راهنما", nf?.status() === 404 && (await page.content()).includes("این صفحه پیدا نشد"));
@@ -275,82 +254,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("پنل ادمین noindex است", ((await page.evaluate(() => document.querySelector("meta[name=robots]")?.getAttribute("content"))) ?? "").includes("noindex"));
     const lay = await page.evaluate(() => ({ r: Math.round(document.querySelector("#sidebar")!.getBoundingClientRect().right), vw: innerWidth, dir: document.documentElement.dir }));
     check("منوی کناری در RTL سمت راست است", lay.dir === "rtl" && lay.r === lay.vw, JSON.stringify(lay));
-    check("جدول سفارش‌ها: ۸ سفارش در دو صفحه (۶ + ۲)", (await rowsOf()).length === 6);
-    await page.type('input[aria-label="جست‌وجو در سفارش‌ها"]', "مشتري نمونه ۲"); /* ي عربی و رقم فارسی */
-    await new Promise((r) => setTimeout(r, 200));
-    const found = await rowsOf();
-    check("جست‌وجو ی/ک عربی و رقم فارسی را نرمال می‌کند", found.length === 1 && !!found[0]?.includes("S-1002"), JSON.stringify(found));
-    await page.click('input[aria-label="جست‌وجو در سفارش‌ها"]', { clickCount: 3 }); await page.keyboard.press("Backspace");
-    await page.evaluate(() => ([...document.querySelectorAll("main button")].find((x) => x.textContent?.includes("بیعانه پرداخت‌شده")) as HTMLButtonElement).click());
-    await new Promise((r) => setTimeout(r, 150));
-    const dep = await rowsOf();
-    check("نمای «بیعانه پرداخت‌شده» فقط سفارش بیعانه‌ای را نشان می‌دهد", dep.length === 1 && !!dep[0]?.includes("S-1002"), JSON.stringify(dep));
-    await page.evaluate(() => (document.querySelector("main .active, main button") as HTMLButtonElement)); await ready("/admin/orders");
-    const top0 = (await rowsOf())[0] ?? "";
-    await page.click('button[aria-label="مرتب‌سازی بر اساس مبلغ کل"]'); const top1 = (await rowsOf())[0] ?? "";
-    await page.click('button[aria-label="مرتب‌سازی بر اساس مبلغ کل"]'); const top2 = (await rowsOf())[0] ?? "";
-    check("مرتب‌سازی مبلغ (bigint) صعودی/نزولی ردیف اول را عوض می‌کند", top1 !== top2 && !!top0, `${top1.slice(0, 20)} / ${top2.slice(0, 20)}`);
-    await page.click('button[aria-label="صفحه بعد"]'); await new Promise((r) => setTimeout(r, 150));
-    check("صفحه‌بندی: صفحهٔ دوم ۲ سفارش دارد", (await rowsOf()).length === 2);
-
-    // جزئیات سفارش: سه وضعیت جدا، ثبت ارسال پیش از پرداخت کامل ممنوع، مانده بیعانه
-    await ready("/admin/orders/detail?id=S-1002");
-    const od = await page.evaluate(() => ({ groups: document.querySelectorAll("[data-shipment]").length, txt: document.body.innerText }));
-    check("جزئیات سفارش چندفروشنده: دو مرسوله، هرکدام ارسال جدا", od.groups === 2, String(od.groups));
-    check("جزئیات سفارش: بیعانه، مانده و کمیسیون ثبت‌شده دیده می‌شود", od.txt.includes("مانده") && od.txt.includes("کمیسیون ثبت‌شده") && od.txt.includes("بیعانه پرداخت‌شده"));
-    // --- ممنوعیت ارسال پیش از پرداخت کامل + ثبت مانده (حالت پاک: S-1002-arman بیعانه‌ای، S-1002-choob پرداخت‌کامل)
-    const dbOf = () => page.evaluate(() => JSON.parse(localStorage.getItem("khanehara-panels-v1") || "null") ?? JSON.parse(JSON.stringify((window as unknown as { PanelSeed: unknown }).PanelSeed)));
-    type G = { id: string; goods: string; discount?: string; shipping: string; paid: string; payment: string; processing: string; shipment: string; tracking?: string; carrier?: string; seller: string };
-    type O = { id: string; paid: string; remaining: string; payment: string; notes: { text: string }[]; groups: G[] };
-    const grp = async (oid: string, gid: string) => { const d = await dbOf(); const o = d.orders.find((x: O) => x.id === oid) as O; return { o, g: o.groups.find((x) => x.id === gid) as G, ledger: d.ledger as { order: string; amount: string; lines: { debit: string; credit: string }[] }[] }; };
-    const due = (g: G) => BigInt(g.goods) - BigInt(g.discount || 0) + BigInt(g.shipping) - BigInt(g.paid);
-    await page.evaluate(() => localStorage.removeItem("khanehara-panels-v1")); await ready("/admin/orders/detail?id=S-1002");
-    const b0 = await grp("S-1002", "S-1002-arman");
-    check("پیش‌شرط: مرسولهٔ آرمان بیعانه‌ای، مانده > ۰، ارسال‌نشده", b0.g.payment === "deposit" && due(b0.g) > 0n && b0.g.shipment === "pending" && !b0.g.tracking, JSON.stringify(b0.g));
-    // آماده‌سازی را معتبر روی «آماده ارسال» می‌گذاریم تا تنها مانع، پرداخت ناقص باشد
-    await page.evaluate(() => { const f = document.querySelector('form[data-form="order-process"][data-group="S-1002-arman"]') as HTMLFormElement; (f.elements.namedItem("processing") as HTMLSelectElement).value = "ready"; f.requestSubmit(); });
-    await new Promise((r) => setTimeout(r, 250));
-    check("آماده‌سازی مرسوله ثبت شد (ready) و پرداخت هنوز ناقص است", (await grp("S-1002", "S-1002-arman")).g.processing === "ready" && (await grp("S-1002", "S-1002-arman")).g.payment === "deposit");
-    const openShip = async () => { await page.click('[data-shipment="S-1002-arman"]'); await page.waitForSelector("dialog[open] form"); await page.evaluate(() => { const f = document.querySelector("dialog[open] form") as HTMLFormElement; (f.elements.namedItem("carrier") as HTMLInputElement).value = "باربری هماهنگ‌شده"; (f.elements.namedItem("tracking") as HTMLInputElement).value = "TRK-E2E-77"; (f.elements.namedItem("shipment") as HTMLSelectElement).value = "shipped"; f.requestSubmit(); }); await new Promise((r) => setTimeout(r, 250)); };
-    const notesBefore = (await grp("S-1002", "S-1002-arman")).o.notes.length;
-    await openShip();
-    const blocked = await grp("S-1002", "S-1002-arman");
-    const shipErr = await page.evaluate(() => ({ msg: document.querySelector("dialog[open] [data-form-error]")?.textContent ?? "", inv: document.querySelector("dialog[open] [name=tracking]")?.getAttribute("aria-invalid"), open: !!document.querySelector("dialog[open]") }));
-    check("ارسال با آماده‌سازی/شرکت حمل/کد رهگیری معتبر، فقط به‌دلیل پرداخت ناقص رد می‌شود (پیام دقیق)", shipErr.msg === "پیش از ارسال، پرداخت کامل یا مانده باید ثبت شود." && shipErr.inv === "true", JSON.stringify(shipErr));
-    check("پس از ردشدن: وضعیت ارسال pending، بدون کد رهگیری/شرکت حمل و بدون یادداشت تازه", blocked.g.shipment === "pending" && !blocked.g.tracking && !blocked.g.carrier && blocked.o.notes.length === notesBefore, JSON.stringify({ s: blocked.g.shipment, t: blocked.g.tracking, n: blocked.o.notes.length }));
-    await page.keyboard.press("Escape");
-
-    // ثبت مانده: دیالوگ → تأیید (دوبار پشت‌سرهم) → فقط یک بار اعمال شود
-    const pre = await grp("S-1002", "S-1002-arman"); const dueBefore = due(pre.g), ledgerBefore = pre.ledger.length, orderRemBefore = BigInt(pre.o.remaining);
-    check("پیش از ثبت مانده: مانده مرسوله = مانده کل سفارش (>۰) و پرداخت سفارش بیعانه", dueBefore > 0n && dueBefore === orderRemBefore && pre.o.payment === "deposit", `${dueBefore}/${orderRemBefore}/${pre.o.payment}`);
-    await page.click('[data-order-balance="S-1002-arman"]'); await page.waitForSelector("dialog[open] [data-confirm-balance]");
-    const dlgText = await page.evaluate(() => document.querySelector("dialog[open]")!.textContent ?? "");
-    check("دیالوگ مانده همان مرسوله را نشان می‌دهد و می‌گوید پولی جابه‌جا نمی‌شود", dlgText.includes("هیچ وجهی جابه‌جا نمی‌شود"), dlgText.slice(0, 120));
-    await page.evaluate(() => { const b = document.querySelector("dialog[open] [data-confirm-balance]") as HTMLButtonElement; b.click(); b.click(); /* درخواست تکراری */ });
-    await new Promise((r) => setTimeout(r, 300));
-    const post = await grp("S-1002", "S-1002-arman");
-    const total = BigInt(post.g.goods) - BigInt(post.g.discount || 0) + BigInt(post.g.shipping);
-    check("مانده همان مرسوله صفر شد و پرداخت‌شده = مبلغ کل مرسوله", due(post.g) === 0n && BigInt(post.g.paid) === total && post.g.payment === "paid", JSON.stringify({ paid: post.g.paid, total: String(total), pay: post.g.payment }));
-    check("مانده کل سفارش صفر و پرداخت سفارش «paid» شد", BigInt(post.o.remaining) === 0n && post.o.payment === "paid", JSON.stringify({ r: post.o.remaining, p: post.o.payment }));
-    const uiAfter = await page.evaluate(() => ({ hasBtn: !!document.querySelector('[data-order-balance="S-1002-arman"]'), txt: document.querySelector("main")!.innerText }));
-    check("نمای سفارش: دکمهٔ ثبت مانده دیگر نیست و «پرداخت کامل» دیده می‌شود", !uiAfter.hasBtn && uiAfter.txt.includes("پرداخت کامل"));
-    const newDocs = post.ledger.slice(0, post.ledger.length - ledgerBefore);
-    check("درخواست تکراری مانده فقط یک سند مالی ساخت", post.ledger.length === ledgerBefore + 1 && newDocs[0]?.order === "S-1002", `${ledgerBefore}→${post.ledger.length}`);
-    const doc = post.ledger[0]!; const dSum = doc.lines.reduce((n, l) => n + BigInt(l.debit), 0n), cSum = doc.lines.reduce((n, l) => n + BigInt(l.credit), 0n);
-    check("سند مالی متوازن است (جمع بدهکار = جمع بستانکار = مبلغ سند)", dSum === cSum && dSum === BigInt(doc.amount) && dSum > 0n, `${dSum}/${cSum}/${doc.amount}`);
-    check("وجوه دریافتی سند برابر مانده پیشین است (نه مبلغ دلخواه)", BigInt(doc.lines[0]!.debit) === dueBefore, `${doc.lines[0]!.debit}/${dueBefore}`);
-    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
-    const rl = await grp("S-1002", "S-1002-arman");
-    check("پس از reload: مانده صفر، پرداخت کامل و تنها یک سند باقی می‌ماند", due(rl.g) === 0n && rl.g.payment === "paid" && rl.o.payment === "paid" && rl.ledger.length === ledgerBefore + 1);
-    check("پس از reload در رابط: «پرداخت کامل» و بدون دکمهٔ ثبت مانده", await page.evaluate(() => !document.querySelector('[data-order-balance="S-1002-arman"]') && document.querySelector("main")!.innerText.includes("پرداخت کامل")));
-    // همان ورودی‌های معتبر حالا پذیرفته می‌شود → ثابت می‌کند مانع قبلی فقط پرداخت ناقص بود
-    await openShip();
-    const shipped = await grp("S-1002", "S-1002-arman");
-    check("با همان ورودی‌ها پس از پرداخت کامل: ارسال ثبت می‌شود (shipped + کد رهگیری + شرکت حمل)", shipped.g.shipment === "shipped" && shipped.g.tracking === "TRK-E2E-77" && shipped.g.carrier === "باربری هماهنگ‌شده", JSON.stringify({ s: shipped.g.shipment, t: shipped.g.tracking }));
-    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
-    check("ارسال ثبت‌شده پس از reload می‌ماند", (await grp("S-1002", "S-1002-arman")).g.shipment === "shipped");
-    const ch = await grp("S-1002", "S-1002-choob");
-    check("مرسولهٔ پرداخت‌کامل دیگر دست‌نخورده ماند", ch.g.payment === "paid" && ch.g.shipment === "pending" && !ch.g.tracking);
+    // (بلوک قدیمی سفارش‌های نمونهٔ کیت S-100x حذف شد: پنل اکنون سفارش‌های واقعی سرور را نشان می‌دهد؛ مسیر سفارش در بخش «سبد و سفارش از رابط واقعی» آزموده می‌شود.)
 
     // ───── کاتالوگ سروری مشترک: ایجاد/ویرایش در پنل → دیتابیس → فروشگاه، با تأیید پس از reload ─────
     const api = async (role: keyof typeof sessions, method: string, path: string, body?: unknown) => { const r = await fetch(BASE + "/api" + path, { method, headers: { "content-type": "application/json", origin: BASE, cookie: sessions[role] }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, json: (await r.json().catch(() => ({}))) as any }; };
@@ -445,7 +349,8 @@ async function loginCookie(mobile: string): Promise<string> {
     check("ساخت محصول با عنوان/فیلدهای HTML‌دار پذیرفته می‌شود (داده، نه کد)", mkEvil.status === 201, JSON.stringify(mkEvil.json).slice(0, 160));
     await db.pool.query("UPDATE sellers_sellers SET name = $1 WHERE slug = 'arman'", [EVIL_S]);
     const BADRE = /<img\s+src=["']?[xyz]["']?[\s>\/]|<svg\s+onload|<script>window\.__xss|<i\s+onclick|<u>قرمز|<b>خطرناک/;
-    const bad = (h: string) => BADRE.test(h);
+    // تحلیل واقعی HTML (نه regex): نشانهٔ نشت = عنصر/رویدادِ ساخته‌شده؛ متن داخل مقدار attribute بی‌خطر است
+    const bad = (h: string) => { const d = new JSDOM(h).window.document; return !!d.querySelector('img[src="x"],img[src="y"],img[src="z"],svg[onload],i[onclick],main u,[data-product-detail] b,[onerror],[onload],[onclick]') || [...d.querySelectorAll("script")].some((x) => /^\s*window\.__xss/.test(x.textContent ?? "")); };
     for (const u of ["/p/xss-prod", "/category", "/s/arman", "/", "/search?q=xss"]) { const h = await (await fetch(BASE + u)).text(); { const m = h.match(BADRE); check(`HTML اولیهٔ سرور ${u}: هیچ عنصر/رویداد تزریق‌شده‌ای نیست`, !bad(h), m ? h.slice(Math.max(0, (m.index ?? 0) - 80), (m.index ?? 0) + 160) : ""); } }
     const probe = () => page.evaluate(() => ({ x: (window as unknown as { __xss?: number }).__xss ?? null, el: !!document.querySelector('img[src="x"],img[src="y"],img[src="z"],svg[onload],i[onclick],main u,[data-product-detail] b') }));
     const clean = async (label: string) => { const r = await probe(); check(`مرورگر ${label}: بدون اجرای اسکریپت و بدون عنصر تزریقی`, r.x === null && !r.el, JSON.stringify(r)); };
@@ -579,14 +484,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("/s/own صفحهٔ فروشندهٔ سایت را می‌دهد", (await fetch(BASE + "/s/own")).status === 200);
     const nfA = await page.goto(BASE + "/admin/nope"); check("مسیر ناموجود پنل ۴۰۴ است", nfA?.status() === 404);
 
-    // جداسازی داده فروشنده: پنل فروشنده فقط مرسوله‌های خودش
     await ready("/panel/orders");
-    const sp = await page.evaluate(() => document.body.innerText);
-    check("پنل فروشنده: فقط ۴ سفارش مرسوله‌های خودش", (await rowsOf()).length === 4, String((await rowsOf()).length));
-    check("پنل فروشنده: نام فروشندهٔ دیگر و مشتری نمایش داده نمی‌شود", !sp.includes("خانه چوب") && !sp.includes("کارگاه آونگ") && !sp.includes("مشتری نمونه"));
-    await ready("/panel/orders/detail?id=S-1002");
-    const sd = await page.evaluate(() => ({ groups: document.querySelectorAll("[data-shipment]").length, t: document.querySelector("main")!.innerText }));
-    check("جزئیات سفارش فروشنده: فقط یک مرسوله، بدون مشتری، کمیسیون و مدیریت", sd.groups === 1 && !sd.t.includes("مشتری نمونه") && !sd.t.includes("خانه چوب"), JSON.stringify(sd.groups));
     check("پنل فروشنده noindex و منوی فروشنده دارد", await page.evaluate(() => (document.querySelector("meta[name=robots]")?.getAttribute("content") ?? "").includes("noindex") && document.body.innerText.includes("تنظیمات فروش")));
 
     // موبایل: منو بسته، با دکمه باز، Esc می‌بندد
@@ -598,6 +496,128 @@ async function loginCookie(mobile: string): Promise<string> {
     check("موبایل: منو با دکمه باز می‌شود (aria-expanded)", await page.evaluate(() => document.querySelector("[data-open-sidebar]")!.getAttribute("aria-expanded") === "true" && document.querySelector("#sidebar")!.getBoundingClientRect().right <= innerWidth + 1));
     await page.keyboard.press("Escape"); await new Promise((r) => setTimeout(r, 350));
     check("موبایل: Esc منو را می‌بندد", await page.evaluate(() => document.querySelector("#sidebar")!.getBoundingClientRect().left >= 389));
+
+    // ───── سبد و سفارش از رابط واقعی (بدون پرداخت): تنوع → سبد → نشانی → ثبت → جزئیات → حساب → پنل فروشنده → لغو/انقضا ─────
+    {
+      const cust2 = await loginCookie(SM.customer2); const [cn, cv] = cust2.split("=");
+      const asCust = async () => { await page.deleteCookie(...(await page.cookies(BASE))); await page.setCookie({ name: cn!, value: cv!, url: BASE, httpOnly: true, sameSite: "Lax" }); };
+      const asNobody = async () => { await page.deleteCookie(...(await page.cookies(BASE))); };
+      const pj = (path: string, method = "GET", body?: unknown) => page.evaluate(async (p, m, b) => { const r = await fetch(p, { method: m, headers: { "content-type": "application/json", "x-requested-with": "khanehara" }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, json: await r.json().catch(() => ({})) }; }, path, method, body);
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const text = () => page.evaluate(() => document.body.innerText);
+      const faN = (n: number) => new Intl.NumberFormat("fa-IR").format(n);
+      const uiErr0 = pageErrs.length;
+      manualAuth = true; await page.setViewport({ width: 390, height: 900 });
+      const A = await api("admin", "POST", "/panel/products", { title: "صندلی تنوع‌دار آزمون", category: "sofa", status: "published", width: 60, height: 90, depth: 55, material: "چوب راش", color: "گردویی", price: "100000000", sku: "UI-BASE", onHand: 5, slug: "ui-chair", seller: "arman", variants: [{ name: "قرمز", sku: "UI-RED", price: "120000000", onHand: 3 }] });
+      const B = await api("admin", "POST", "/panel/products", { title: "میز آزمون سبد", category: "sofa", status: "published", width: 100, height: 70, depth: 50, material: "چوب راش", color: "گردویی", price: "50000000", sku: "UI-TABLE", onHand: 4, slug: "ui-table", seller: "choob" });
+      check("محصولات آزمون سبد ساخته شدند", A.status === 201 && B.status === 201, JSON.stringify([A.json, B.json]).slice(0, 200));
+      // ناوردیِ مهمان: سبد درخواست ورود می‌دهد و افزودن به ورود هدایت می‌کند
+      await asNobody(); await page.goto(BASE + "/cart", { waitUntil: "networkidle0" }); await wait(600);
+      check("سبد برای مهمان: دعوت به ورود، بدون دادهٔ نمونه", (await text()).includes("برای دیدن سبد وارد شو") && !(await text()).includes("مبل سه‌نفره نوا"));
+      await page.goto(BASE + "/p/ui-table", { waitUntil: "networkidle0" }); await wait(600);
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("[data-add-current]")]);
+      check("افزودن به سبد بدون ورود: هدایت به ورود با بازگشت به محصول", new URL(page.url()).pathname === "/login" && new URL(page.url()).searchParams.get("return") === "/p/ui-table", page.url());
+      // تنوع واقعی در صفحهٔ محصول
+      await asCust(); await page.goto(BASE + "/p/ui-chair", { waitUntil: "networkidle0" }); await page.waitForSelector("#variant-select", { timeout: 8000 });
+      check("صفحهٔ محصول: انتخاب تنوع واقعی (۲ گزینه) نمایش داده می‌شود", (await page.$$eval("#variant-select option", (o) => o.length)) === 2);
+      await page.select("#variant-select", "UI-RED"); await wait(200);
+      check("تغییر تنوع قیمت و SKU را عوض می‌کند", (await page.evaluate(() => document.querySelector("[data-current-price]")!.textContent!)).includes(faN(12000000)) && (await page.evaluate(() => document.querySelector("[data-current-sku]")!.textContent)) === "UI-RED");
+      await page.click("[data-product-qty='1']"); await wait(150);
+      await page.click("[data-add-current]"); await wait(900);
+      let cart = (await pj("/api/cart")).json.cart;
+      check("افزودن از رابط: تنوع قرمز با تعداد ۲ در سبد سرور", cart.itemCount === 2 && cart.groups[0].items[0].sku === "UI-RED" && cart.groups[0].items[0].qty === 2, JSON.stringify(cart.groups?.[0]?.items?.[0]));
+      check("شمارندهٔ سبد هدر از سرور است", (await page.evaluate(() => document.querySelector("[data-cart-count]")?.textContent ?? "")) === faN(2));
+      await page.goto(BASE + "/p/ui-table", { waitUntil: "networkidle0" }); await wait(500); await page.click("[data-add-current]"); await wait(900);
+      { const cx = (await api("admin", "GET", "/panel/products/xss-prod")).json.product; await api("admin", "POST", "/panel/products/xss-prod/status", { status: "published", version: cx.version }); }
+      await page.goto(BASE + "/p/xss-prod", { waitUntil: "networkidle0" }); await wait(500); await page.waitForSelector("[data-add-current]", { timeout: 8000 }); await page.click("[data-add-current]"); await wait(900);
+      // صفحهٔ سبد
+      await page.goto(BASE + "/cart", { waitUntil: "networkidle0" }); await page.waitForSelector("[data-cq]", { timeout: 8000 });
+      check("سبد: دو مرسولهٔ جدا (دو فروشنده؛ آزمون و تنوع‌دار هر دو از arman)", (await page.$$eval(".cart-group", (g) => g.length)) === 2);
+      check("سبد: عدم اجرای نمونهٔ کیت (کالای نمونهٔ ثابت نیست)", !(await text()).includes("مبل سه‌نفره نوا"));
+      const inc = await page.$("[data-cq='1'][data-sku='UI-RED']"); await inc!.click(); await wait(700);
+      cart = (await pj("/api/cart")).json.cart; check("سبد: افزایش تعداد از رابط (۳)", cart.groups.flatMap((g: any) => g.items).find((i: any) => i.sku === "UI-RED").qty === 3);
+      await (await page.$("[data-cq='-1'][data-sku='UI-RED']"))!.click(); await wait(700);
+      cart = (await pj("/api/cart")).json.cart; check("سبد: کاهش تعداد از رابط (۲)", cart.groups.flatMap((g: any) => g.items).find((i: any) => i.sku === "UI-RED").qty === 2);
+      for (let i = 0; i < 4; i++) { await (await page.$("[data-cq='1'][data-sku='UI-RED']"))!.click(); await wait(400); }
+      check("سبد: بیش از موجودی (۳) رد می‌شود و پیام می‌دهد", (await pj("/api/cart")).json.cart.groups.flatMap((g: any) => g.items).find((i: any) => i.sku === "UI-RED").qty === 3);
+      await (await page.$("[data-cq='-1'][data-sku='UI-RED']"))!.click(); await wait(600);
+      await (await page.$("[data-cr][data-sku='UI-TABLE']"))!.click(); await wait(700);
+      check("سبد: حذف ردیف از رابط (یک مرسوله می‌ماند)", (await page.$$eval(".cart-group", (g) => g.length)) === 1 && !(await text()).includes("میز آزمون سبد"));
+      await page.goto(BASE + "/p/ui-table", { waitUntil: "networkidle0" }); await wait(500); await page.click("[data-add-current]"); await wait(900);
+      // حذف کالای غیرفعال از رابط: محصول توسط مدیر بایگانی می‌شود
+      const cur = (await api("admin", "GET", "/panel/products/xss-prod")).json.product;
+      await api("admin", "POST", "/panel/products/xss-prod/status", { status: "archived", version: cur.version });
+      await page.goto(BASE + "/cart", { waitUntil: "networkidle0" }); await page.waitForSelector("[data-cq]", { timeout: 8000 });
+      check("سبد: کالای بایگانی‌شده مشکل نشان می‌دهد و ادامه بسته است", (await text()).includes("دیگر در دسترس نیست") && (await page.$("a[data-blocked]")) !== null);
+      check("XSS سبد: عنوان محصول خطرناک اجرا نمی‌شود", (await page.evaluate(() => (window as any).__xss)) === undefined && (await page.$("img[src=x]")) === null);
+      await (await page.$("[data-cr][data-sku='XSS-1']"))!.click(); await wait(800);
+      check("سبد: کالای بایگانی‌شده از رابط حذف می‌شود و ادامه باز می‌شود", (await page.$("a[data-blocked]")) === null && (await page.$$eval(".cart-group", (g) => g.length)) === 2);
+      // تسویه: نشانی جدید، اعتبارسنجی، ثبت یک‌باره
+      await page.goto(BASE + "/checkout", { waitUntil: "networkidle0" }); await page.waitForSelector("#place-order", { timeout: 8000 });
+      await page.click("input[name=address][value=new]"); await wait(150);
+      check("تسویه: انتخاب «نشانی جدید» فرم نشانی را نشان می‌دهد", await page.evaluate(() => !document.querySelector<HTMLElement>("#new-address")!.hidden));
+      await page.click("#place-order"); await wait(500);
+      check("تسویه: بدون انتخاب/تأیید سفارش ثبت نمی‌شود", (await pj("/api/orders")).json.orders.length === 0 && (await text()).includes("تأیید مشخصات سفارش لازم است"));
+      await page.click("#accept-order"); await page.click("#place-order"); await wait(500);
+      check("تسویه: نشانی ناقص خطای فیلد می‌دهد", (await page.$eval("#postal-error", (e) => e.textContent!)).length > 3 && (await pj("/api/orders")).json.orders.length === 0);
+      await page.type("#full-name", "گیرندهٔ آزمون"); await page.$eval("#mobile", (e: any) => { e.value = ""; }); await page.type("#mobile", "09129998877");
+      await page.select("#city", "تهران"); await page.type("#postal", "1234567890"); await page.type("#address", "تهران، خیابان آزمون، پلاک ۱۲، واحد ۳");
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("#place-order", { clickCount: 2 })]);
+      check("ثبت سفارش از رابط: رفتن به صفحهٔ جزئیات سفارش", new URL(page.url()).pathname === "/order" && !!new URL(page.url()).searchParams.get("order"), page.url());
+      const orders = (await pj("/api/orders")).json.orders; check("دوبار کلیک سریع: دقیقاً یک سفارش ثبت شد", orders.length === 1, String(orders.length));
+      const ord = orders[0]; await page.waitForSelector("[data-cancel-order]", { timeout: 8000 });
+      const ot = await text();
+      check("جزئیات سفارش: شماره، دو فروشنده، وضعیت پرداخت‌نشده و مبلغ از سرور", ot.includes(ord.number) && ot.includes("پرداخت‌نشده") && ot.includes("در انتظار پرداخت") && ot.includes(faN(Number(BigInt(ord.total) / 10n))), ord.number);
+      check("جزئیات سفارش: اقلام و تنوع (قرمز، ۲ عدد) و قیمت تنوع", ot.includes("قرمز") && ot.includes(faN(12000000)) && ot.includes(faN(24000000)));
+      check("ثبت سفارش: سبد خالی شد و شمارندهٔ هدر صفر است", (await pj("/api/cart")).json.cart.itemCount === 0 && !!(await page.evaluate(() => document.querySelector<HTMLElement>("[data-cart-count]")?.hidden ?? true)));
+      check("ثبت سفارش بدون پرداخت: هیچ وضعیت پرداختی تغییر نکرده", ord.paymentStatus === "unpaid" && ord.groups.every((g: any) => g.paymentStatus === "unpaid"));
+      check("XSS سفارش: هیچ اسکریپتی اجرا نشد", (await page.evaluate(() => (window as any).__xss)) === undefined);
+      // حساب مشتری و پیگیری با شماره
+      await page.goto(BASE + "/account", { waitUntil: "networkidle0" }); await page.waitForSelector("[data-order-row]", { timeout: 8000 });
+      check("حساب من: سفارش ثبت‌شده از سرور دیده می‌شود", (await text()).includes(ord.number));
+      await page.goto(BASE + "/order", { waitUntil: "networkidle0" }); await wait(700);
+      check("پیگیری: فهرست سفارش‌های من نمایش داده می‌شود", (await text()).includes(ord.number));
+      await page.type("#tracking-code", ord.number); await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.keyboard.press("Enter")]);
+      check("پیگیری با شماره: به همان سفارش می‌رود", new URL(page.url()).searchParams.get("order") === ord.id);
+      // صفحهٔ درگاه آزمایشی در این مرحله وضعیت پرداخت نمی‌سازد
+      await page.goto(BASE + "/pay/sandbox?order=" + ord.id, { waitUntil: "networkidle0" }); await wait(500);
+      check("صفحهٔ درگاه: پرداخت فعال نیست و دکمه‌ها غیرفعال‌اند", (await text()).includes("در تحویل بعدی فعال می‌شود") && (await page.$$eval("[data-payment-result]", (b) => b.every((x) => (x as HTMLButtonElement).disabled))));
+      // سفارش در پنل فروشنده و مدیر؛ فروشندهٔ دیگر مرسولهٔ آن را نمی‌بیند
+      manualAuth = true; await page.deleteCookie(...(await page.cookies(BASE)));
+      const sc = sessions.seller.split("="); await page.setCookie({ name: sc[0]!, value: sc[1]!, url: BASE, httpOnly: true, sameSite: "Lax" });
+      await page.setViewport({ width: 1280, height: 900 });
+      await ready("/panel/orders"); await wait(300);
+      const panelRows = await rowsOf(); check("پنل فروشنده: مرسولهٔ سفارش جدید دیده می‌شود (سفارش واقعی، نه نمونه)", panelRows.some((r) => r.includes(ord.number)) && !panelRows.some((r) => r.includes("S-1001")), panelRows.join("|").slice(0, 160));
+      await ready("/panel/orders/detail?id=" + encodeURIComponent(ord.number)); await wait(300);
+      const pd = await text(); check("پنل فروشنده: جزئیات فقط مرسولهٔ خودش + یادداشت خواندنی بودن", pd.includes("صندلی تنوع‌دار آزمون") && !pd.includes("میز آزمون سبد") && (await page.$("[data-server-order-note]")) !== null);
+      await page.deleteCookie(...(await page.cookies(BASE)));
+      const ac = sessions.admin.split("="); await page.setCookie({ name: ac[0]!, value: ac[1]!, url: BASE, httpOnly: true, sameSite: "Lax" });
+      await ready("/admin/orders"); await wait(300); check("پنل مدیر: سفارش جدید در فهرست است", (await rowsOf()).some((r) => r.includes(ord.number)));
+      // لغو از رابط (تأیید دومرحله‌ای) و آزادشدن رزرو
+      await page.setViewport({ width: 390, height: 900 }); await asCust();
+      const stockBefore = (await (await fetch(BASE + "/api/catalog")).json() as any).products.find((p: any) => p.id === "ui-chair").variants.find((v: any) => v.sku === "UI-RED").stock;
+      await page.goto(BASE + "/order?order=" + ord.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-cancel-order]", { timeout: 8000 });
+      await page.click("[data-cancel-order]"); await wait(200);
+      check("لغو: کلیک اول فقط تأیید می‌خواهد (سفارش هنوز فعال)", (await pj("/api/orders/" + ord.id)).json.order.status === "placed");
+      await page.click("[data-cancel-order]"); await wait(900);
+      check("لغو از رابط: سفارش لغو و مرسوله‌ها لغو شدند", (await text()).includes("سفارش لغو شد") && (await pj("/api/orders/" + ord.id)).json.order.status === "cancelled");
+      const stockAfter = (await (await fetch(BASE + "/api/catalog")).json() as any).products.find((p: any) => p.id === "ui-chair").variants.find((v: any) => v.sku === "UI-RED").stock;
+      check("لغو: موجودی رزروشده در کاتالوگ آزاد شد", stockAfter === stockBefore + 2, `${stockBefore}→${stockAfter}`);
+      // انقضای رزرو: سفارش دوم، گذشتن مهلت، job انقضا
+      await page.goto(BASE + "/p/ui-table", { waitUntil: "networkidle0" }); await wait(500); await page.click("[data-add-current]"); await wait(900);
+      await page.goto(BASE + "/checkout", { waitUntil: "networkidle0" }); await page.waitForSelector("#place-order", { timeout: 8000 });
+      const savedRadio = await page.$("[name=address]:not([value=new])"); check("تسویه: نشانی ذخیره‌شدهٔ قبلی برای انتخاب هست", savedRadio !== null);
+      await savedRadio!.click(); await page.click("#accept-order");
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("#place-order")]);
+      const o2id = new URL(page.url()).searchParams.get("order")!;
+      check("ثبت سفارش با نشانی ذخیره‌شده", !!o2id && (await pj("/api/orders")).json.orders.length === 2);
+      await db.pool.query("UPDATE orders_orders SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE id = $1", [o2id]);
+      const ex = await expireStaleOrders(db.pool); check("job انقضا سفارش پرداخت‌نشدهٔ گذشته از مهلت را منقضی کرد", ex.expired === 1, JSON.stringify(ex));
+      await page.goto(BASE + "/order?order=" + o2id, { waitUntil: "networkidle0" }); await wait(700);
+      check("رابط: سفارش منقضی با پیام مهلت رزرو و بدون دکمهٔ لغو", (await text()).includes("مهلت رزرو سفارش تمام شد") && (await page.$("[data-cancel-order]")) === null);
+      check("هیچ خطای صفحه (pageerror) در مسیر سبد/سفارش", pageErrs.length === uiErr0, pageErrs.slice(uiErr0).join(" | ").slice(0, 200));
+      manualAuth = false;
+    }
   } finally { await browser.close(); srv.kill(); api.kill(); await db.drop(); }
 
   // ۱۰) بررسی ایستا: رنگ خام خارج از CSS بستهٔ طراحی نیست (DSN-01)

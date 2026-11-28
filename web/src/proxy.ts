@@ -8,8 +8,10 @@ type Me = { authenticated: boolean; user?: { roles: string[]; sellerIds: string[
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   let me: Me = { authenticated: false };
+  const demo = process.env.NEXT_PUBLIC_DEMO_CATALOG === "1"; // ورود نمایشی: کوکی kh_demo (بدون API)
+  if (demo) me = req.cookies.get("kh_demo")?.value === "1" ? { authenticated: true, user: { roles: ["admin"], sellerIds: ["demo-arman"] } } : { authenticated: false };
   const cookie = req.headers.get("cookie");
-  if (cookie) {
+  if (cookie && !demo) {
     try { const r = await fetch(`${API}/api/auth/me`, { headers: { cookie }, cache: "no-store" }); if (r.ok) me = (await r.json()) as Me; } catch { /* API در دسترس نیست → بدون ورود */ }
   }
   if (!me.authenticated || !me.user) {

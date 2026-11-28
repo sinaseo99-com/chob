@@ -1,0 +1,27 @@
+3:"$Sreact.fragment"
+4:"/_next/static/chunks/1wlkf013853cy.js"
+5:I[79028,["$4"],"default"]
+6:I[16970,["$4"],"default"]
+c:I[52522,["$4"],"OutletBoundary"]
+d:"$Sreact.suspense"
+10:"ViewportBoundary"
+11:I[52522,["$4"],"$10"]
+12:"MetadataBoundary"
+13:I[52522,["$4"],"$12"]
+14:I[96060,["$4"],"IconMark"]
+8:X
+8:C
+9:X
+a:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$3","c",{"children":["$Lb",null,["$","$Lc",null,{"children":["$","$d",null,{"name":"Next.MetadataOutlet","children":"$@e"}]}]]}],"p":"$@f","v":null,"s":"$9"}}]]
+2:[["children",{"s":"register","h":64,"d":{"r":["$","$3","c",{"children":[null,["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}]}]]}],"p":"$@7","v":"$8","s":"$9"},"c":"$Qa"}]]
+1:[["children",{"s":"(shop)","c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":16,"c":"$Q1"},"h":{"r":["$","$3","h",{"children":[null,["$","$L11",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L13",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$d",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"خانه‌آرا"}],["$","meta","1",{"name":"description","content":"نمونهٔ آزمایشی فروشگاه لوازم خانه — محیط محلی، نه انتشار عمومی."}],["$","meta","2",{"name":"robots","content":"noindex, nofollow"}],["$","link","3",{"rel":"icon","href":"/icon.svg?icon.3y0bw7__61asb.svg","sizes":"any","type":"image/svg+xml"}],["$","$L14","4",{}]]}]}],null]}],null]}],"p":"$@15","v":null,"s":"$9"}},"a":"$@16","u":"$@17","b":"rJ1fZZQyrw1Es7kUh39VR"}
+b:E{"digest":"NEXT_REDIRECT;replace;/login;307;"}
+e:null
+17:true
+9:300
+9:C
+16:0
+7:"$undefined"
+15:"$undefined"
+f:"$undefined"

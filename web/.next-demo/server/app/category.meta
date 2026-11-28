@@ -1,0 +1,41 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(shop)/layout,_N_T_/(shop)/category/layout,_N_T_/(shop)/category/page,_N_T_/category"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/_index",
+    "/!KHNob3Ap",
+    "/!KHNob3Ap/category/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 0,
+        "slots": {
+          "children": {
+            "hints": 64,
+            "slots": {
+              "children": {
+                "hints": 160,
+                "slots": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/2b51696ee2ba9b80c314d4a411a1a0e774b2b179bc3730d54ec9e9b77f2d4bf1/$/category",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(shop)/category/page"
+    },
+    "isFallback": false
+  }
+}

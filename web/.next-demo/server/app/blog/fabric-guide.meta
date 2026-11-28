@@ -1,0 +1,46 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(shop)/layout,_N_T_/(shop)/blog/layout,_N_T_/(shop)/blog/[id]/layout,_N_T_/(shop)/blog/[id]/page,_N_T_/blog/fabric-guide"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/_index",
+    "/!KHNob3Ap",
+    "/!KHNob3Ap/blog/$d$id/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 0,
+    "slots": {
+      "children": {
+        "hints": 0,
+        "slots": {
+          "children": {
+            "hints": 64,
+            "slots": {
+              "children": {
+                "hints": 96,
+                "slots": {
+                  "children": {
+                    "hints": 160,
+                    "slots": null
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/3546ed205b9a8e42b681cfb6b6b4018af535f1a816d19a18df8a3b671c7aef11/$/blog/fabric-guide",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(shop)/blog/[id]/page"
+    },
+    "isFallback": false
+  }
+}

@@ -107,6 +107,12 @@ sub("function startOTPCountdown(){", "let devHint='';async function apiPost(url,
 sub("if(b.hasAttribute('data-logout')){save('user',null);location.href=path('auth')}",
     "if(b.hasAttribute('data-logout')){fetch('/api/auth/logout',{method:'POST',headers:{'x-requested-with':'khanehara'},credentials:'same-origin'}).finally(()=>{save('user',null);location.href=path('auth')})}", 1)
 
+# سبد/تسویه/سفارش: داده از API سرور است (web/public/kit/shop-api.js). حالت localStorage و دادهٔ نمونهٔ کیت برای سبد حذف می‌شود:
+# سبد اولیهٔ نمونه نداریم، شمارندهٔ سبد از سرور می‌آید و رندرهای محلی cart/checkout/sandbox/order اجرا نمی‌شوند.
+sub("const INITIAL_CART=[{id:'sofa-nava',qty:1,color:'کرم'},{id:'table-gardo',qty:1,color:'گردویی'}];", "const INITIAL_CART=[];", 1)
+sub("const c=cart.reduce((n,x)=>n+x.qty,0);$$('[data-cart-count]')", "const c=window.__khCartCount||0;$$('[data-cart-count]')", 1)
+sub("if(PAGE==='cart')renderCart();if(PAGE==='checkout')renderCheckout();if(PAGE==='compare')renderCompare();if(PAGE==='payment-sandbox')renderSandbox();if(PAGE==='order')renderOrder();counters();", "if(PAGE==='compare')renderCompare();counters();", 1)
+
 # صفحهٔ محصول: توضیح ذخیره‌شده و مشخصات عمومی (فقط textContent، بدون innerHTML)
 sub("const categoryCell=$('#p-specs td');",
     "const dr=$('#p-description');if(dr&&p.description&&p.description.trim()){const h=$('h2',dr);[...dr.querySelectorAll('p,h3')].forEach(x=>x.remove());let at=h;p.description.split(/\\n+/).map(x=>x.trim()).filter(Boolean).forEach(t=>{const el=document.createElement('p');el.textContent=t;at.after(el);at=el});if(h)h.textContent='درباره این محصول'}const ex=p.extra||{},sp=$('#p-specs tbody');if(sp){const setRow=(label,val)=>{if(!val)return;const th=[...sp.querySelectorAll('th')].find(x=>x.textContent.trim()===label);let td=th&&th.nextElementSibling;if(!td){const tr=document.createElement('tr'),h=document.createElement('th');h.scope='row';h.textContent=label;td=document.createElement('td');tr.append(h,td);sp.append(tr)}td.textContent=val};setRow('اقلام همراه',ex.included);setRow('حمل و نصب',ex.installation);setRow('ضمانت',ex.warranty?(/^\\d+$/.test(ex.warranty)?fa(ex.warranty)+' ماه':ex.warranty):'');setRow('زمان تحویل',ex.leadTime);setRow('وزن',ex.weight);setRow('چوب',ex.wood);setRow('پارچه',ex.fabric);setRow('ظرفیت',ex.capacity)}const categoryCell=$('#p-specs td');", 1)

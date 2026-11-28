@@ -5,7 +5,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   // شناسهٔ فروشندهٔ پلتفرم از khanehara به own تغییر کرد؛ نشانی قدیمی ثابت می‌ماند
   // همهٔ /api/* به سرور Fastify می‌رود تا کوکی نشست و Origin هم‌مبدأ بماند
-  async rewrites() { return [{ source: "/api/:path*", destination: `${process.env.API_ORIGIN ?? `http://127.0.0.1:${process.env.API_PORT ?? "4000"}`}/api/:path*` }]; },
+  // حالت نمایشی (NEXT_PUBLIC_DEMO_CATALOG=1): /api/* به API نمایشی داخلی می‌رود، نه سرور واقعی
+  async rewrites() { if (process.env.NEXT_PUBLIC_DEMO_CATALOG === "1") return [{ source: "/api/:path*", destination: "/demo-api/:path*" }]; return [{ source: "/api/:path*", destination: `${process.env.API_ORIGIN ?? `http://127.0.0.1:${process.env.API_PORT ?? "4000"}`}/api/:path*` }]; },
   async redirects() { return [{ source: "/s/khanehara", destination: "/s/own", permanent: true }]; },
 };
 export default config;

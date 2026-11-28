@@ -20,7 +20,12 @@ export function PanelRuntime({ route, scope, seller }: { route: string; scope: s
         if (r.status === 401) { location.href = "/login?return=" + encodeURIComponent(location.pathname + location.search); return; }
         if (r.status === 403) { fail("این حساب به این پنل دسترسی ندارد."); return; }
         if (!r.ok) throw new Error("bootstrap " + r.status);
-        w.PanelServer = await r.json();
+        const ps = (await r.json()) as Record<string, unknown>;
+        const or = await fetch("/api/panel/orders", { credentials: "same-origin" });
+        if (!or.ok) throw new Error("orders " + or.status);
+        ps.orders = ((await or.json()) as { orders: unknown[] }).orders;
+        w.PanelServer = ps;
+        if (ps.demo) { const n = document.createElement("div"); n.setAttribute("role", "note"); n.dataset.demoNotice = "1"; n.className = "alert"; n.style.margin = "12px 24px"; n.textContent = "حالت نمایشی: همهٔ داده‌ها نمونه‌اند، هیچ تغییری ذخیره نمی‌شود و به سرور واقعی وصل نیست."; (document.querySelector("main") ?? document.body).prepend(n); }
         await load("/panels/data.js"); await load("/panels/app.js");
       } catch { w.__khPanel = false; fail("اتصال به سرور برقرار نشد؛ دادهٔ نمونه جای دادهٔ واقعی نمایش داده نمی‌شود. صفحه را دوباره باز کن."); }
     })();

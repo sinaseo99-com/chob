@@ -39,7 +39,13 @@
     ".next-robots-0/types/**/*.ts",
     ".next-robots-0/dev/types/**/*.ts",
     ".next-robots-1/types/**/*.ts",
-    ".next-robots-1/dev/types/**/*.ts"
+    ".next-robots-1/dev/types/**/*.ts",
+    ".next-demo/types/**/*.ts",
+    ".next-demo/dev/types/**/*.ts",
+    ".next-robots-demo/types/**/*.ts",
+    ".next-robots-demo/dev/types/**/*.ts",
+    ".next-robots-real-api-down/types/**/*.ts",
+    ".next-robots-real-api-down/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
