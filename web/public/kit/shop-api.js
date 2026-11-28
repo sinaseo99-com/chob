@@ -33,11 +33,14 @@
     } catch { return { ok: false, status: 0, data: null, message: 'ارتباط با سرور برقرار نشد.' }; }
   }
   const state = { me: null, cart: null };
+  /** خطای موقت (شبکه/۵۰۳/۵xx) با ۴۰۱ و ۴۰۴ و «فهرست خالی» فرق دارد؛ دکمهٔ تلاش دوباره می‌گیرد. */
+  const isTransient = (r) => !r.ok && (r.status === 0 || r.status >= 500);
+  const retryBox = (r, again) => `<div class="empty-state" role="alert"><h2>الان نمی‌توانیم اطلاعات را بگیریم</h2><p>${esc(r.message)} این به معنی خالی‌بودن یا نبودن سفارش نیست.</p><button class="btn" type="button" data-retry="${again}">تلاش دوباره</button></div>`;
   const loginUrl = () => '/login?return=' + encodeURIComponent(location.pathname);
   const toLogin = () => { location.href = loginUrl(); };
-  async function loadMe() { const r = await api('GET', '/api/auth/me'); state.me = r.ok && r.data?.authenticated ? r.data.user : null; return state.me; }
+  async function loadMe() { const r = await api('GET', '/api/auth/me'); state.meError = isTransient(r) ? r : null; state.me = r.ok && r.data?.authenticated ? r.data.user : null; return state.me; }
   function setCount(n) { window.__khCartCount = n || 0; $$('[data-cart-count]').forEach((x) => { x.textContent = fa(n || 0); x.hidden = !n; }); }
-  async function loadCart() { const r = await api('GET', '/api/cart'); if (r.ok) { state.cart = r.data.cart; setCount(state.cart.itemCount); } else if (r.status === 401) { state.cart = null; setCount(0); } return r; }
+  async function loadCart() { const r = await api('GET', '/api/cart'); state.cartError = isTransient(r) ? r : null; if (r.ok) { state.cart = r.data.cart; setCount(state.cart.itemCount); } else if (r.status === 401) { state.cart = null; setCount(0); } return r; }
 
   /* ───── افزودن به سبد (کارت محصول و صفحهٔ محصول) ───── */
   const variantsOf = (p) => (p.variants && p.variants.length ? p.variants : [{ name: 'پیش‌فرض', sku: p.sku, price: null, stock: p.stock }]);
@@ -88,6 +91,7 @@
   }
   function renderCart() {
     const root = $('#cart-content'); if (!root) return; const c = state.cart;
+    if (state.meError || state.cartError) { root.innerHTML = retryBox(state.meError || state.cartError, 'cart'); return; }
     if (!state.me) { root.innerHTML = `<div class="empty-state">${icon('user')}<h2>برای دیدن سبد وارد شو</h2><p>سبد خرید به حساب تو وصل است و روی هر دستگاه همان را می‌بینی.</p><a class="btn" href="${loginUrl()}">ورود با شماره همراه</a></div>`; return; }
     if (!c || !c.groups.length) { root.innerHTML = `<div class="empty-state">${icon('cart')}<h2>سبدت منتظر انتخاب توست</h2><p>محصولاتی را که دوست داری ببین و انتخابت را به سبد اضافه کن.</p><a class="btn" href="/category">دیدن محصولات</a></div>`; return; }
     root.innerHTML = `<div class="commerce-layout"><div>${c.groups.map((g) => `<section class="cart-group"><header class="cart-group-head"><h2><a href="/s/${encodeURIComponent(g.seller.id)}">${esc(g.seller.name)}</a></h2>${depositNote(g)}</header>${g.items.map(cartLine).join('')}<div class="row between small muted" style="padding:15px 20px"><span>${icon('truck')} ارسال از ${esc(g.seller.city)}</span><span>${money(g.shipping)}</span></div></section>`).join('')}<div class="alert">${icon('info')}<span>مرسوله و شرایط تحویل هر فروشنده مستقل است.</span></div></div><aside class="summary">${summaryHtml(c, false)}</aside></div>`;
@@ -113,6 +117,7 @@
   }
   function renderCheckout() {
     const form = $('#checkout-form'), sum = $('#checkout-summary'); if (!form || !sum) return; const c = state.cart;
+    if (state.meError || state.cartError) { form.innerHTML = retryBox(state.meError || state.cartError, 'checkout'); sum.hidden = true; return; }
     if (!state.me) { form.innerHTML = `<div class="empty-state"><h2>برای ثبت سفارش وارد شو</h2><p>سفارش و نشانی‌ها به حساب تو وصل‌اند.</p><a class="btn" href="/login?return=/checkout">ورود با شماره همراه</a></div>`; sum.hidden = true; return; }
     if (!c || !c.groups.length) { form.innerHTML = `<div class="empty-state"><h2>سبد خرید خالی است</h2><p>پیش از تکمیل سفارش، یک محصول انتخاب کن.</p><a class="btn" href="/category">انتخاب محصول</a></div>`; sum.hidden = true; return; }
     sum.hidden = false;
@@ -173,11 +178,16 @@
     if (!(await loadMe())) { root.innerHTML = `<div class="empty-state"><h2>برای دیدن سفارش وارد شو</h2><p>سفارش‌ها به حساب تو وصل‌اند.</p><a class="btn" href="${loginUrl()}">ورود با شماره همراه</a></div>`; return; }
     const id = orderQuery();
     if (!id) {
-      const r = await api('GET', '/api/orders'); const list = r.ok ? r.data.orders : [];
+      const r = await api('GET', '/api/orders');
+      if (isTransient(r)) { root.innerHTML = retryBox(r, 'order'); return; }
+      if (r.status === 401) { root.innerHTML = `<div class="empty-state"><h2>برای دیدن سفارش وارد شو</h2><a class="btn" href="${loginUrl()}">ورود با شماره همراه</a></div>`; return; }
+      const list = r.ok ? r.data.orders : [];
       root.innerHTML = list.length ? `<div class="stack">${list.map((o) => `<div class="checkout-block row between wrap"><div><a href="/order?order=${encodeURIComponent(o.id)}"><strong class="ltr">${esc(o.number)}</strong></a><p class="small muted">${esc(when(o.createdAt))}</p></div><span class="pill outline">${esc(ORD[o.status] || o.status)}</span><span class="price">${money(o.total)}</span></div>`).join('')}</div>` : `<div class="empty-state"><h2>هنوز سفارشی نداری</h2><p>پس از ثبت سفارش، اینجا دیده می‌شود.</p><a class="btn" href="/category">دیدن محصولات</a></div>`;
       return;
     }
     const r = await api('GET', '/api/orders/' + encodeURIComponent(id));
+    if (isTransient(r)) { root.innerHTML = retryBox(r, 'order'); return; }
+    if (r.status === 401) { root.innerHTML = `<div class="empty-state"><h2>برای دیدن سفارش وارد شو</h2><a class="btn" href="${loginUrl()}">ورود با شماره همراه</a></div>`; return; }
     if (!r.ok) { root.innerHTML = `<div class="empty-state"><h2>سفارشی با این شناسه پیدا نشد</h2><p>شناسه را بررسی کن.</p><a class="btn" href="/order">فهرست سفارش‌های من</a></div>`; return; }
     root.innerHTML = orderHtml(r.data.order);
     document.title = 'سفارش ' + r.data.order.number + ' | خانه‌آرا';
@@ -206,6 +216,7 @@
   /* ───── رویدادها: قبل از app.js (capture) تا حالت محلی/نمونهٔ کیت اجرا نشود ───── */
   window.addEventListener('click', (e) => {
     const t = e.target; if (!t || !t.closest) return;
+    if (t.closest('[data-retry]')) { e.preventDefault(); location.reload(); return; }
     const add = t.closest('button[data-add]');
     if (add) { e.preventDefault(); e.stopImmediatePropagation(); addToCart(add); return; }
     const q = t.closest('button[data-cq]'); if (q) { e.preventDefault(); e.stopImmediatePropagation(); changeQty(q.dataset.slug, q.dataset.sku, Number(q.dataset.cq)); return; }

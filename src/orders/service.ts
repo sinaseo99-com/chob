@@ -129,6 +129,7 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
       const addr = (await q.query<any>("SELECT recipient, mobile, city, address, postal_code FROM customers_addresses WHERE id = $1 AND user_id = $2", [b.addressId, p.userId])).rows[0];
       if (!addr) throw new HttpError(400, "address_not_found", "نشانی انتخاب‌شده معتبر نیست.");
       const defs = await platformDefaults(q);
+      if (defs.basisState === "invalid") throw new HttpError(503, "finance_settings_invalid", "تنظیمات مالی پلتفرم نامعتبر است؛ ثبت سفارش موقتاً ممکن نیست.");
       const bySeller = new Map<string, LineRow[]>(); for (const l of lines) bySeller.set(l.seller_id, [...(bySeller.get(l.seller_id) ?? []), l]);
       const priced = [...bySeller.entries()].sort(([a], [c]) => a.localeCompare(c)).map(([sid, ls]) => ({ sid, ls, g: priceGroup(ls, defs) }));
       for (const x of priced) {
@@ -146,7 +147,7 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
       for (const x of priced) {
         gi++; const gid = randomUUID(), l0 = x.ls[0]!;
         await q.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, commission_base, deposit_base, basis_state) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
-          [gid, orderId, x.sid, `${number}-${gi}`, l0.seller_name, x.g.subtotal, x.g.shipping, x.g.total, x.g.commission.bp, x.g.commission.source, x.g.commission.rial, x.g.deposit.enabled ? 1 : 0, x.g.deposit.bp ?? 0, x.g.deposit.rial ?? 0n, x.g.commission.base, x.g.deposit.base, defs.basisState]);
+          [gid, orderId, x.sid, `${number}-${gi}`, l0.seller_name, x.g.subtotal, x.g.shipping, x.g.total, x.g.commission.bp, x.g.commission.source, x.g.commission.rial, x.g.deposit.enabled ? 1 : 0, x.g.deposit.bp ?? 0, x.g.deposit.rial ?? 0n, x.g.commission.base, x.g.deposit.base, defs.basisState === "confirmed" ? "confirmed" : "sample"]);
         for (const l of x.ls) {
           try { await stock.reserve(q, l.variant_id, l.qty, { reason: "سفارش " + number, ref: number, actor: p.userId }); }
           catch (e) { if (e instanceof stock.StockError) throw new HttpError(409, "insufficient_stock", "موجودی «" + l.title + "» کافی نیست.", { product: l.slug, sku: l.sku, available: Math.max(0, Number(l.available)) }); throw e; }

@@ -303,11 +303,57 @@ describe("مبنای محاسبهٔ کمیسیون/بیعانه: قابل تنظ
     await expect(db.pool.query("UPDATE orders_groups SET commission_base = 'items' WHERE order_id = $1", [o2])).rejects.toThrow(); // snapshot در DB قفل است
     for (const id of [o1, o2]) await call("POST", `/api/orders/${id}/cancel`, { cookie: c1 });
   });
-  it("مقدار نامعتبر مبنا بی‌صدا به پیش‌فرض نمونه برمی‌گردد و در DB رد می‌شود", async () => {
-    await setSetting("revenue.commission.base", '"bogus"');
-    const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); const r = await place(c1, addr.c1!);
-    expect((await db.pool.query<any>("SELECT commission_base FROM orders_groups WHERE order_id = $1", [r.json().order.id])).rows[0].commission_base).toBe("items");
-    await setSetting("revenue.commission.base", '"items"'); await call("POST", `/api/orders/${r.json().order.id}/cancel`, { cookie: c1 });
-    await expect(db.pool.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, commission_base) SELECT UUID(), order_id, seller_id, 'X-1', seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, 'zzz' FROM orders_groups LIMIT 1")).rejects.toThrow();
+  const setState = (key: string, json: string, state: string) => db.pool.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), $1, $2, $3, 'test', 'آزمون')", [key, json, state]);
+  it("مقدار نامعتبر مبنا به پیش‌فرض + confirmed تبدیل نمی‌شود: ثبت سفارش ۵۰۳ می‌دهد و سبد/رزرو دست‌نخورده می‌ماند", async () => {
+    await setState("revenue.commission.base", '"bogus"', "confirmed"); await setState("payments.deposit.base", '"total"', "confirmed");
+    const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1);
+    const before = (await db.pool.query<any>("SELECT COUNT(*) AS n FROM orders_orders")).rows[0].n;
+    const r = await place(c1, addr.c1!);
+    expect(r.statusCode).toBe(503); expect(r.json().error.code).toBe("finance_settings_invalid");
+    expect((await db.pool.query<any>("SELECT COUNT(*) AS n FROM orders_orders")).rows[0].n).toBe(before);
+    expect((await call("GET", "/api/cart", { cookie: c1 })).json().cart.itemCount).toBe(1); // سبد حفظ شد
+    await setState("revenue.commission.base", '"items"', "sample");
+    const ok = await place(c1, addr.c1!); expect(ok.statusCode).toBe(201);
+    await call("POST", `/api/orders/${ok.json().order.id}/cancel`, { cookie: c1 });
+  });
+  it("هر دو مبنا confirmed و معتبر → basis_state=confirmed؛ مفقود → sample", async () => {
+    await setState("revenue.commission.base", '"items"', "confirmed"); await setState("payments.deposit.base", '"total"', "confirmed");
+    const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); const r = await place(c1, addr.c1!); expect(r.statusCode).toBe(201);
+    expect((await db.pool.query<any>("SELECT basis_state FROM orders_groups WHERE order_id = $1", [r.json().order.id])).rows[0].basis_state).toBe("confirmed");
+    await call("POST", `/api/orders/${r.json().order.id}/cancel`, { cookie: c1 });
+    await setState("revenue.commission.base", '"items"', "sample"); await setState("payments.deposit.base", '"total"', "sample");
+    await expect(db.pool.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, commission_base, deposit_base, basis_state) VALUES (UUID(), UUID(), UUID(), 'x', 'x', 1, 0, 1, 0, 'default', 0, 0, 0, 0, 'bogus', 'total', 'sample')")).rejects.toThrow();
+  });
+});
+
+describe("job انقضا از بیرون و سفارش قدیمی بدون expires_at", () => {
+  it("endpoint cron: بدون CRON_SECRET ۴۰۴، با توکن غلط ۴۰۱، با توکن درست سفارش‌های سررسیدشده را یک‌بار منقضی می‌کند", async () => {
+    const app2 = buildServer(db.url, { env: { CRON_SECRET: "t".repeat(32) }, expiryIntervalMs: 0 });
+    try {
+      expect((await app2.inject({ method: "GET", url: "/api/internal/jobs/expire-orders" })).statusCode).toBe(401);
+      expect((await app2.inject({ method: "GET", url: "/api/internal/jobs/expire-orders", headers: { authorization: "Bearer wrong" } })).statusCode).toBe(401);
+      const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); const r = await place(c1, addr.c1!); const id = r.json().order.id as string;
+      await db.pool.query("UPDATE orders_orders SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE id = $1", [id]);
+      const ok = await app2.inject({ method: "GET", url: "/api/internal/jobs/expire-orders", headers: { authorization: "Bearer " + "t".repeat(32) } });
+      expect(ok.statusCode).toBe(200); expect((await db.pool.query<any>("SELECT status FROM orders_orders WHERE id = $1", [id])).rows[0].status).toBe("expired");
+      const again = await app2.inject({ method: "GET", url: "/api/internal/jobs/expire-orders", headers: { authorization: "Bearer " + "t".repeat(32) } });
+      expect(again.statusCode).toBe(200); expect(again.json().expired).toBe(0);
+    } finally { await app2.close(); }
+    const app3 = buildServer(db.url, { expiryIntervalMs: 0 });
+    try { expect((await app3.inject({ method: "GET", url: "/api/internal/jobs/expire-orders" })).statusCode).toBe(process.env.CRON_SECRET ? 401 : 404); } finally { await app3.close(); }
+  });
+  it("سفارش قدیمی unpaid با expires_at=NULL: migration ۰۰۰۸ مهلت ۶۰ دقیقه‌ای می‌دهد؛ دارای پرداخت دست‌نخورده می‌ماند", async () => {
+    const mkO = async () => { const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); return (await place(c1, addr.c1!)).json().order.id as string; };
+    const a = await mkO(), b = await mkO();
+    await db.pool.query("UPDATE orders_orders SET expires_at = NULL WHERE id IN ($1,$2)", [a, b]);
+    await db.pool.query("UPDATE orders_orders SET payment_status = 'paid' WHERE id = $1", [b]);
+    const sql = (await import("node:fs")).readFileSync(join(process.cwd(), "db/migrations/0008_legacy_expiry_backfill.up.sql"), "utf8").split("\n").filter((l) => !l.startsWith("--")).join("\n");
+    await db.pool.query(sql);
+    const row = async (id: string) => (await db.pool.query<any>("SELECT status, expires_at, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(6), expires_at) AS m FROM orders_orders WHERE id = $1", [id])).rows[0];
+    const ra = await row(a), rb = await row(b);
+    expect(Number(ra.m)).toBeGreaterThanOrEqual(58); expect(Number(ra.m)).toBeLessThanOrEqual(60); expect(rb.expires_at).toBeNull();
+    await expireStaleOrders(db.pool); expect((await row(a)).status).toBe("placed");
+    await db.pool.query("UPDATE orders_orders SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE id = $1", [a]);
+    await expireStaleOrders(db.pool); expect((await row(a)).status).toBe("expired"); expect((await row(b)).status).toBe("placed");
   });
 });

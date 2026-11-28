@@ -13,7 +13,7 @@ export interface SellerRow {
 export type CommissionBase = "items" | "items_shipping"; export type DepositBase = "total" | "items";
 export interface PlatformDefaults { commissionBp: number | null; commissionState: "sample" | "confirmed" | null; depositBp: number | null; depositState: "sample" | "confirmed" | null;
   /** مبنای محاسبه و مدت رزرو: تنظیم‌های «نمونه»‌اند؛ اگر مقداری ثبت نشده باشد پیش‌فرض کد (items / total / ۶۰ دقیقه) با وضعیت sample به‌کار می‌رود. */
-  commissionBase: CommissionBase; depositBase: DepositBase; basisState: "sample" | "confirmed"; holdMinutes: number }
+  commissionBase: CommissionBase; depositBase: DepositBase; basisState: "sample" | "confirmed" | "invalid"; basisProblems: string[]; holdMinutes: number }
 export const DEFAULT_HOLD_MINUTES = 60;
 
 export async function platformDefaults(q: Queryable): Promise<PlatformDefaults> {
@@ -23,10 +23,14 @@ export async function platformDefaults(q: Queryable): Promise<PlatformDefaults> 
   const c = get("revenue.commission.default_bp"), d = get("payments.deposit.default_bp");
   const raw = (k: string) => { const r = rows.find((x) => x.setting_key === k); if (!r) return undefined; return { v: typeof r.value === "string" ? (() => { try { return JSON.parse(r.value as string); } catch { return r.value; } })() : r.value, state: r.state }; };
   const cb = raw("revenue.commission.base"), db_ = raw("payments.deposit.base"), hm = raw("orders.reservation.hold_minutes");
+  const basisProblems: string[] = [];
+  const cbOk = cb === undefined || cb.v === "items" || cb.v === "items_shipping", dbOk = db_ === undefined || db_.v === "items" || db_.v === "total";
+  if (!cbOk) basisProblems.push("revenue.commission.base"); if (!dbOk) basisProblems.push("payments.deposit.base");
   const commissionBase: CommissionBase = cb?.v === "items_shipping" ? "items_shipping" : "items", depositBase: DepositBase = db_?.v === "items" ? "items" : "total";
-  const basisState = [cb, db_].every((x) => x?.state === "confirmed") ? "confirmed" : "sample";
+  // مقدار نامعتبر هرگز به پیش‌فرض + confirmed تبدیل نمی‌شود: وضعیت invalid و ثبت سفارش مسدود
+  const basisState = basisProblems.length ? "invalid" : [cb, db_].every((x) => x?.state === "confirmed") ? "confirmed" : "sample";
   const holdMinutes = typeof hm?.v === "number" && Number.isInteger(hm.v) && hm.v >= 1 && hm.v <= 10080 ? hm.v : DEFAULT_HOLD_MINUTES;
-  return { commissionBp: c.bp, commissionState: c.state, depositBp: d.bp, depositState: d.state, commissionBase, depositBase, basisState, holdMinutes };
+  return { commissionBp: c.bp, commissionState: c.state, depositBp: d.bp, depositState: d.state, commissionBase, depositBase, basisState, basisProblems, holdMinutes };
 }
 
 export type CommissionSource = "platform_exempt" | "custom" | "custom_zero" | "default" | "default_missing";
