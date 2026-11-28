@@ -17,8 +17,8 @@ export function kitSeo(o: { title: string; description: string; path: string; im
 }
 const crumbs = (items: { name: string; path: string }[]) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: abs(c.path) })) });
 
-export function productLd(p: KitProduct) {
-  const s = kitSellers.find((x) => x.id === p.seller)!;
+export function productLd(p: KitProduct, seller: { name: string }) {
+  const s = seller;
   return [
     { "@context": "https://schema.org", "@type": "Product", name: p.title, sku: p.sku, image: p.gallery.map((g) => abs(`/kit/images/${g}.jpg`)), description: `${p.title} — ${p.material}`, material: p.material, color: p.color, category: p.categoryName,
       brand: { "@type": "Brand", name: s.name },

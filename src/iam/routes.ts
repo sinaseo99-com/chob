@@ -7,6 +7,7 @@ import { platformDefaults, termsView, type SellerRow } from "../sellers/terms.js
 import { audit, HttpError, landingFor, publicUser, requestOtp, resolveSession, revokeSession, verifyOtp, type Deps, type Principal } from "./service.js";
 import { normalizeMobile } from "./mobile.js";
 import { SandboxSms } from "./sms.js";
+import { registerCatalogApi } from "../catalog/routes.js";
 
 declare module "fastify" { interface FastifyRequest { principal: Principal | null } }
 
@@ -155,4 +156,5 @@ export function registerApi(app: FastifyInstance, d: Deps) {
     const sms = d.sms;
     app.get("/api/dev/sms/:mobile", async (req) => { const m = normalizeMobile((req.params as { mobile: string }).mobile); const x = m ? sms.lastFor(m) : null; if (!x) throw new HttpError(404, "not_found", "پیامکی ثبت نشده است."); return { text: x.text, at: x.at }; });
   }
+  registerCatalogApi(app, d, { needUser });
 }

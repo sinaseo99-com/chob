@@ -1,0 +1,34 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { HttpError, type Deps, type Principal } from "../iam/service.js";
+import { adjustStock, createProduct, getOne, listFor, publicCatalog, setStatus, updateProduct } from "./service.js";
+
+interface Guards { needUser(req: FastifyRequest): Principal }
+
+/** مسیرهای کاتالوگ: عمومی (فقط منتشرشده) و پنل (محدود به نقش و مالکیت). مالکیت هر محصول در سرویس بررسی می‌شود، نه در رابط. */
+export function registerCatalogApi(app: FastifyInstance, d: Deps, g: Guards) {
+  app.get("/api/catalog", async (_req, reply) => { reply.header("cache-control", "no-store"); return publicCatalog(d.pool); });
+
+  app.get("/api/panel/bootstrap", async (req) => {
+    const p = g.needUser(req);
+    if (!p.isAdmin && !p.sellerIds.length) throw new HttpError(403, "forbidden", "دسترسی ندارید.");
+    const products = await listFor(d.pool, p);
+    const mine = p.sellerIds.length ? (await d.pool.query<{ slug: string }>(`SELECT slug FROM sellers_sellers WHERE id IN (${p.sellerIds.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY slug`, p.sellerIds)).rows.map((r) => r.slug) : [];
+    const categories = (await d.pool.query<{ slug: string; title: string }>("SELECT slug, title FROM catalog_categories ORDER BY position, slug")).rows;
+    return { scope: p.isAdmin ? "admin" : "seller", mySeller: mine[0] ?? null, mySellers: mine, products, categories };
+  });
+
+  const Slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
+  const slugOf = (req: FastifyRequest) => { const s = Slug.safeParse((req.params as { slug: string }).slug); if (!s.success) throw new HttpError(404, "not_found", "پیدا نشد."); return s.data; };
+
+  app.get("/api/panel/products/:slug", async (req) => ({ product: await getOne(d.pool, g.needUser(req), slugOf(req)) }));
+  app.post("/api/panel/products", async (req, reply) => {
+    const r = await createProduct(d, g.needUser(req), req.body, req.id);
+    return reply.code(r.replayed ? 200 : 201).send({ product: r.product, replayed: r.replayed });
+  });
+  app.patch("/api/panel/products/:slug", async (req) => ({ product: await updateProduct(d, g.needUser(req), slugOf(req), req.body, req.id) }));
+  const Status = z.object({ status: z.enum(["draft", "pending", "published", "archived"]), version: z.number().int().positive() }).strict();
+  app.post("/api/panel/products/:slug/status", async (req) => { const p = g.needUser(req); const b = Status.parse(req.body); return { product: await setStatus(d, p, slugOf(req), b.status, b.version, req.id) }; });
+  const Adj = z.object({ sku: z.string().min(1).max(60), delta: z.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0), reason: z.string().max(120).optional() }).strict();
+  app.post("/api/panel/products/:slug/stock", async (req) => { const p = g.needUser(req); const b = Adj.parse(req.body); return { product: await adjustStock(d, p, slugOf(req), b, req.id) }; });
+}

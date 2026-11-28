@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { loadConfig, isDevLike, type AppConfig } from "../shared/config.js";
 import { createPool } from "../db/pool.js";
 import { registerApi } from "../iam/routes.js";
-import { SandboxSms, type SmsSender } from "../iam/sms.js";
+import { createSmsSender, type SmsSender } from "../iam/sms.js";
 
 export interface ServerOptions { env?: Record<string, string>; sms?: SmsSender }
 
@@ -11,6 +11,8 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
   const cfg: AppConfig = loadConfig({ ...process.env, ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}), ...(opts.env ?? {}) });
   // کلید نشست: در dev/test بدون AUTH_SECRET یک کلید موقت هر فرایند ساخته می‌شود (نشست‌ها با راه‌اندازی دوباره باطل می‌شوند)
   const secret = cfg.AUTH_SECRET ?? (isDevLike(cfg) ? randomBytes(32).toString("hex") : "");
+  // آداپتر پیامک پیش از ساخت اتصال‌ها انتخاب می‌شود تا خطا راه‌اندازی را بدون نشت منبع متوقف کند
+  const sms = opts.sms ?? createSmsSender(cfg.SMS_ADAPTER);
   const pool = createPool(cfg.DATABASE_URL, 10);
   const app = Fastify({
     logger: cfg.APP_ENV === "test" ? false : { redact: ["req.headers.cookie", "req.headers.authorization"] },
@@ -24,9 +26,12 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
   // آمادگی انتشار: تنظیم‌های تعیین‌نشده/نمونه مانع‌اند
   app.get("/ops/launch-readiness", async () => {
     const { rows } = await pool.query<{ setting_key: string; problem: string }>("SELECT setting_key, problem FROM config_launch_blockers ORDER BY setting_key");
-    return { ready: rows.length === 0, blockers: rows.map((r) => ({ key: r.setting_key, problem: r.problem })) };
+    // محصول نمونه که منتشر شده باشد (دادهٔ واقعی نیست) هم مانع انتشار است
+    const sample = Number((await pool.query<{ n: bigint }>("SELECT COUNT(*) AS n FROM catalog_products WHERE is_sample = 1 AND status = 'published'")).rows[0]!.n);
+    const blockers = [...rows.map((r) => ({ key: r.setting_key, problem: r.problem })), ...(sample ? [{ key: "catalog.sample_products", problem: "sample" }] : [])];
+    return { ready: blockers.length === 0, blockers };
   });
-  registerApi(app, { pool, cfg, secret, sms: opts.sms ?? new SandboxSms() });
+  registerApi(app, { pool, cfg, secret, sms });
   app.addHook("onClose", async () => { await pool.end(); });
   return app;
 }

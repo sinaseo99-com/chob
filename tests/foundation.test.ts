@@ -14,14 +14,16 @@ afterAll(async () => { await db.drop(); });
 
 describe("مهاجرت‌ها (OPS-02)", () => {
   it("اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره", async () => {
-    expect(await up(db.pool, DIR)).toEqual(["0001", "0002"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004"]);
     expect(await up(db.pool, DIR)).toEqual([]); // idempotent
     expect((await status(db.pool, DIR))[0]?.state).toBe("applied");
-    expect(await down(db.pool, DIR)).toBe("0002"); // بازگشت یکی‌یکی و به ترتیب معکوس
+    expect(await down(db.pool, DIR)).toBe("0004"); // بازگشت یکی‌یکی و به ترتیب معکوس
+    expect(await down(db.pool, DIR)).toBe("0003");
+    expect(await down(db.pool, DIR)).toBe("0002");
     expect(await down(db.pool, DIR)).toBe("0001");
     const { rows } = await db.pool.query("SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'config\\_%'");
     expect(rows[0].n).toBe(0n); // جدول‌های config حذف شده‌اند
-    expect(await up(db.pool, DIR)).toEqual(["0001", "0002"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004"]);
   });
   it("فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "mig-"));

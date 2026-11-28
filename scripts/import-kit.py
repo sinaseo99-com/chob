@@ -79,7 +79,8 @@ if not any(x['id'] == 'own' for x in data['sellers']):
     data['sellers'].append({'id': 'own', 'name': 'فروشگاه خانه‌آرا', 'city': 'تهران', 'deposit': False, 'rate': 0, 'shipping': '3500000', 'initial': 'خ', 'own': True, 'commission_bp': 0, 'status': 'active', 'subscription': 'exempt'})
     for pr in data['products']:
         if pr['id'] == 'drawer-nava': pr['seller'] = 'own'
-open(pub + '/catalog.js', 'w', encoding='utf8').write('window.KH=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
+# catalog.js دیگر فایل ایستا نیست: مسیر پویای /kit/catalog.js (web/src/app/kit/catalog.js/route.ts) از دیتابیس مشترک می‌سازد
+if os.path.exists(pub + '/catalog.js'): os.remove(pub + '/catalog.js')
 ts = '// تولیدشده از shared/catalog.js بستهٔ طراحی — دادهٔ نمونه\nexport type KitProduct = { id: string; title: string; category: string; seller: string; price: string; image: string; ready: boolean; material: string; width: number; height: number; depth: number; color: string; stock: number; categoryName: string; style: string; sku: string; gallery: string[] };\nexport type KitSeller = { id: string; name: string; city: string; deposit: boolean; rate: number; shipping: string; initial: string; own?: boolean; commission_bp?: number; status?: string; subscription?: string };\nexport type KitArticle = { id: string; title: string; category: string; categoryName: string; image: string; excerpt: string; minutes: number };\n'
 ts += 'export const kitProducts: KitProduct[] = ' + json.dumps(data['products'], ensure_ascii=False, indent=1) + ';\nexport const kitSellers: KitSeller[] = ' + json.dumps(data['sellers'], ensure_ascii=False, indent=1) + ';\nexport const kitArticles: KitArticle[] = ' + json.dumps(data['articles'], ensure_ascii=False, indent=1) + ';\nexport const kitAuthor = ' + json.dumps(data['author'], ensure_ascii=False) + ';\n'
 open(os.path.join(web, 'src/kit/catalog.ts'), 'w', encoding='utf8').write(ts)

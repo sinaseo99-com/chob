@@ -6,9 +6,9 @@ import { renderKit } from "./ssr";
 /** بدنهٔ صفحهٔ بستهٔ طراحی را عیناً رندر می‌کند و رفتار kit را (app.js) بعد از بارگذاری وصل می‌کند. */
 export type KitName = keyof typeof pages;
 /** ssr: مسیر عمومی صفحه؛ اگر داده شود محتوای پویا هنگام ساخت سمت سرور رندر می‌شود. */
-export function KitPage({ name, ssr }: { name: KitName; ssr?: string }) {
+export async function KitPage({ name, ssr }: { name: KitName; ssr?: string }) {
   const p = pages[name];
-  const html = ssr ? renderKit(p.page.page, p.body, ssr) : p.body;
+  const html = ssr ? await renderKit(p.page.page, p.body, ssr) : p.body;
   return (
     <>
       <div data-kit-root={p.page.page} dangerouslySetInnerHTML={{ __html: html }} suppressHydrationWarning />

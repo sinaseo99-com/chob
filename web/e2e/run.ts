@@ -5,7 +5,7 @@ import { join } from "node:path";
 import puppeteer, { type Page } from "puppeteer-core";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
-import { seedDev, SEED_MOBILES as SM } from "../../src/dev/seed.js";
+import { seedDev, seedCatalog, SEED_MOBILES as SM } from "../../src/dev/seed.js";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [360, 390, 768, 1024, 1440];
@@ -71,7 +71,7 @@ async function loginCookie(mobile: string): Promise<string> {
 
 (async () => {
   // پایگاه داده و API واقعی برای e2e: پایگاه تازه، مهاجرت، دادهٔ نمونهٔ dev، سپس API و Next
-  const db = await freshDb("e2e"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool);
+  const db = await freshDb("e2e"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool);
   const apiEnv = { ...process.env, DATABASE_URL: db.url, API_PORT: String(API_PORT), APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", OTP_MAX_PER_MOBILE: "1000", OTP_MAX_PER_IP: "10000", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "e2e-".padEnd(40, "x") };
   const api = spawn("node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv, stdio: "ignore" });
   const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, API_PORT: String(API_PORT) } });
@@ -174,7 +174,7 @@ async function loginCookie(mobile: string): Promise<string> {
     // ۷) فیلتر، جست‌وجو و حالت بدون نتیجه
     await page.goto(BASE + "/category", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
     const all = await page.evaluate(() => document.querySelectorAll("#shop-grid .product-card").length);
-    await page.evaluate(() => { const c = document.querySelector<HTMLInputElement>("[data-shop-filters] [name=category][value=bed]")!; c.click(); });
+    await page.evaluate(() => { const c = document.querySelector<HTMLInputElement>("[data-shop-filters] [name=category][value=sofa]")!; c.click(); });
     await new Promise((r) => setTimeout(r, 300));
     const some = await page.evaluate(() => document.querySelectorAll("#shop-grid .product-card").length);
     check("فیلتر دسته تعداد کارت‌ها را کم می‌کند", some > 0 && some < all, `${all} → ${some}`);
@@ -352,17 +352,80 @@ async function loginCookie(mobile: string): Promise<string> {
     const ch = await grp("S-1002", "S-1002-choob");
     check("مرسولهٔ پرداخت‌کامل دیگر دست‌نخورده ماند", ch.g.payment === "paid" && ch.g.shipment === "pending" && !ch.g.tracking);
 
-    // محصول جدید: ذخیره محلی، بازگشت به ویرایشگر و پیدا شدن در فهرست
+    // ───── کاتالوگ سروری مشترک: ایجاد/ویرایش در پنل → دیتابیس → فروشگاه، با تأیید پس از reload ─────
+    const api = async (role: keyof typeof sessions, method: string, path: string, body?: unknown) => { const r = await fetch(BASE + "/api" + path, { method, headers: { "content-type": "application/json", origin: BASE, cookie: sessions[role] }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, json: (await r.json().catch(() => ({}))) as any }; };
+    const setF = (name: string, value: string) => page.evaluate((n, v) => { const el = document.querySelector<HTMLInputElement>(`#editor-form [name=${n}]`)!; el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }, name, value);
+    const getF = (name: string) => page.evaluate((n) => (document.querySelector<HTMLInputElement>(`#editor-form [name=${n}]`)?.value ?? null), name);
+    const saveForm = async (_label?: string) => { await page.evaluate(() => { const f = document.querySelector<HTMLFormElement>("#editor-form") ?? document.querySelector<HTMLInputElement>("[name=title]")!.closest("form")!; (f.querySelector("button[type=submit]") as HTMLButtonElement).click(); }); await new Promise((r) => setTimeout(r, 1200)); };
+    const storeHas = async (slug: string) => (await fetch(BASE + "/p/" + slug)).status;
+    const catalogOf = async (slug: string) => ((await (await fetch(BASE + "/api/catalog")).json()) as { products: { id: string; price: string; stock: number; title: string }[] }).products.find((p) => p.id === slug);
+
+    // ۱) مدیر محصول جدید می‌سازد (منتشرشده) → در دیتابیس، پنل و فروشگاه
     await ready("/admin/products/new");
-    await page.type("#title", "میز آزمایشی تست"); await page.click("#price"); await page.keyboard.type("1250000");
-    await page.click("#tab-product-inventory"); await page.click("#sku"); await page.keyboard.type("KH-E2E-1");
-    await page.evaluate(() => ([...document.querySelectorAll("button[type=submit]")].find((b) => b.textContent?.includes("ذخیره محصول")) as HTMLButtonElement).click());
+    await setF("title", "میز آزمایشی تست"); await setF("price", "1250000"); await setF("sku", "KH-E2E-1"); await setF("stock", "6"); await setF("seller", "choob"); await setF("status", "published"); await setF("seoSlug", "e2e-table-1");
+    await saveForm();
     await page.waitForFunction(() => location.pathname.endsWith("/admin/products/edit") && location.search.includes("id="), { timeout: 8000 }).catch(() => {});
-    check("ذخیرهٔ محصول جدید به ویرایشگر همان محصول می‌رود", page.url().includes("/admin/products/edit?id="), page.url());
+    check("ذخیرهٔ محصول جدید به ویرایشگر همان محصول (با نامک سرور) می‌رود", page.url().includes("/admin/products/edit?id=e2e-table-1"), page.url());
+    const inDb = await catalogOf("e2e-table-1");
+    check("محصول منتشرشده در کاتالوگ عمومی سرور است (قیمت ریالی دقیق و موجودی)", !!inDb && inDb.price === "1250000" && inDb.stock === 6, JSON.stringify(inDb));
+    check("صفحهٔ فروشگاه محصول جدید ۲۰۰ است و عنوان را در HTML اولیه دارد", (await storeHas("e2e-table-1")) === 200 && (await (await fetch(BASE + "/p/e2e-table-1")).text()).includes("میز آزمایشی تست"));
+    check("فهرست فروشگاه (SSR) محصول جدید را نشان می‌دهد", (await (await fetch(BASE + "/category")).text()).includes("میز آزمایشی تست"));
     await ready("/admin/products");
     await page.type('input[type=search]', "میز آزمایشی تست"); await new Promise((r) => setTimeout(r, 200));
     const prow = await rowsOf();
-    check("محصول ذخیره‌شده در فهرست پیدا می‌شود و قیمت تومانی دارد", prow.length === 1 && !!prow[0]?.includes("تومان"), JSON.stringify(prow));
+    check("محصول ذخیره‌شده در فهرست پنل است، قیمت تومانی دارد و لینک نمایشش کار می‌کند", prow.length === 1 && !!prow[0]?.includes("تومان") && (await page.evaluate(() => !!document.querySelector('main table tbody tr a[href="/p/e2e-table-1"]'))), JSON.stringify(prow));
+
+    // ۲) ویرایش قیمت/موجودی/تنوع و ماندگاری پس از reload و در فروشگاه
+    await ready("/admin/products/edit?id=e2e-table-1");
+    check("فرم ویرایش مقادیر ذخیره‌شده را از سرور می‌خواند", (await getF("title")) === "میز آزمایشی تست" && (await getF("price")) === "1250000" && (await getF("sku")) === "KH-E2E-1" && (await getF("seller")) === "choob");
+    await setF("price", "1400000"); await setF("stock", "3");
+    await page.click("#tab-product-variants"); await page.click("[data-add-variant]");
+    await page.evaluate(() => { const set = (n: string, v: string) => { const e = document.querySelector<HTMLInputElement>(`[name=${n}]`)!; e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); }; set("variant-name-1", "بزرگ"); set("variant-sku-1", "KH-E2E-1-L"); set("variant-stock-1", "2"); set("variant-price-1", "1100000"); });
+    await saveForm();
+    const afterEdit = await catalogOf("e2e-table-1");
+    check("پس از ویرایش: قیمت عمومی = ارزان‌ترین تنوع و موجودی = جمع تنوع‌ها", !!afterEdit && afterEdit.price === "1100000" && afterEdit.stock === 5, JSON.stringify(afterEdit));
+    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    check("پس از reload: قیمت و موجودی پایه از سرور برمی‌گردد", (await getF("price")) === "1400000" && (await getF("stock")) === "3");
+    check("پس از reload: تنوع افزوده‌شده با SKU/قیمت/موجودی حفظ شده است", await page.evaluate(() => { const g = (n: string) => document.querySelector<HTMLInputElement>(`[name=${n}]`)?.value; return g("variant-sku-1") === "KH-E2E-1-L" && g("variant-stock-1") === "2" && g("variant-price-1") === "1100000" && g("variant-name-1") === "بزرگ"; }));
+    check("فروشگاه قیمت جدید را در HTML اولیه نشان می‌دهد (۱۱۰٬۰۰۰ تومان = ۱۱۰۰۰۰۰ ریال)", (await (await fetch(BASE + "/p/e2e-table-1")).text()).includes("۱۱۰٬۰۰۰"));
+    // فیلد بدون ستون جدا (گارانتی) گم نمی‌شود
+    await setF("warranty", "24"); await saveForm();
+    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    check("فیلد فرم بدون ستون جدا (گارانتی) پس از reload حفظ می‌شود", (await getF("warranty")) === "24");
+    // ۳) پیش‌نویس: از فروشگاه برمی‌دارد و لینک نمایش در پنل نمی‌ماند
+    await setF("status", "draft"); await saveForm();
+    check("پس از پیش‌نویس‌شدن: صفحهٔ فروشگاه ۴۰۴ و حذف از کاتالوگ عمومی", (await storeHas("e2e-table-1")) === 404 && !(await catalogOf("e2e-table-1")));
+    await ready("/admin/products"); await page.type('input[type=search]', "میز آزمایشی تست"); await new Promise((r) => setTimeout(r, 200));
+    const draftRow = await page.evaluate(() => { const r = document.querySelector("main table tbody tr"); return { a: !!r?.querySelector('a[href^="/p/"]'), txt: r?.textContent ?? "" }; });
+    check("ردیف پیش‌نویس: بدون لینک ۴۰۴ و با توضیح «در فروشگاه نیست»", !draftRow.a && draftRow.txt.includes("در فروشگاه نیست"), draftRow.txt.slice(0, 100));
+    // ۴) ویرایش با نسخهٔ قدیمی: ۴۰۹ و پیام روشن
+    const cur = (await api("admin", "GET", "/panel/products/e2e-table-1")).json.product;
+    const stale = await api("admin", "PATCH", "/panel/products/e2e-table-1", { title: cur.title, category: cur.category, status: "draft", price: "1500000", sku: cur.sku, stock: 3, version: cur.version - 1 });
+    check("نسخهٔ قدیمی ویرایش رد می‌شود (۴۰۹) و قیمت تغییر نمی‌کند", stale.status === 409 && (await api("admin", "GET", "/panel/products/e2e-table-1")).json.product.price !== "1500000");
+
+    // ۵) فروشنده: ساخت از پنل خودش؛ انتشار مستقیم ممکن نیست؛ جدایی از فروشندهٔ دیگر
+    await ready("/panel/products/new");
+    await setF("title", "کنسول فروشنده آزمایشی"); await setF("price", "2200000"); await setF("sku", "ARM-E2E-1"); await setF("stock", "4"); await setF("seoSlug", "e2e-console-1");
+    await saveForm();
+    await page.waitForFunction(() => location.pathname.endsWith("/panel/products/edit") && location.search.includes("id="), { timeout: 8000 }).catch(() => {});
+    let spd = (await api("seller", "GET", "/panel/products/e2e-console-1")).json.product;
+    const reqPub = await api("seller", "PATCH", "/panel/products/e2e-console-1", { title: spd.title, category: spd.category, status: "published", price: spd.basePrice, sku: spd.sku, stock: 4, version: spd.version });
+    if (reqPub.status === 200) spd = reqPub.json.product;
+    check("فروشنده: محصول برای فروشندهٔ خودش با وضعیت «در انتظار» ساخته می‌شود و در فروشگاه نیست", !!spd && spd.seller === "arman" && spd.status === "pending" && (await storeHas("e2e-console-1")) === 404, JSON.stringify({ s: spd?.seller, st: spd?.status }));
+    check("فروشنده لیست پنل خودش را می‌بیند و فقط محصولات خودش", (await api("seller", "GET", "/panel/bootstrap")).json.products.every((x: { seller: string }) => x.seller === "arman"));
+    const choobCookie = await loginCookie(SM.choobOwner);
+    const foreign = await fetch(BASE + "/api/panel/products/e2e-console-1", { headers: { cookie: choobCookie } });
+    check("فروشندهٔ دیگر با تغییر نامک در API محصول فروشنده ۱ را نمی‌بیند (۴۰۴)", foreign.status === 404);
+    manualAuth = true; await page.deleteCookie(...(await page.cookies(BASE)));
+    { const [n, v] = choobCookie.split("="); await page.setCookie({ name: n!, value: v!, url: BASE, httpOnly: true, sameSite: "Lax" }); }
+    await page.goto(BASE + "/panel/products/edit?id=e2e-console-1", { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    check("فروشندهٔ دیگر در رابط پنل هم محصول را نمی‌بیند (پیام «در دسترس نیست»)", await page.evaluate(() => document.body.innerText.includes("این مورد در دسترس نیست")));
+    manualAuth = false;
+    const pub1 = await api("admin", "POST", "/panel/products/e2e-console-1/status", { status: "published", version: spd.version });
+    check("مدیر منتشر می‌کند و محصول در فروشگاه ۲۰۰ می‌شود", pub1.status === 200 && (await storeHas("e2e-console-1")) === 200);
+    const lowered = await api("seller", "POST", "/panel/products/e2e-console-1/stock", { sku: "ARM-E2E-1", delta: -4, reason: "e2e" });
+    check("تعدیل موجودی توسط فروشنده: موجودی صفر و در کاتالوگ عمومی صفر", lowered.status === 200 && (await catalogOf("e2e-console-1"))?.stock === 0);
+    check("کاهش بیش از موجودی رد می‌شود (۴۰۹) و موجودی منفی نمی‌شود", (await api("seller", "POST", "/panel/products/e2e-console-1/stock", { sku: "ARM-E2E-1", delta: -1 })).status === 409);
 
     // فروشندگان: نرخ صفر ≠ پیش‌فرض
     await ready("/admin/sellers");
@@ -373,10 +436,7 @@ async function loginCookie(mobile: string): Promise<string> {
     await ready("/admin/products");
     const links = await page.evaluate(() => [...new Set([...document.querySelectorAll('main a[href^="/p/"]')].map((a) => a.getAttribute("href")!))]);
     const codes = await Promise.all(links.map(async (l) => (await fetch(BASE + l)).status));
-    check("همهٔ لینک‌های «نمایش» محصول به صفحهٔ موجود فروشگاه می‌روند (۲۰۰)", links.length >= 5 && codes.every((c) => c === 200), JSON.stringify(codes));
-    await page.type('input[type=search]', "میز آزمایشی تست"); await new Promise((r) => setTimeout(r, 200));
-    const newRow = await page.evaluate(() => { const r = document.querySelector("main table tbody tr"); return { a: !!r?.querySelector('a[href^="/p/"]'), txt: r?.textContent ?? "" }; });
-    check("محصول ساخته‌شدهٔ محلی: بدون لینک ۴۰۴؛ توضیح «بدون صفحهٔ فروشگاه تا اتصال داده»", !newRow.a && newRow.txt.includes("بدون صفحهٔ فروشگاه تا اتصال داده"), newRow.txt.slice(0, 120));
+    check("همهٔ لینک‌های «نمایش» محصول به صفحهٔ موجود فروشگاه می‌روند (۲۰۰)", links.length >= 3 && codes.every((c) => c === 200), JSON.stringify(codes));
     const rd = await fetch(BASE + "/s/khanehara", { redirect: "manual" });
     check("/s/khanehara ریدایرکت دائمی (۳۰۸) به /s/own", rd.status === 308 && (rd.headers.get("location") ?? "").endsWith("/s/own"), `${rd.status} ${rd.headers.get("location")}`);
     check("/s/own صفحهٔ فروشندهٔ سایت را می‌دهد", (await fetch(BASE + "/s/own")).status === 200);

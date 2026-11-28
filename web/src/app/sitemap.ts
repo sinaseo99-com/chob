@@ -1,10 +1,13 @@
 import type { MetadataRoute } from "next";
-import { kitProducts, kitSellers, kitArticles } from "@/kit/catalog";
+import { kitArticles } from "@/kit/catalog";
+import { fetchCatalog } from "@/lib/catalog-server";
 import { pages } from "@/lib/sample-data";
 import { abs } from "@/lib/seo";
 import { seoSettings } from "@/lib/seo-config";
 /** نقشهٔ سایت (SEO-10): صفحه‌های عمومی فروشگاه بر پایهٔ همان کاتالوگ بستهٔ طراحی. */
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { products: kitProducts, sellers: kitSellers } = await fetchCatalog();
   const s = seoSettings.sitemap; if (!s.enabled) return [];
   return [
     { url: abs("/"), changeFrequency: "daily", priority: 1 },

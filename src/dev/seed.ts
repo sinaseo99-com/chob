@@ -3,6 +3,9 @@
  * شماره‌ها ساختگی‌اند و هیچ پیامکی به آن‌ها نمی‌رود. در staging/production اجرا نمی‌شود.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createStock } from "../inventory/stock.js";
 import { createPool, tx, type Pool } from "../db/pool.js";
 import { loadConfig, isDevLike } from "../shared/config.js";
 
@@ -51,6 +54,29 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const cfg = loadConfig();
   if (!isDevLike(cfg)) { console.error("seed فقط در development/test مجاز است"); process.exit(2); }
   const pool = createPool(cfg.DATABASE_URL, 2);
-  await seedDev(pool); await pool.end();
+  await seedDev(pool); await seedCatalog(pool); await pool.end();
   console.log("دادهٔ نمونهٔ محلی ساخته شد:", cfg.DATABASE_URL);
+}
+
+interface SampleProduct { id: string; title: string; category: string; seller: string; price: string; image: string; gallery: string[]; ready: boolean; material: string; color: string; style: string; width: number; height: number; depth: number; stock: number; sku: string; status: string; description: string; seoTitle: string; seoDescription: string; seoKeyword: string }
+
+/** کاتالوگ نمونه (is_sample=1) از دادهٔ بستهٔ طراحی. فقط dev/test؛ idempotent. محصول نمونهٔ منتشرشده مانع آمادگی انتشار می‌شود. */
+export async function seedCatalog(pool: Pool) {
+  const data = JSON.parse(readFileSync(join(import.meta.dirname, "sample-catalog.json"), "utf8")) as { categories: { slug: string; title: string }[]; products: SampleProduct[] };
+  await tx(pool, async (q) => {
+    let pos = 0;
+    for (const c of data.categories) await q.query("INSERT IGNORE INTO catalog_categories(id, slug, title, position) VALUES ($1,$2,$3,$4)", [randomUUID(), c.slug, c.title, pos++]);
+    for (const p of data.products) {
+      if ((await q.query("SELECT 1 FROM catalog_products WHERE slug = $1", [p.id])).rowCount) continue;
+      const seller = (await q.query<{ id: string }>("SELECT id FROM sellers_sellers WHERE slug = $1", [p.seller])).rows[0]!;
+      const cat = (await q.query<{ id: string }>("SELECT id FROM catalog_categories WHERE slug = $1", [p.category])).rows[0]!;
+      const id = randomUUID();
+      await q.query(`INSERT INTO catalog_products(id, seller_id, slug, title, category_id, status, price_rial, image, gallery, material, color, style, width_cm, height_cm, depth_cm, ready, description, seo_title, seo_description, seo_keyword, extra, is_sample, published_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'{}',1, ${p.status === "published" ? "UTC_TIMESTAMP(6)" : "NULL"})`,
+        [id, seller.id, p.id, p.title, cat.id, p.status, BigInt(p.price), p.image, JSON.stringify(p.gallery), p.material, p.color, p.style, p.width, p.height, p.depth, p.ready, p.description ?? "", p.seoTitle ?? "", p.seoDescription ?? "", p.seoKeyword ?? ""]);
+      const vid = randomUUID();
+      await q.query("INSERT INTO catalog_variants(id, product_id, seller_id, sku, name, position, is_default) VALUES ($1,$2,$3,$4,'پیش‌فرض',0,1)", [vid, id, seller.id, p.sku]);
+      await createStock(q, vid, p.stock, { reason: "دادهٔ نمونه", ref: `seed:${p.id}` });
+    }
+  });
 }
