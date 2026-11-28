@@ -52,7 +52,7 @@ export function missingFields(section: SectionName, d: D, entity?: string | null
   }
 }
 export const REQUIRED_DOCS = (entity?: string | null) => (entity === "company" ? ["company_registration", "authority_letter"] : ["identity_document"]);
-export const DOC_TYPES = ["identity_document", "company_registration", "authority_letter", "activity_license", "workplace_photo", "catalog", "bank_ownership"] as const;
+export const DOC_TYPES = ["identity_document", "company_registration", "authority_letter", "activity_license", "workplace_photo", "catalog", "bank_ownership", "representative_identity", "latest_changes"] as const;
 
 export const mask = {
   nationalId: (v: unknown) => { const s = compact(v); return s ? "•••••••" + s.slice(-3) : ""; },

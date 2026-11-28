@@ -9,7 +9,8 @@
     "start": "next start -H 127.0.0.1 -p 3100",
     "typecheck": "tsc --noEmit",
     "e2e": "tsx e2e/run.ts",
-    "e2e:robots": "tsx e2e/robots-html.ts"
+    "e2e:robots": "tsx e2e/robots-html.ts",
+    "e2e:sell": "tsx e2e/sell.ts"
   },
   "dependencies": {
     "@types/jsdom": "^21.1.7",
