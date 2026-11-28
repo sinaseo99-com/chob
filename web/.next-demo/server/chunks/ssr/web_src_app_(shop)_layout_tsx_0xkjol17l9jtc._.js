@@ -1,3 +1,0 @@
-module.exports=[5316,a=>{"use strict";var b=a.i(12504),c=a.i(93565);a.s(["default",0,function({children:a}){return(0,b.jsxs)(b.Fragment,{children:[c.s.demoCatalog&&(0,b.jsx)("p",{role:"note","data-demo-notice":!0,style:{margin:0,padding:"6px 12px",background:"#fff3cd",color:"#4a3b00",textAlign:"center",fontSize:13},children:c.$}),a]})}])},54654,function(a){a.n(a.i(5316))}];
-
-//# sourceMappingURL=web_src_app_%28shop%29_layout_tsx_0xkjol17l9jtc._.js.map

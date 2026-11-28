@@ -1,3 +1,0 @@
-{
-  "/(panels)/admin/[[...slug]]/page": "app/(panels)/admin/[[...slug]]/page.js"
-}

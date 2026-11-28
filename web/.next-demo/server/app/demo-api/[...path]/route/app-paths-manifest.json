@@ -1,3 +1,0 @@
-{
-  "/demo-api/[...path]/route": "app/demo-api/[...path]/route.js"
-}

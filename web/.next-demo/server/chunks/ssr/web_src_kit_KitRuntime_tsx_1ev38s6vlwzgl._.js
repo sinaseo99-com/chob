@@ -1,3 +1,0 @@
-module.exports=[36332,a=>{"use strict";var b=a.i(69321);a.s(["KitRuntime",0,function({page:a}){return(0,b.useEffect)(()=>{document.body.dataset.page=a;let b=window;if(b.__khKit)return;b.__khKit=!0;let c=a=>new Promise((b,c)=>{let d=document.createElement("script");d.src=a,d.onload=()=>b(),d.onerror=()=>c(Error(a)),document.body.append(d)});c("/kit/catalog.js").then(()=>c("/kit/app.js")).then(()=>c("/kit/shop-api.js")).catch(()=>{b.__khKit=!1})},[a]),null}])}];
-
-//# sourceMappingURL=web_src_kit_KitRuntime_tsx_1ev38s6vlwzgl._.js.map

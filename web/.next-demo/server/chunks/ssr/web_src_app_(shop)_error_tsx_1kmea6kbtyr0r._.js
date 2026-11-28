@@ -1,3 +1,0 @@
-module.exports=[22881,a=>{"use strict";var b=a.i(28534);a.s(["default",0,function({reset:a}){return(0,b.jsxs)("main",{id:"main",style:{maxWidth:560,margin:"15vh auto",padding:24,textAlign:"center"},"data-unavailable":!0,children:[(0,b.jsx)("meta",{name:"robots",content:"noindex,nofollow"}),(0,b.jsx)("h1",{children:"فروشگاه موقتاً در دسترس نیست"}),(0,b.jsx)("p",{children:"ارتباط با سرور برقرار نشد. چند دقیقهٔ دیگر دوباره تلاش کن."}),(0,b.jsx)("button",{type:"button",className:"btn",onClick:()=>a(),children:"تلاش دوباره"})]})}])}];
-
-//# sourceMappingURL=web_src_app_%28shop%29_error_tsx_1kmea6kbtyr0r._.js.map

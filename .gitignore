@@ -11,3 +11,4 @@ web/e2e/out/
 web/*.tsbuildinfo
 *.tsbuildinfo
 .vercel/
+/web/.next-demo/
