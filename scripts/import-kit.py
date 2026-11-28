@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """وارد کردن بستهٔ طراحی «خانه‌آرا» بدون تغییر ظاهر.
-استفاده: python3 scripts/import-kit.py /path/to/khanehara-design-kit
+استفاده: python3 scripts/import-kit.py /path/to/khanehara-design-kit [/path/to/panels-kit/storefront/shared/catalog.js]
+اگر مسیر دوم داده شود، کاتالوگ همان (با فروشندهٔ پلتفرم «own») بدون تغییر استفاده می‌شود.
 خروجی: web/public/kit (عکس، فونت، app.js، catalog.js)، web/src/styles/kit.css،
        web/src/kit/html/*.ts (بدنهٔ هر صفحه)، web/src/kit/catalog.ts
 فقط مسیرها از «../x/index.html» به مسیرهای Next تبدیل می‌شوند؛ CSS و مارک‌آپ دست نمی‌خورد."""
@@ -70,14 +71,16 @@ for d in sorted(os.listdir(kit)):
     meta[d] = {'page': page, 'title': title, 'description': desc}
 open(os.path.join(web, 'src/kit/pages.ts'), 'w', encoding='utf8').write('// تولیدشده با scripts/import-kit.py\nexport const kitPages = ' + json.dumps(meta, ensure_ascii=False, indent=1) + ' as const;\n')
 
-# catalog.js — تنها تغییر دادهٔ نمونه: فروشندهٔ چهارم «فروشگاه خانه‌آرا» (خود سایت، بدون کمیسیون) با یک محصول
-cat = open(kit + '/shared/catalog.js', encoding='utf8').read()
+# catalog.js — اگر کاتالوگ بستهٔ پنل داده شده باشد همان استفاده می‌شود (فروشندهٔ چهارم own از خود کیت است)؛
+# وگرنه فروشندهٔ چهارم «own» با همان مشخصات به کاتالوگ بستهٔ فروشگاه اضافه می‌شود.
+cat = open(sys.argv[2] if len(sys.argv) > 2 else kit + '/shared/catalog.js', encoding='utf8').read()
 data = json.loads(re.search(r'window\.KH=(\{.*\});?\s*$', cat, re.S).group(1))
-data['sellers'].append({'id': 'khanehara', 'name': 'فروشگاه خانه‌آرا', 'city': 'تهران', 'deposit': False, 'rate': 0, 'shipping': '3500000', 'initial': 'خ'})
-for pr in data['products']:
-    if pr['id'] == 'drawer-nava': pr['seller'] = 'khanehara'
+if not any(x['id'] == 'own' for x in data['sellers']):
+    data['sellers'].append({'id': 'own', 'name': 'فروشگاه خانه‌آرا', 'city': 'تهران', 'deposit': False, 'rate': 0, 'shipping': '3500000', 'initial': 'خ', 'own': True, 'commission_bp': 0, 'status': 'active', 'subscription': 'exempt'})
+    for pr in data['products']:
+        if pr['id'] == 'drawer-nava': pr['seller'] = 'own'
 open(pub + '/catalog.js', 'w', encoding='utf8').write('window.KH=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
-ts = '// تولیدشده از shared/catalog.js بستهٔ طراحی — دادهٔ نمونه\nexport type KitProduct = { id: string; title: string; category: string; seller: string; price: string; image: string; ready: boolean; material: string; width: number; height: number; depth: number; color: string; stock: number; categoryName: string; style: string; sku: string; gallery: string[] };\nexport type KitSeller = { id: string; name: string; city: string; deposit: boolean; rate: number; shipping: string; initial: string };\nexport type KitArticle = { id: string; title: string; category: string; categoryName: string; image: string; excerpt: string; minutes: number };\n'
+ts = '// تولیدشده از shared/catalog.js بستهٔ طراحی — دادهٔ نمونه\nexport type KitProduct = { id: string; title: string; category: string; seller: string; price: string; image: string; ready: boolean; material: string; width: number; height: number; depth: number; color: string; stock: number; categoryName: string; style: string; sku: string; gallery: string[] };\nexport type KitSeller = { id: string; name: string; city: string; deposit: boolean; rate: number; shipping: string; initial: string; own?: boolean; commission_bp?: number; status?: string; subscription?: string };\nexport type KitArticle = { id: string; title: string; category: string; categoryName: string; image: string; excerpt: string; minutes: number };\n'
 ts += 'export const kitProducts: KitProduct[] = ' + json.dumps(data['products'], ensure_ascii=False, indent=1) + ';\nexport const kitSellers: KitSeller[] = ' + json.dumps(data['sellers'], ensure_ascii=False, indent=1) + ';\nexport const kitArticles: KitArticle[] = ' + json.dumps(data['articles'], ensure_ascii=False, indent=1) + ';\nexport const kitAuthor = ' + json.dumps(data['author'], ensure_ascii=False) + ';\n'
 open(os.path.join(web, 'src/kit/catalog.ts'), 'w', encoding='utf8').write(ts)
 

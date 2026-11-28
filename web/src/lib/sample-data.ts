@@ -34,9 +34,9 @@ const sellerExtra: Record<string, Partial<Seller> & { about: string }> = {
   arman: { since: "۱۴۰۱", rating: 4.4, commissionBp: 800, phone: "021-00000002", about: "تولید کاناپه، مبل راحتی و تخت با سفارش رنگ و پارچه. (فروشندهٔ نمونه)" },
   choob: { since: "۱۴۰۲", rating: 4.6, commissionBp: 0, phone: "031-00000001", about: "کارگاه ساخت میز، ناهارخوری و کتابخانه از چوب گردو و بلوط. (فروشندهٔ نمونه)" },
   avang: { since: "۱۴۰۳", rating: 4.8, commissionBp: null, phone: "071-00000003", about: "کنسول، دراور و میز کنار مبلی دست‌ساز. (فروشندهٔ نمونه)" },
-  khanehara: { since: "۱۴۰۴", rating: 4.7, commissionBp: null, phone: "021-00000004", about: "کالاهای عرضه‌شده مستقیم توسط خود فروشگاه؛ بدون کمیسیون پلتفرم. (نمونه)" },
+  own: { since: "۱۴۰۴", rating: 4.7, commissionBp: null, phone: "021-00000004", about: "کالاهای عرضه‌شده مستقیم توسط خود فروشگاه؛ بدون کمیسیون پلتفرم. (نمونه)" },
 };
-export const sellers: Seller[] = kitSellers.map((s, i) => ({ id: i + 1, slug: s.id, name: s.name, city: s.city, kind: s.id === "khanehara" ? "platform" : "third_party", depositEnabled: s.deposit, status: "active", since: "۱۴۰۲", rating: 4.5, commissionBp: null, phone: "", about: "", ...sellerExtra[s.id] }));
+export const sellers: Seller[] = kitSellers.map((s, i) => ({ id: i + 1, slug: s.id, name: s.name, city: s.city, kind: s.id === "own" ? "platform" : "third_party", depositEnabled: s.deposit, status: "active", since: "۱۴۰۲", rating: 4.5, commissionBp: null, phone: "", about: "", ...sellerExtra[s.id] }));
 export const sellerById = (id: number) => sellers.find((s) => s.id === id)!;
 export const sellerBySlug = (s: string) => sellers.find((x) => x.slug === s);
 

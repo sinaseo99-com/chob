@@ -1,3 +1,0 @@
-import { Postbox } from "@/components/admin/Postbox";
-export const metadata = { title: "درون‌ریزی و برون‌بری" };
-export default function IE() { return (<><h1>درون‌ریزی و برون‌بری</h1><p className="adm-lead">قالب CSV محصول، مشتری و سفارش. در این نسخه فعال نیست و فایل واقعی ساخته نمی‌شود.</p><div className="adm-cols two"><Postbox title="برون‌بری"><p>محصولات، سفارش‌ها و مشتریان به CSV (UTF-8 با BOM برای اکسل فارسی).</p><button className="button" type="button" aria-disabled="true">برون‌بری (غیرفعال)</button></Postbox><Postbox title="درون‌ریزی"><p>بارگذاری CSV با پیش‌نمایش و گزارش خطای هر سطر؛ قیمت‌ها فقط عدد صحیح ریال.</p><button className="button" type="button" aria-disabled="true">انتخاب پرونده (غیرفعال)</button></Postbox></div></>); }

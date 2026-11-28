@@ -1,5 +1,0 @@
-import { DataTable, type Col } from "@/components/admin/DataTable";
-import { settlements, settleStatus } from "@/lib/admin-data2";
-export const metadata = { title: "تسویه با فروشندگان" };
-const columns: Col[] = [{ key: "seller", title: "فروشنده", primary: true, sortable: true }, { key: "period", title: "دوره", low: true }, { key: "gross", title: "فروش", type: "money", sortable: true }, { key: "commission", title: "کمیسیون", type: "money", low: true }, { key: "net", title: "قابل‌پرداخت", type: "money", sortable: true }, { key: "status", title: "وضعیت", type: "status", statuses: settleStatus, sortable: true }];
-export default function S() { return (<><h1>تسویه با فروشندگان <span className="badge badge-sample">نمونه</span></h1><p className="adm-lead">پرداخت به فروشنده فقط با اقدام دستی نقش مالی و ایدمپوتنت انجام می‌شود؛ هیچ پولی جابه‌جا نمی‌شود.</p><DataTable id="settle" caption="تسویه‌ها" itemNoun="تسویه" columns={columns} rows={settlements} searchKeys={["seller"]} searchLabel="جستجوی فروشنده:" emptyTitle="تسویه‌ای نیست." rowActions={[{ label: "جزئیات", note: "بستهٔ ۲." }]} /></>); }

@@ -1,6 +1,6 @@
 // تولیدشده از shared/catalog.js بستهٔ طراحی — دادهٔ نمونه
 export type KitProduct = { id: string; title: string; category: string; seller: string; price: string; image: string; ready: boolean; material: string; width: number; height: number; depth: number; color: string; stock: number; categoryName: string; style: string; sku: string; gallery: string[] };
-export type KitSeller = { id: string; name: string; city: string; deposit: boolean; rate: number; shipping: string; initial: string };
+export type KitSeller = { id: string; name: string; city: string; deposit: boolean; rate: number; shipping: string; initial: string; own?: boolean; commission_bp?: number; status?: string; subscription?: string };
 export type KitArticle = { id: string; title: string; category: string; categoryName: string; image: string; excerpt: string; minutes: number };
 export const kitProducts: KitProduct[] = [
  {
@@ -221,7 +221,7 @@ export const kitProducts: KitProduct[] = [
   "id": "drawer-nava",
   "title": "دراور چوبی نوا",
   "category": "storage",
-  "seller": "khanehara",
+  "seller": "own",
   "price": "249000000",
   "image": "walnut-console",
   "ready": false,
@@ -289,13 +289,17 @@ export const kitSellers: KitSeller[] = [
   "initial": "و"
  },
  {
-  "id": "khanehara",
+  "id": "own",
   "name": "فروشگاه خانه‌آرا",
   "city": "تهران",
   "deposit": false,
   "rate": 0,
   "shipping": "3500000",
-  "initial": "خ"
+  "initial": "خ",
+  "own": true,
+  "commission_bp": 0,
+  "status": "active",
+  "subscription": "exempt"
  }
 ];
 export const kitArticles: KitArticle[] = [
