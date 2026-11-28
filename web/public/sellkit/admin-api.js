@@ -22,9 +22,9 @@
   const errText = (r) => r.status === 0 ? 'خطای ارتباط با سرور؛ دوباره تلاش کن.' : r.status === 404 && !r.j ? 'API در این استقرار در دسترس نیست (نسخهٔ نمایشی بدون سرور).' : r.status >= 500 ? 'سرویس فعلاً در دسترس نیست.' : (ERRS[r.j?.error?.code] || r.j?.error?.message || 'درخواست انجام نشد.');
   const strip = (sel) => { const e = typeof sel === 'string' ? $(sel) : sel; if (!e) return null; const c = e.cloneNode(true); e.replaceWith(c); return c; };
   const pct = (bp) => bp == null ? '—' : fa(bp / 100) + '٪';
-  const commText = (t) => !t ? '—' : t.commission.source === 'platform_exempt' ? 'معاف' : t.commission.bp == null ? 'تعیین‌نشده' : pct(t.commission.bp) + (t.commission.source === 'default' ? ' (پیش‌فرض)' : t.commission.source === 'custom_zero' ? ' (صفر اختصاصی)' : ' (اختصاصی)');
+  const commText = (t) => !t ? '—' : t.commission.source === 'platform_exempt' ? 'فروش مستقیم · معاف' : t.commission.bp == null ? 'تعیین‌نشده' : pct(t.commission.bp) + (t.commission.source === 'default' ? ' (پیش‌فرض)' : t.commission.source === 'custom_zero' ? ' (صفر اختصاصی)' : ' (اختصاصی)');
   const depText = (t) => !t ? '—' : !t.deposit.enabled ? 'غیرفعال' : t.deposit.bp == null ? 'تعیین‌نشده' : pct(t.deposit.bp) + (t.deposit.source === 'default' ? ' (پیش‌فرض)' : ' (اختصاصی)');
-  const demoNotes = () => $$('.demo-note').forEach((n) => { n.textContent = 'این صفحه به API واقعی وصل است؛ اگر در استقرار نمایشی بدون سرور بازش کرده‌ای، داده‌ای نمی‌آید.'; });
+  const demoNotes = () => { $$('.demo-note').forEach((n) => { n.textContent = 'این صفحه به API واقعی وصل است؛ اگر در استقرار نمایشی بدون سرور بازش کرده‌ای، داده‌ای نمی‌آید.'; $('main')?.append(n); }); const sb = $('#admin-sidebar'); if (sb && !sb.getAttribute('aria-label')) sb.setAttribute('aria-label', 'منوی مدیریت'); };
   const failBox = (host, r) => { host.innerHTML = `<tr><td colspan="9"><div class="notice amber" role="alert">${esc(errText(r))} <button class="btn secondary sm" type="button" data-reload>تلاش دوباره</button></div></td></tr>`; };
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-reload]')) location.reload(); });
 
@@ -42,7 +42,7 @@
       body.innerHTML = '<tr><td colspan="8">در حال بارگذاری…</td></tr>';
       const r = await api('GET', '/api/admin/sellers/search?' + q); if (!r.ok) { failBox(body, r); return; }
       total = r.j.total; const pages = Math.max(1, Math.ceil(total / size));
-      body.innerHTML = r.j.items.map((s) => `<tr><td><input type="checkbox" value="${esc(s.id)}" data-sel aria-label="انتخاب ${esc(s.name)}" ${sel.has(s.id) ? 'checked' : ''} ${s.kind === 'platform' ? 'disabled' : ''}></td><td><strong>${esc(s.name)}</strong><p>${esc(s.city)} · <bdi>${esc(s.slug)}</bdi> · ${KIND[s.kind]}</p></td><td><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></td><td>${commText(s.terms)}</td><td>${depText(s.terms)}</td><td>${s.terms.subscription === 'exempt' ? 'معاف' : s.terms.subscription === 'active' ? 'فعال' : s.terms.subscription === 'expired' ? 'منقضی' : 'غیرفعال'}</td><td>—</td><td><a class="text-link" href="/admin/sellers/${encodeURIComponent(s.id)}">پرونده</a></td></tr>`).join('') || '<tr><td colspan="8">فروشنده‌ای پیدا نشد.</td></tr>';
+      body.innerHTML = r.j.items.map((s) => `<tr><td><input type="checkbox" value="${esc(s.id)}" data-sel aria-label="انتخاب ${esc(s.name)}" ${sel.has(s.id) ? 'checked' : ''} ${s.kind === 'platform' ? 'disabled' : ''}></td><td><strong>${esc(s.name)}</strong><p>${esc(s.city)} · <bdi>${esc(s.slug)}</bdi> · ${KIND[s.kind]}</p></td><td><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></td><td>${commText(s.terms)}</td><td>${depText(s.terms)}</td><td>${s.terms.subscription === 'exempt' ? 'بدون اشتراک' : s.terms.subscription === 'active' ? 'فعال' : s.terms.subscription === 'expired' ? 'منقضی' : 'غیرفعال'}</td><td>—</td><td><a class="text-link" href="/admin/sellers/${encodeURIComponent(s.id)}">پرونده</a></td></tr>`).join('') || '<tr><td colspan="8">فروشنده‌ای پیدا نشد.</td></tr>';
       $('[data-results-label]').textContent = fa(total) + ' فروشنده · ' + fa(sel.size) + ' انتخاب'; $('[data-page-label]').textContent = fa(pg) + ' از ' + fa(pages);
       prev.disabled = pg === 1; next.disabled = pg >= pages; sync();
     }
@@ -105,12 +105,25 @@
 
   /* ───── پروندهٔ فروشنده ───── */
   async function detail() {
-    const main = $('main'); const r = await api('GET', '/api/admin/sellers/' + encodeURIComponent(lastId));
+    const main = $('main'); const sid = lastId === 'detail' ? (new URLSearchParams(location.search).get('id') || '') : lastId; let realId = sid; if (!/^[0-9a-f-]{36}$/i.test(sid)) { const f = await api('GET', '/api/admin/sellers/search?size=100&q=' + encodeURIComponent(sid)); realId = f.ok ? (f.j.items.find((i) => i.slug === sid)?.id || sid) : sid; } const r = await api('GET', '/api/admin/sellers/' + encodeURIComponent(realId));
     if (!r.ok) { main.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="alert">${esc(errText(r))}</div>`); return; }
     const s = r.j.seller; const b = $('.profile-banner', main);
     if (b) b.innerHTML = `<div class="seller-logo">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2><p>${KIND[s.kind] || ''} · ${esc(s.city)} · شناسه <bdi>${esc(s.slug)}</bdi></p><div class="row wrap mt"><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></div></div>`;
     $$('[data-profile-panel]').forEach((p) => { if (p.dataset.profilePanel !== 'terms' && p.dataset.profilePanel !== 'activity') p.innerHTML = '<div class="panel"><p>این بخش از پروندهٔ درخواست همکاری خوانده می‌شود؛ برای دیدن مدارک و اطلاعات هویتی به «درخواست‌های همکاری» برو (نمایش کامل فقط با دلیل و ممیزی).</p><a class="btn secondary sm mt" href="/admin/sellers/applications">درخواست‌ها</a></div>'; });
     const act = $('[data-profile-panel=activity]'); if (act) act.innerHTML = '<div class="panel"><p>سابقهٔ تغییرها در ممیزی سروری ثبت می‌شود (ops_audit_log)؛ نمایش آن در این صفحه هنوز پیاده‌سازی نشده است.</p></div>';
+    const tp = $('[data-profile-panel=terms]'); const sub0 = s.subscription || s.terms?.subscription || 'none';
+    if (tp) {
+      const pf = document.createElement('form'); pf.className = 'panel'; pf.setAttribute('data-form', 'seller-detail'); pf.noValidate = true;
+      const lock = s.kind === 'platform';
+      pf.innerHTML = `<h2 style="font-size:22px">مشخصات فروشنده</h2><div class="form-summary" role="alert"></div><div class="field-grid mt"><div class="field"><label for="pfName">نام فروشگاه</label><input id="pfName" name="name" value="${esc(s.name)}"></div><div class="field"><label for="pfCity">شهر</label><input id="pfCity" name="city" value="${esc(s.city)}"></div><div class="field"><label for="pfStatus">وضعیت</label><select id="pfStatus" name="status" ${lock ? 'disabled' : ''}><option value="active">فعال</option><option value="suspended">تعلیق‌شده</option></select></div><div class="field"><label for="pfSub">اشتراک</label><select id="pfSub" name="subscription" ${lock ? 'disabled' : ''}><option value="none">بدون اشتراک</option><option value="active">فعال</option><option value="expired">منقضی</option></select></div></div><div class="form-actions"><button class="btn" type="submit">ذخیرهٔ مشخصات</button></div>`;
+      tp.prepend(pf); $('[name=status]', pf).value = s.status; $('[name=subscription]', pf).value = ['none', 'active', 'expired'].includes(sub0) ? sub0 : 'none';
+      pf.addEventListener('submit', async (e) => {
+        e.preventDefault(); const sm = $('.form-summary', pf); const name = $('[name=name]', pf).value.trim(), city = $('[name=city]', pf).value.trim();
+        const body = { name, city, ...(lock ? {} : { status: $('[name=status]', pf).value, subscription: $('[name=subscription]', pf).value }) };
+        const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/profile`, body);
+        if (x.ok) { sm.textContent = ''; toast('مشخصات ذخیره شد.'); } else { sm.textContent = errText(x); (x.j?.error?.fields || []).forEach((f) => $(`[name=${f}]`, pf)?.setAttribute('aria-invalid', 'true')); toast(errText(x)); }
+      });
+    }
     const form = strip($('[data-term-form]', main)); if (!form) return; $('[data-preview-single]', form)?.remove();
     const cm = $('[name=termCommissionMode]', form), cv = $('[name=termCommission]', form), dp = $('[name=termDepositPermission]', form), dm = $('[name=termDepositMode]', form), dv = $('[name=termDeposit]', form), sub = $('[name=termSubscription]', form);
     cm.innerHTML = '<option value="inherit">استفاده از پیش‌فرض</option><option value="custom">مقدار اختصاصی</option>'; // صفر اختصاصی = مقدار اختصاصی ۰

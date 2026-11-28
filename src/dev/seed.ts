@@ -2,7 +2,7 @@
  * دادهٔ نمونهٔ محلی (فقط development/test): مدیر، ۴ فروشنده، ۳ مالک فروشنده، ۲ مشتری با نشانی.
  * شماره‌ها ساختگی‌اند و هیچ پیامکی به آن‌ها نمی‌رود. در staging/production اجرا نمی‌شود.
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createStock } from "../inventory/stock.js";
@@ -54,11 +54,18 @@ export async function seedDev(pool: Pool) {
   });
 }
 
+/** متن «نمونه» شرایط همکاری: فقط dev/test و همیشه proposed؛ متن حقوقی نیست و پذیرش آن ممکن نیست تا مدیر نسخهٔ نهایی منتشر کند. */
+export async function seedSellerTermsSample(pool: Pool) {
+  const have = await pool.query("SELECT 1 AS x FROM seller_terms_versions LIMIT 1"); if (have.rows.length) return;
+  const body = "متن نمونهٔ آزمایشی شرایط همکاری؛ قرارداد یا متن حقوقی واقعی نیست و باید توسط مالک جایگزین و منتشر شود.";
+  await pool.query("INSERT INTO seller_terms_versions(id, version, status, title, body, body_hash) VALUES ($1,1,'proposed','شرایط همکاری (نمونهٔ پیشنهادی)',$2,$3)", [randomUUID(), body, createHash("sha256").update(body).digest("hex")]);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cfg = loadConfig();
   if (!isDevLike(cfg)) { console.error("seed فقط در development/test مجاز است"); process.exit(2); }
   const pool = createPool(cfg.DATABASE_URL, 2);
-  await seedDev(pool); await seedCatalog(pool); await pool.end();
+  await seedDev(pool); await seedCatalog(pool); await seedSellerTermsSample(pool); await pool.end();
   console.log("دادهٔ نمونهٔ محلی ساخته شد:", cfg.DATABASE_URL);
 }
 
