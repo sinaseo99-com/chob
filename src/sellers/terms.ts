@@ -10,14 +10,23 @@ export interface SellerRow {
   id: string; slug: string; name: string; city: string; kind: "platform" | "third_party"; status: "active" | "suspended";
   commission_bp: number | null; deposit_enabled: boolean; deposit_bp: number | null; subscription_state: string; shipping_rial: bigint;
 }
-export interface PlatformDefaults { commissionBp: number | null; commissionState: "sample" | "confirmed" | null; depositBp: number | null; depositState: "sample" | "confirmed" | null }
+export type CommissionBase = "items" | "items_shipping"; export type DepositBase = "total" | "items";
+export interface PlatformDefaults { commissionBp: number | null; commissionState: "sample" | "confirmed" | null; depositBp: number | null; depositState: "sample" | "confirmed" | null;
+  /** مبنای محاسبه و مدت رزرو: تنظیم‌های «نمونه»‌اند؛ اگر مقداری ثبت نشده باشد پیش‌فرض کد (items / total / ۶۰ دقیقه) با وضعیت sample به‌کار می‌رود. */
+  commissionBase: CommissionBase; depositBase: DepositBase; basisState: "sample" | "confirmed"; holdMinutes: number }
+export const DEFAULT_HOLD_MINUTES = 60;
 
 export async function platformDefaults(q: Queryable): Promise<PlatformDefaults> {
   const { rows } = await q.query<{ setting_key: string; value: unknown; state: "sample" | "confirmed" }>(
-    "SELECT setting_key, value, state FROM config_effective_values WHERE scope_type = 'platform' AND setting_key IN ('revenue.commission.default_bp','payments.deposit.default_bp')");
+    "SELECT setting_key, value, state FROM config_effective_values WHERE scope_type = 'platform' AND setting_key IN ('revenue.commission.default_bp','payments.deposit.default_bp','revenue.commission.base','payments.deposit.base','orders.reservation.hold_minutes')");
   const get = (k: string) => { const r = rows.find((x) => x.setting_key === k); if (!r) return { bp: null, state: null }; const v = typeof r.value === "string" ? JSON.parse(r.value) : r.value; return { bp: Number.isInteger(v) ? (v as number) : null, state: r.state }; };
   const c = get("revenue.commission.default_bp"), d = get("payments.deposit.default_bp");
-  return { commissionBp: c.bp, commissionState: c.state, depositBp: d.bp, depositState: d.state };
+  const raw = (k: string) => { const r = rows.find((x) => x.setting_key === k); if (!r) return undefined; return { v: typeof r.value === "string" ? (() => { try { return JSON.parse(r.value as string); } catch { return r.value; } })() : r.value, state: r.state }; };
+  const cb = raw("revenue.commission.base"), db_ = raw("payments.deposit.base"), hm = raw("orders.reservation.hold_minutes");
+  const commissionBase: CommissionBase = cb?.v === "items_shipping" ? "items_shipping" : "items", depositBase: DepositBase = db_?.v === "items" ? "items" : "total";
+  const basisState = [cb, db_].every((x) => x?.state === "confirmed") ? "confirmed" : "sample";
+  const holdMinutes = typeof hm?.v === "number" && Number.isInteger(hm.v) && hm.v >= 1 && hm.v <= 10080 ? hm.v : DEFAULT_HOLD_MINUTES;
+  return { commissionBp: c.bp, commissionState: c.state, depositBp: d.bp, depositState: d.state, commissionBase, depositBase, basisState, holdMinutes };
 }
 
 export type CommissionSource = "platform_exempt" | "custom" | "custom_zero" | "default" | "default_missing";

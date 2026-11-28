@@ -290,7 +290,7 @@ describe("کنترل دسترسی: نقش‌ها و مالکیت (دو فروش�
 });
 
 describe("منطق خالص کمیسیون/بیعانه (پیش‌فرض تعیین‌نشده صفر فرض نمی‌شود)", () => {
-  const none: PlatformDefaults = { commissionBp: null, commissionState: null, depositBp: null, depositState: null };
+  const none: PlatformDefaults = { commissionBp: null, commissionState: null, depositBp: null, depositState: null, commissionBase: "items", depositBase: "total", basisState: "sample", holdMinutes: 60 };
   it("پیش‌فرض تعیین‌نشده → default_missing با bp=null", () => {
     expect(effectiveCommission({ kind: "third_party", commission_bp: null }, none)).toEqual({ bp: null, source: "default_missing" });
     expect(effectiveCommission({ kind: "third_party", commission_bp: 0 }, none)).toEqual({ bp: 0, source: "custom_zero" });

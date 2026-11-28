@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { freshDb } from "./helpers.js";
 import { up } from "../src/db/migrate.js";
+import { expireStaleOrders } from "../src/orders/service.js";
 import { buildServer } from "../src/api/server.js";
 import { seedDev, seedCatalog, SEED_MOBILES as M } from "../src/dev/seed.js";
 
@@ -71,6 +72,28 @@ describe("سبد: انتخاب تنوع و قیمت سروری", () => {
     expect((await put(c1, p.slug, p.sku, 2)).statusCode).toBe(200);
     await clearCart(c1);
   });
+  it("حذف ردیف کالای غیرفعال: محصول بایگانی‌شده، تنوع غیرفعال و فروشندهٔ تعلیق‌شده قابل حذف‌اند و خرید بقیه ادامه می‌یابد", async () => {
+    const ok = await mk("choob"); const arch = await mk("choob"); const vari = await mk("choob"); const susp = await mk("arman");
+    for (const x of [ok, arch, vari, susp]) expect((await put(c2, x.slug, x.sku, 1)).statusCode).toBe(200);
+    const cur = (await call("GET", `/api/panel/products/${arch.slug}`, { cookie: admin })).json().product;
+    await call("POST", `/api/panel/products/${arch.slug}/status`, { cookie: admin, body: { status: "archived", version: cur.version } });
+    await db.pool.query("UPDATE catalog_variants SET status = 'disabled' WHERE sku = $1", [vari.sku]);
+    const sid = (await db.pool.query<{ id: string }>("SELECT id FROM sellers_sellers WHERE slug = 'arman'")).rows[0]!.id;
+    await db.pool.query("UPDATE sellers_sellers SET status = 'suspended' WHERE id = $1", [sid]);
+    try {
+      expect((await call("GET", "/api/cart", { cookie: c2 })).json().cart.payable).toBe(false);
+      expect((await place(c2, addr.c2!)).statusCode).toBe(409);
+      for (const x of [arch, vari, susp]) { const r = await put(c2, x.slug, x.sku, 0); expect(r.statusCode, JSON.stringify(r.json())).toBe(200); }
+      const cart = (await call("GET", "/api/cart", { cookie: c2 })).json().cart; expect(cart.itemCount).toBe(1); expect(cart.payable).toBe(true);
+      expect((await put(c2, arch.slug, arch.sku, 1)).statusCode).toBe(404); // افزودن همچنان رد می‌شود
+      expect((await put(c2, "no-such-product", "NOPE", 0)).statusCode).toBe(200); // حذف چیزی که نیست بی‌اثر است
+      const r = await place(c2, addr.c2!); expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+      expect(r.json().order.groups.length).toBe(1);
+    } finally {
+      await db.pool.query("UPDATE sellers_sellers SET status = 'active' WHERE id = $1", [sid]);
+      await db.pool.query("UPDATE catalog_variants SET status = 'active' WHERE sku = $1", [vari.sku]);
+    }
+  });
   it("سبد هر مشتری جداست و تعیین مقدار صفر ردیف را حذف می‌کند", async () => {
     const p = await mk("choob");
     await put(c1, p.slug, p.sku, 2);
@@ -109,7 +132,11 @@ describe("ثبت سفارش: مرسوله‌ها، snapshot و رزرو", () => 
   });
   it("snapshot: تغییر بعدی قیمت محصول و شرایط فروشنده سفارش ثبت‌شده را عوض نمی‌کند", async () => {
     const before = (await call("GET", `/api/orders/${orderId}`, { cookie: c1 })).json().order;
-    await call("PATCH", `/api/panel/products/${pa.slug}`, { cookie: admin, body: { ...(await call("GET", `/api/panel/products/${pa.slug}`, { cookie: admin })).json().product, price: "999000000", version: (await call("GET", `/api/panel/products/${pa.slug}`, { cookie: admin })).json().product.version, status: "published" } });
+    const cur = (await call("GET", `/api/panel/products/${pa.slug}`, { cookie: admin })).json().product;
+    const pr = await call("PATCH", `/api/panel/products/${pa.slug}`, { cookie: admin, body: { title: cur.title, category: "sofa", status: "published", price: "999000000", sku: pa.sku, slug: pa.slug, seller: "arman", width: 100, height: 70, depth: 50, material: "چوب راش", color: "گردویی", onHand: 5, seenOnHand: 5, version: cur.version } });
+    expect(pr.statusCode, JSON.stringify(pr.json())).toBe(200); // درخواست معتبر پذیرفته شد
+    const pub = (await call("GET", "/api/catalog")).json().products.find((x: any) => x.id === pa.slug || x.slug === pa.slug); expect(pub, "محصول در کاتالوگ عمومی").toBeTruthy();
+    expect(String(pub.price)).toMatch(/999000000|99900000/); expect((await call("GET", `/api/panel/products/${pa.slug}`, { cookie: admin })).json().product.price).toBe("999000000");
     const aId = (await db.pool.query<{ id: string }>("SELECT id FROM sellers_sellers WHERE slug = 'arman'")).rows[0]!.id;
     expect((await call("PATCH", `/api/admin/sellers/${aId}/terms`, { cookie: admin, body: { commission: { mode: "custom", bp: 2500 }, deposit: { enabled: false } } })).statusCode).toBe(200);
     const after = (await call("GET", `/api/orders/${orderId}`, { cookie: c1 })).json().order;
@@ -131,7 +158,7 @@ describe("ثبت سفارش: مرسوله‌ها، snapshot و رزرو", () => 
     expect((await call("GET", `/api/orders/${orderId}`, { cookie: c2 })).statusCode).toBe(404);
     expect((await call("POST", `/api/orders/${orderId}/cancel`, { cookie: c2 })).statusCode).toBe(404);
     expect((await call("GET", `/api/orders/${orderId}`, { cookie: arman })).statusCode).toBe(404); // فروشنده مشتری این سفارش نیست
-    expect((await call("GET", "/api/orders", { cookie: c2 })).json().orders.length).toBe(0);
+    expect((await call("GET", "/api/orders", { cookie: c2 })).json().orders.some((o: any) => o.id === orderId)).toBe(false);
     const pa1 = (await call("GET", "/api/panel/orders", { cookie: arman })).json().orders.find((o: any) => o.id === orderId);
     expect(pa1.groups.length).toBe(1); expect(pa1.groups[0].seller.name).toBe("مبلمان آرام"); expect(pa1.groups[0].commission.bp).toBe(800);
     expect(pa1).not.toHaveProperty("total"); expect(JSON.stringify(pa1)).not.toContain("خانه چوب");
@@ -205,5 +232,82 @@ describe("جلوگیری از سفارش تکراری و رقابت", () => {
     expect((await call("POST", "/api/orders", { cookie: c1, body: { idempotencyKey: uid(), addressId: addr.c1, total: "1" } })).statusCode).toBe(400); // مبلغ از کلاینت پذیرفته نمی‌شود
     await clearCart(c1);
     expect((await place(c1, addr.c1!)).statusCode).toBe(409);
+  });
+});
+
+const setSetting = (key: string, json: string) => db.pool.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), $1, $2, 'sample', 'test', 'آزمون')", [key, json]);
+const movements = (ref: string, kind: string) => n("SELECT COUNT(*) AS n FROM inventory_movements WHERE ref = $1 AND kind = $2", [ref, kind]);
+const orderRow = async (id: string) => (await db.pool.query<any>("SELECT status, payment_status, expires_at, expired_at, TIMESTAMPDIFF(MINUTE, created_at, expires_at) AS hold FROM orders_orders WHERE id = $1", [id])).rows[0];
+const expireNow = (id: string) => db.pool.query("UPDATE orders_orders SET expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE id = $1", [id]);
+const placeOne = async (ck: string, a: string, qty = 2) => { const p = await mk("choob"); await put(ck, p.slug, p.sku, qty); const r = await place(ck, a); expect(r.statusCode, JSON.stringify(r.json())).toBe(201); return { p, order: r.json().order }; };
+
+describe("انقضای رزرو سفارش پرداخت‌نشده", () => {
+  it("زمان انقضا از تنظیم مدت رزرو می‌آید؛ پیش از موعد چیزی منقضی نمی‌شود", async () => {
+    const { p, order } = await placeOne(c1, addr.c1!);
+    expect(Number((await orderRow(order.id)).hold)).toBe(60); expect(order.expiresAt).toBeTruthy(); expect(await reserved(p.sku)).toBe(2);
+    expect((await expireStaleOrders(db.pool)).expired).toBe(0); expect(await reserved(p.sku)).toBe(2);
+    await setSetting("orders.reservation.hold_minutes", "5");
+    const second = await placeOne(c1, addr.c1!, 1); expect(Number((await orderRow(second.order.id)).hold)).toBe(5);
+    await setSetting("orders.reservation.hold_minutes", "60");
+    await call("POST", `/api/orders/${order.id}/cancel`, { cookie: c1 }); await call("POST", `/api/orders/${second.order.id}/cancel`, { cookie: c1 });
+  });
+  it("پس از موعد: وضعیت expired، رزرو آزاد، مرسوله‌ها cancelled؛ اجرای دوباره بی‌اثر و رزرو منفی نمی‌شود", async () => {
+    const { p, order } = await placeOne(c1, addr.c1!, 3);
+    await expireNow(order.id);
+    expect((await expireStaleOrders(db.pool)).expired).toBeGreaterThanOrEqual(1);
+    expect((await orderRow(order.id)).status).toBe("expired"); expect((await orderRow(order.id)).expired_at).toBeTruthy();
+    expect(await reserved(p.sku)).toBe(0); expect(await movements(order.number, "release")).toBe(1);
+    const again = await expireStaleOrders(db.pool); expect(again.expired).toBe(0);
+    expect(await reserved(p.sku)).toBe(0); expect(await movements(order.number, "release")).toBe(1);
+    const dto = (await call("GET", `/api/orders/${order.id}`, { cookie: c1 })).json().order;
+    expect(dto.status).toBe("expired"); expect(dto.expiresAt).toBeNull(); expect(dto.groups.every((g: any) => g.fulfillmentStatus === "cancelled")).toBe(true);
+    // لغو سفارش منقضی‌شده بی‌اثر است (۲۰۰، بدون آزادسازی دوباره)
+    const c = await call("POST", `/api/orders/${order.id}/cancel`, { cookie: c1 }); expect(c.statusCode).toBe(200); expect(c.json().order.status).toBe("expired");
+    expect(await movements(order.number, "release")).toBe(1); expect(await reserved(p.sku)).toBe(0);
+  });
+  it("موجودیِ آزادشده دوباره قابل خرید است و سفارش پرداخت‌شده هرگز منقضی نمی‌شود", async () => {
+    const p = await mk("choob", { onHand: 1 }); await put(c1, p.slug, p.sku, 1);
+    const r1 = await place(c1, addr.c1!); expect(r1.statusCode).toBe(201);
+    expect((await put(c2, p.slug, p.sku, 1)).statusCode).toBe(409); // موجودی رزرو است
+    await expireNow(r1.json().order.id); await expireStaleOrders(db.pool);
+    expect((await put(c2, p.slug, p.sku, 1)).statusCode).toBe(200); expect((await place(c2, addr.c2!)).statusCode).toBe(201);
+    const q = await placeOne(c1, addr.c1!, 1);
+    await db.pool.query("UPDATE orders_orders SET payment_status = 'paid' WHERE id = $1", [q.order.id]); await expireNow(q.order.id);
+    expect((await expireStaleOrders(db.pool)).expired).toBe(0); expect((await orderRow(q.order.id)).status).toBe("placed"); expect(await reserved(q.p.sku)).toBe(1);
+  });
+  it("رقابت لغو و انقضا (۱۰ دور) و دو job هم‌زمان: دقیقاً یک آزادسازی و رزرو منفی نمی‌شود", async () => {
+    for (let i = 0; i < 10; i++) {
+      const { p, order } = await placeOne(c1, addr.c1!, 2); await expireNow(order.id);
+      const [c] = await Promise.all([call("POST", `/api/orders/${order.id}/cancel`, { cookie: c1 }), expireStaleOrders(db.pool), expireStaleOrders(db.pool)]);
+      expect(c.statusCode, JSON.stringify(c.json())).toBe(200);
+      const st = (await orderRow(order.id)).status; expect(["cancelled", "expired"]).toContain(st);
+      expect(await reserved(p.sku)).toBe(0); expect(await movements(order.number, "release")).toBe(1);
+    }
+  });
+});
+
+describe("مبنای محاسبهٔ کمیسیون/بیعانه: قابل تنظیم و snapshot", () => {
+  it("مبنای پیش‌فرض نمونه ثبت می‌شود؛ تغییر تنظیم سفارش‌های بعدی را عوض می‌کند و سفارش قبلی ثابت می‌ماند", async () => {
+    const mkOrder = async () => { const p = await mk("arman", { price: "200000000" }); await put(c1, p.slug, p.sku, 1); const r = await place(c1, addr.c1!); expect(r.statusCode).toBe(201); return r.json().order.id as string; };
+    const grp = async (id: string) => (await db.pool.query<any>("SELECT subtotal_rial, shipping_rial, total_rial, commission_bp, commission_rial, commission_base, deposit_bp, deposit_rial, deposit_base, basis_state FROM orders_groups WHERE order_id = $1", [id])).rows[0];
+    const o1 = await mkOrder(); const g1 = await grp(o1);
+    expect(g1).toMatchObject({ commission_base: "items", deposit_base: "total", basis_state: "sample" });
+    expect(g1.commission_rial).toBe(g1.subtotal_rial * BigInt(g1.commission_bp) / 10000n); expect(g1.deposit_rial).toBe(g1.total_rial * BigInt(g1.deposit_bp) / 10000n);
+    await setSetting("revenue.commission.base", '"items_shipping"'); await setSetting("payments.deposit.base", '"items"');
+    const o2 = await mkOrder(); const g2 = await grp(o2);
+    expect(g2).toMatchObject({ commission_base: "items_shipping", deposit_base: "items", basis_state: "sample" });
+    expect(g2.commission_rial).toBe(g2.total_rial * BigInt(g2.commission_bp) / 10000n); expect(g2.deposit_rial).toBe(g2.subtotal_rial * BigInt(g2.deposit_bp) / 10000n);
+    expect(g2.commission_rial).not.toBe(g1.commission_rial);
+    await setSetting("revenue.commission.base", '"items"'); await setSetting("payments.deposit.base", '"total"');
+    expect(await grp(o1)).toEqual(g1); expect(await grp(o2)).toEqual(g2); // سفارش‌های ثبت‌شده با تغییر تنظیم عوض نمی‌شوند
+    await expect(db.pool.query("UPDATE orders_groups SET commission_base = 'items' WHERE order_id = $1", [o2])).rejects.toThrow(); // snapshot در DB قفل است
+    for (const id of [o1, o2]) await call("POST", `/api/orders/${id}/cancel`, { cookie: c1 });
+  });
+  it("مقدار نامعتبر مبنا بی‌صدا به پیش‌فرض نمونه برمی‌گردد و در DB رد می‌شود", async () => {
+    await setSetting("revenue.commission.base", '"bogus"');
+    const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); const r = await place(c1, addr.c1!);
+    expect((await db.pool.query<any>("SELECT commission_base FROM orders_groups WHERE order_id = $1", [r.json().order.id])).rows[0].commission_base).toBe("items");
+    await setSetting("revenue.commission.base", '"items"'); await call("POST", `/api/orders/${r.json().order.id}/cancel`, { cookie: c1 });
+    await expect(db.pool.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, commission_base) SELECT UUID(), order_id, seller_id, 'X-1', seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, 'zzz' FROM orders_groups LIMIT 1")).rejects.toThrow();
   });
 });

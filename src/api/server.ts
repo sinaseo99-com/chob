@@ -3,9 +3,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { loadConfig, isDevLike, type AppConfig } from "../shared/config.js";
 import { createPool } from "../db/pool.js";
 import { registerApi } from "../iam/routes.js";
+import { expireStaleOrders } from "../orders/service.js";
 import { createSmsSender, type SmsSender } from "../iam/sms.js";
 
-export interface ServerOptions { env?: Record<string, string>; sms?: SmsSender }
+export interface ServerOptions { env?: Record<string, string>; sms?: SmsSender; /** فاصلهٔ job انقضای رزرو (ms)؛ ۰ = خاموش. پیش‌فرض: ۶۰ ثانیه، و در محیط test خاموش. */ expiryIntervalMs?: number }
 
 export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
   const cfg: AppConfig = loadConfig({ ...process.env, ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}), ...(opts.env ?? {}) });
@@ -32,7 +33,10 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
     return { ready: blockers.length === 0, blockers };
   });
   registerApi(app, { pool, cfg, secret, sms });
-  app.addHook("onClose", async () => { await pool.end(); });
+  const every = opts.expiryIntervalMs ?? (cfg.APP_ENV === "test" ? 0 : 60_000);
+  let timer: NodeJS.Timeout | undefined;
+  if (every > 0) { timer = setInterval(() => { expireStaleOrders(pool).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
+  app.addHook("onClose", async () => { if (timer) clearInterval(timer); await pool.end(); });
   return app;
 }
 

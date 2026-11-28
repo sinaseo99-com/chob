@@ -47,6 +47,10 @@ export async function seedDev(pool: Pool) {
     for (const [key, bp] of [["revenue.commission.default_bp", 1000], ["payments.deposit.default_bp", 3000]] as const)
       if (!(await q.query("SELECT 1 FROM config_setting_values WHERE setting_key = $1", [key])).rowCount)
         await q.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), $1, $2, 'sample', 'seed:dev', 'مقدار نمونهٔ محلی')", [key, String(bp)]);
+    // مبنای محاسبه و مدت رزرو: نمونه (تأیید تجاری نشده)
+    for (const [key, v] of [["revenue.commission.base", '"items"'], ["payments.deposit.base", '"total"'], ["orders.reservation.hold_minutes", "60"]] as const)
+      if (!(await q.query("SELECT 1 FROM config_setting_values WHERE setting_key = $1", [key])).rowCount)
+        await q.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), $1, $2, 'sample', 'seed:dev', 'مقدار نمونهٔ محلی')", [key, v]);
   });
 }
 

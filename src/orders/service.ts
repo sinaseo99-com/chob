@@ -40,8 +40,8 @@ export function priceGroup(lines: LineRow[], defs: Awaited<ReturnType<typeof pla
   const total = sub + ship;
   const cBp = c.bp, dBp = d.bp;
   return {
-    subtotal: sub, shipping: ship, total, commission: { bp: cBp, source: c.source, rial: cBp === null ? null : (sub * BigInt(cBp)) / BP },
-    deposit: { enabled: d.enabled, bp: dBp, source: d.source, rial: !d.enabled ? 0n : dBp === null ? null : (total * BigInt(dBp)) / BP },
+    subtotal: sub, shipping: ship, total, commission: { bp: cBp, source: c.source, rial: cBp === null ? null : ((defs.commissionBase === "items_shipping" ? total : sub) * BigInt(cBp)) / BP, base: defs.commissionBase },
+    deposit: { enabled: d.enabled, bp: dBp, source: d.source, rial: !d.enabled ? 0n : dBp === null ? null : ((defs.depositBase === "items" ? sub : total) * BigInt(dBp)) / BP, base: defs.depositBase },
   };
 }
 
@@ -79,13 +79,16 @@ export async function setItem(pool: Pool, p: Principal, body: unknown) {
     const v = (await q.query<{ id: string; vstatus: string; pstatus: string; sstatus: string; available: number }>(
       `SELECT v.id, v.status AS vstatus, p.status AS pstatus, s.status AS sstatus, (i.on_hand - i.reserved) AS available FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id
        JOIN sellers_sellers s ON s.id = p.seller_id JOIN inventory_stock i ON i.variant_id = v.id WHERE p.slug = $1 AND v.sku = $2`, [b.product, b.sku])).rows[0];
+    // حذف ردیفِ موجود در سبد همیشه ممکن است، حتی اگر محصول بایگانی/تنوع غیرفعال/فروشنده تعلیق شده باشد
+    if (b.qty === 0) {
+      const cartId = await openCart(q, p.userId, false);
+      if (cartId && v) { await q.query("DELETE FROM orders_cart_items WHERE cart_id = $1 AND variant_id = $2", [cartId, v.id]); await q.query("UPDATE orders_carts SET updated_at = UTC_TIMESTAMP(6) WHERE id = $1", [cartId]); }
+      return;
+    }
     if (!v || v.vstatus !== "active" || v.pstatus !== "published" || v.sstatus !== "active") throw new HttpError(404, "variant_not_found", "این محصول یا تنوع در دسترس نیست.");
     const cartId = await openCart(q, p.userId, true);
-    if (b.qty === 0) { await q.query("DELETE FROM orders_cart_items WHERE cart_id = $1 AND variant_id = $2", [cartId, v.id]); }
-    else {
-      if (b.qty > Number(v.available)) throw new HttpError(409, "insufficient_stock", "موجودی کافی نیست.", { available: Math.max(0, Number(v.available)) });
-      await q.query("INSERT INTO orders_cart_items(cart_id, variant_id, qty) VALUES ($1,$2,$3) ON DUPLICATE KEY UPDATE qty = $3", [cartId, v.id, b.qty]);
-    }
+    if (b.qty > Number(v.available)) throw new HttpError(409, "insufficient_stock", "موجودی کافی نیست.", { available: Math.max(0, Number(v.available)) });
+    await q.query("INSERT INTO orders_cart_items(cart_id, variant_id, qty) VALUES ($1,$2,$3) ON DUPLICATE KEY UPDATE qty = $3", [cartId, v.id, b.qty]);
     await q.query("UPDATE orders_carts SET updated_at = UTC_TIMESTAMP(6) WHERE id = $1", [cartId]);
   });
   return getCart(pool, p);
@@ -101,11 +104,11 @@ const itemDto = (i: any) => ({ product: i.product_slug, sku: i.sku, title: i.tit
 const groupDto = (g: any, items: any[], withTerms: boolean) => ({
   id: g.id, number: g.number, seller: { id: g.seller_id, name: g.seller_name }, subtotal: s(g.subtotal_rial), shipping: s(g.shipping_rial), total: s(g.total_rial),
   deposit: { enabled: !!g.deposit_enabled, bp: g.deposit_bp, rial: s(g.deposit_rial) },
-  ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial) } } : {}),
+  ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial), base: g.commission_base, depositBase: g.deposit_base, basisState: g.basis_state } } : {}),
   paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
 const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {
   const { o, groups, items } = x; const gs = forSeller ? groups.filter((g: any) => forSeller.includes(g.seller_id)) : groups;
-  return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
+  return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, expiresAt: o.status === "placed" && o.payment_status === "unpaid" ? o.expires_at : null, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
     address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true)) };
 };
 // مشتری کمیسیون پلتفرم را نمی‌بیند؛ فروشنده/مدیر می‌بینند
@@ -134,16 +137,16 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
       }
       const orderId = randomUUID();
       const subtotal = priced.reduce((n, x) => n + x.g.subtotal, 0n), shipping = priced.reduce((n, x) => n + x.g.shipping, 0n), deposit = priced.reduce((n, x) => n + (x.g.deposit.rial ?? 0n), 0n);
-      await q.query("INSERT INTO orders_orders(id, number, user_id, cart_id, idempotency_key, subtotal_rial, shipping_rial, total_rial, deposit_rial, address) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9)",
-        [orderId, p.userId, cartId, b.idempotencyKey, subtotal, shipping, subtotal + shipping, deposit, JSON.stringify({ recipient: addr.recipient, mobile: addr.mobile, city: addr.city, address: addr.address, postalCode: addr.postal_code })]);
+      await q.query("INSERT INTO orders_orders(id, number, user_id, cart_id, idempotency_key, subtotal_rial, shipping_rial, total_rial, deposit_rial, address, expires_at) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $10 MINUTE))",
+        [orderId, p.userId, cartId, b.idempotencyKey, subtotal, shipping, subtotal + shipping, deposit, JSON.stringify({ recipient: addr.recipient, mobile: addr.mobile, city: addr.city, address: addr.address, postalCode: addr.postal_code }), defs.holdMinutes]);
       const seq = BigInt((await q.query<{ seq: bigint }>("SELECT seq FROM orders_orders WHERE id = $1", [orderId])).rows[0]!.seq);
       const number = "KH-" + (10000n + seq).toString();
       await q.query("UPDATE orders_orders SET number = $2 WHERE id = $1", [orderId, number]);
       let gi = 0;
       for (const x of priced) {
         gi++; const gid = randomUUID(), l0 = x.ls[0]!;
-        await q.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
-          [gid, orderId, x.sid, `${number}-${gi}`, l0.seller_name, x.g.subtotal, x.g.shipping, x.g.total, x.g.commission.bp, x.g.commission.source, x.g.commission.rial, x.g.deposit.enabled ? 1 : 0, x.g.deposit.bp ?? 0, x.g.deposit.rial ?? 0n]);
+        await q.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial, commission_base, deposit_base, basis_state) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+          [gid, orderId, x.sid, `${number}-${gi}`, l0.seller_name, x.g.subtotal, x.g.shipping, x.g.total, x.g.commission.bp, x.g.commission.source, x.g.commission.rial, x.g.deposit.enabled ? 1 : 0, x.g.deposit.bp ?? 0, x.g.deposit.rial ?? 0n, x.g.commission.base, x.g.deposit.base, defs.basisState]);
         for (const l of x.ls) {
           try { await stock.reserve(q, l.variant_id, l.qty, { reason: "سفارش " + number, ref: number, actor: p.userId }); }
           catch (e) { if (e instanceof stock.StockError) throw new HttpError(409, "insufficient_stock", "موجودی «" + l.title + "» کافی نیست.", { product: l.slug, sku: l.sku, available: Math.max(0, Number(l.available)) }); throw e; }
@@ -179,7 +182,7 @@ export async function cancelMyOrder(pool: Pool, p: Principal, id: string, reques
   await tx(pool, async (q) => {
     const o = (await q.query<any>("SELECT id, user_id, number, status, payment_status FROM orders_orders WHERE id = $1 FOR UPDATE", [x.data])).rows[0];
     if (!o || o.user_id !== p.userId) throw new HttpError(404, "not_found", "سفارش پیدا نشد.");
-    if (o.status === "cancelled") return;
+    if (o.status === "cancelled" || o.status === "expired") return; // لغو/انقضای قبلی: تکرار بی‌اثر (رزرو فقط یک بار آزاد شده)
     if (o.payment_status !== "unpaid") throw new HttpError(409, "not_cancellable", "سفارش پرداخت‌شده از این مسیر لغو نمی‌شود.");
     const items = (await q.query<{ variant_id: string; qty: number }>("SELECT variant_id, qty FROM orders_items WHERE order_id = $1 ORDER BY variant_id", [o.id])).rows;
     for (const i of items) await stock.release(q, i.variant_id, i.qty, { reason: "لغو سفارش " + o.number, ref: o.number, actor: p.userId });
@@ -199,4 +202,28 @@ export async function panelOrders(pool: Pool, p: Principal) {
     // فروشنده مجموع کل سفارش و مرسوله‌های دیگران را نمی‌بیند
     out.push(p.isAdmin ? d : { id: d.id, number: d.number, status: d.status, createdAt: d.createdAt, address: d.address, groups: d.groups }); }
   return out;
+}
+
+/**
+ * انقضای رزرو: سفارش‌های placed و unpaid که expires_at آن‌ها گذشته expired می‌شوند و موجودی رزروشده آزاد می‌شود.
+ * تکرارپذیر و امن در برابر هم‌زمانی: هر سفارش با قفل ردیف (FOR UPDATE) و بازبررسی وضعیت پردازش می‌شود؛ لغو هم‌زمان یا
+ * اجرای هم‌زمان دوم job رزرو را دوباره آزاد نمی‌کند. سفارش پرداخت‌شده/لغوشده هرگز منقضی نمی‌شود.
+ */
+export async function expireStaleOrders(pool: Pool, opts: { limit?: number } = {}) {
+  const ids = (await pool.query<{ id: string }>("SELECT id FROM orders_orders WHERE status = 'placed' AND payment_status = 'unpaid' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6) ORDER BY expires_at LIMIT $1", [opts.limit ?? 200])).rows;
+  let expired = 0;
+  for (const { id } of ids) {
+    const done = await tx(pool, async (q) => {
+      const o = (await q.query<any>("SELECT id, number, status, payment_status, (expires_at <= UTC_TIMESTAMP(6)) AS due FROM orders_orders WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      if (!o || o.status !== "placed" || o.payment_status !== "unpaid" || !Number(o.due)) return false;
+      const items = (await q.query<{ variant_id: string; qty: number }>("SELECT variant_id, qty FROM orders_items WHERE order_id = $1 ORDER BY variant_id", [o.id])).rows;
+      for (const i of items) await stock.release(q, i.variant_id, i.qty, { reason: "انقضای رزرو سفارش " + o.number, ref: o.number, actor: null });
+      await q.query("UPDATE orders_orders SET status = 'expired', expired_at = UTC_TIMESTAMP(6) WHERE id = $1", [o.id]);
+      await q.query("UPDATE orders_groups SET fulfillment_status = 'cancelled' WHERE order_id = $1", [o.id]);
+      await audit(q, { actor: null, action: "order.expired", entity: "order", entityId: o.id, after: { number: o.number } });
+      return true;
+    });
+    if (done) expired++;
+  }
+  return { expired };
 }
