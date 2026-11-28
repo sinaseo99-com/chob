@@ -7,12 +7,16 @@ import sys, os, re, json, shutil
 kit = sys.argv[1]; root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); web = os.path.join(root, 'web')
 man = json.load(open(os.path.join(kit, 'page-manifest.json'), encoding='utf8'))
 route = {p['slug']: p['route'] for p in man if p['route'].startswith('/')}
+dyn = {p['slug']: p['route'] for p in man if ':id' in p['route']}
 pub = os.path.join(web, 'public', 'sellkit'); out = os.path.join(web, 'src', 'sellkit', 'html')
-shutil.rmtree(pub, ignore_errors=True); os.makedirs(pub); os.makedirs(out, exist_ok=True)
+KEEP = ('seller-api.js', 'admin-api.js')  # فایل‌های دستی؛ دوباره‌واردکردن کیت نباید آن‌ها را پاک کند
+keep = {k: open(os.path.join(pub, k), 'rb').read() for k in KEEP if os.path.exists(os.path.join(pub, k))}
+shutil.rmtree(pub, ignore_errors=True); os.makedirs(pub)
+for k, v in keep.items(): open(os.path.join(pub, k), 'wb').write(v); os.makedirs(out, exist_ok=True)
 for f in ('styles.css',): shutil.copy(os.path.join(kit, '_shared', f), pub)
 shutil.copytree(os.path.join(kit, '_shared', 'fonts'), os.path.join(pub, 'fonts'))
 shutil.copy(os.path.join(kit, '_shared', 'app.js'), os.path.join(pub, 'kit-app.js')); shutil.copy(os.path.join(kit, '_shared', 'validation.js'), os.path.join(pub, 'validation.js'))
-WANT = [p['slug'] for p in man if p['mode'] in ('journey', 'public') and p['route'].startswith('/')]
+WANT = [p['slug'] for p in man if p['mode'] in ('journey', 'public', 'admin') and p['route'].startswith('/')]
 reg = []
 for slug in WANT:
     s = open(os.path.join(kit, slug, 'index.html'), encoding='utf8').read()
@@ -22,7 +26,7 @@ for slug in WANT:
     def lnk(m):
         t, frag = m.group(1), m.group(2) or ''
         if t == '' or t == 'index.html': return f'href="/{frag}"'
-        return f'href="{route.get(t, "/admin/sellers")}{frag}"'
+        return f'href="{route.get(t, "/admin/sellers").replace("/:id", "")}{frag}"'
     body = re.sub(r'href="\.\./index\.html(#[^"]*)?"', lambda m: 'href="/' + (m.group(1) or '') + '"', body)
     body = re.sub(r'href="\.\./([a-z0-9-]*)(?:/index\.html)?(#[^"]*)?"', lnk, body)
     body = re.sub(r'data-next="\.\./([a-z0-9-]+)/index\.html"', lambda m: 'data-next="' + route.get(m.group(1), '/') + '"', body)

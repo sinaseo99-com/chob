@@ -1,0 +1,169 @@
+/* صفحه‌های مدیریت فروشندگان/درخواست‌ها به API واقعی وصل می‌شوند. دادهٔ نمونهٔ کیت (جدول‌های ساختگی) حذف می‌شود.
+   همهٔ اعتبارسنجی و مجوزها سروری است؛ این فایل فقط نمایش و ارسال درخواست است. */
+(() => {
+  'use strict';
+  if (window.__khAdminApi) return; window.__khAdminApi = true;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fa = (n) => new Intl.NumberFormat('fa-IR').format(n);
+  const page = document.body.dataset.page, parts = location.pathname.split('/').filter(Boolean), lastId = parts[parts.length - 1];
+  const ST = { draft: 'پیش‌نویس', submitted: 'در انتظار بررسی', under_review: 'در حال بررسی', changes_requested: 'نیازمند اصلاح', resubmitted: 'ارسال دوباره', approved: 'پذیرفته‌شده', rejected: 'پذیرفته نشد', withdrawn: 'انصراف' };
+  const SS = { active: 'فعال', suspended: 'تعلیق‌شده' }, KIND = { platform: 'فروشگاه خودمان', third_party: 'مستقل' };
+  const DOCFA = { identity_document: 'مدرک هویتی', company_registration: 'ثبت شرکت', authority_letter: 'اختیار نماینده', activity_license: 'مجوز فعالیت', workplace_photo: 'عکس محل کار', catalog: 'کاتالوگ', bank_ownership: 'مالکیت حساب', representative_identity: 'هویت نماینده', latest_changes: 'آخرین تغییرات' };
+  const ERRS = { stale_version: 'پرونده در این فاصله تغییر کرده؛ صفحه را تازه کن.', bad_transition: 'این اقدام در وضعیت فعلی مجاز نیست.', reason_required: 'دلیل لازم است.', forbidden: 'دسترسی نداری.', platform_terms_fixed: 'شرایط فروشگاه خودمان ثابت است.', application_incomplete: 'پرونده کامل نیست.' };
+  const toast = (t) => { $('.toast')?.remove(); const n = document.createElement('div'); n.className = 'toast'; n.setAttribute('role', 'status'); n.textContent = t; document.body.append(n); setTimeout(() => n.remove(), 6000); };
+  async function api(method, url, body) {
+    try {
+      const r = await fetch(url, { method, credentials: 'same-origin', headers: { ...(body ? { 'content-type': 'application/json' } : {}), 'x-requested-with': 'khanehara' }, body: body ? JSON.stringify(body) : undefined });
+      let j = null; try { j = await r.json(); } catch { /* */ }
+      return { ok: r.ok, status: r.status, j };
+    } catch { return { ok: false, status: 0, j: null }; }
+  }
+  const errText = (r) => r.status === 0 ? 'خطای ارتباط با سرور؛ دوباره تلاش کن.' : r.status === 404 && !r.j ? 'API در این استقرار در دسترس نیست (نسخهٔ نمایشی بدون سرور).' : r.status >= 500 ? 'سرویس فعلاً در دسترس نیست.' : (ERRS[r.j?.error?.code] || r.j?.error?.message || 'درخواست انجام نشد.');
+  const strip = (sel) => { const e = typeof sel === 'string' ? $(sel) : sel; if (!e) return null; const c = e.cloneNode(true); e.replaceWith(c); return c; };
+  const pct = (bp) => bp == null ? '—' : fa(bp / 100) + '٪';
+  const commText = (t) => !t ? '—' : t.commission.source === 'platform_exempt' ? 'معاف' : t.commission.bp == null ? 'تعیین‌نشده' : pct(t.commission.bp) + (t.commission.source === 'default' ? ' (پیش‌فرض)' : t.commission.source === 'custom_zero' ? ' (صفر اختصاصی)' : ' (اختصاصی)');
+  const depText = (t) => !t ? '—' : !t.deposit.enabled ? 'غیرفعال' : t.deposit.bp == null ? 'تعیین‌نشده' : pct(t.deposit.bp) + (t.deposit.source === 'default' ? ' (پیش‌فرض)' : ' (اختصاصی)');
+  const demoNotes = () => $$('.demo-note').forEach((n) => { n.textContent = 'این صفحه به API واقعی وصل است؛ اگر در استقرار نمایشی بدون سرور بازش کرده‌ای، داده‌ای نمی‌آید.'; });
+  const failBox = (host, r) => { host.innerHTML = `<tr><td colspan="9"><div class="notice amber" role="alert">${esc(errText(r))} <button class="btn secondary sm" type="button" data-reload>تلاش دوباره</button></div></td></tr>`; };
+  document.addEventListener('click', (e) => { if (e.target.closest?.('[data-reload]')) location.reload(); });
+
+  /* ───── فهرست فروشندگان ───── */
+  async function sellers() {
+    const body = $('[data-sellers-body]'); const search = strip('[data-seller-search]'), st = strip('[data-seller-status]'), kind = strip('[data-seller-kind]');
+    const prev = strip('[data-prev-page]'), next = strip('[data-next-page]'), selAll = strip('[data-select-page]'), clr = strip('[data-clear-selection]');
+    if (st) st.innerHTML = '<option value="">همهٔ وضعیت‌ها</option><option value="active">فعال</option><option value="suspended">تعلیق‌شده</option>';
+    $$('.metrics').forEach((m) => m.remove()); const cap = $('caption'); if (cap) cap.textContent = 'فروشندگان و شرایط مؤثر فعلی';
+    const sel = new Set(); let pg = 1, total = 0, size = 20, timer;
+    const bar = $('[data-bulkbar]'), cnt = $('[data-selected-count]'), openBulk = $('[data-open-bulk]');
+    const sync = () => { bar.hidden = !sel.size; cnt.textContent = fa(sel.size); openBulk.href = '/admin/sellers/bulk-edit?ids=' + encodeURIComponent([...sel].join(',')); };
+    async function load() {
+      const q = new URLSearchParams({ page: String(pg), size: String(size) }); if (search.value.trim()) q.set('q', search.value.trim()); if (st.value) q.set('status', st.value); if (kind.value && kind.value !== 'all') q.set('kind', kind.value);
+      body.innerHTML = '<tr><td colspan="8">در حال بارگذاری…</td></tr>';
+      const r = await api('GET', '/api/admin/sellers/search?' + q); if (!r.ok) { failBox(body, r); return; }
+      total = r.j.total; const pages = Math.max(1, Math.ceil(total / size));
+      body.innerHTML = r.j.items.map((s) => `<tr><td><input type="checkbox" value="${esc(s.id)}" data-sel aria-label="انتخاب ${esc(s.name)}" ${sel.has(s.id) ? 'checked' : ''} ${s.kind === 'platform' ? 'disabled' : ''}></td><td><strong>${esc(s.name)}</strong><p>${esc(s.city)} · <bdi>${esc(s.slug)}</bdi> · ${KIND[s.kind]}</p></td><td><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></td><td>${commText(s.terms)}</td><td>${depText(s.terms)}</td><td>${s.terms.subscription === 'exempt' ? 'معاف' : s.terms.subscription === 'active' ? 'فعال' : s.terms.subscription === 'expired' ? 'منقضی' : 'غیرفعال'}</td><td>—</td><td><a class="text-link" href="/admin/sellers/${encodeURIComponent(s.id)}">پرونده</a></td></tr>`).join('') || '<tr><td colspan="8">فروشنده‌ای پیدا نشد.</td></tr>';
+      $('[data-results-label]').textContent = fa(total) + ' فروشنده · ' + fa(sel.size) + ' انتخاب'; $('[data-page-label]').textContent = fa(pg) + ' از ' + fa(pages);
+      prev.disabled = pg === 1; next.disabled = pg >= pages; sync();
+    }
+    body.addEventListener('change', (e) => { const c = e.target.closest('[data-sel]'); if (!c) return; c.checked ? sel.add(c.value) : sel.delete(c.value); sync(); });
+    selAll.addEventListener('change', () => { $$('[data-sel]:not([disabled])', body).forEach((c) => { c.checked = selAll.checked; selAll.checked ? sel.add(c.value) : sel.delete(c.value); }); sync(); });
+    clr.addEventListener('click', () => { sel.clear(); $$('[data-sel]', body).forEach((c) => { c.checked = false; }); sync(); });
+    [search, st, kind].forEach((el) => el?.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { clearTimeout(timer); timer = setTimeout(() => { pg = 1; load(); }, 250); }));
+    prev.addEventListener('click', () => { pg--; load(); }); next.addEventListener('click', () => { pg++; load(); });
+    await load();
+  }
+
+  /* ───── درخواست‌ها ───── */
+  async function applications() {
+    const tb = $('tbody'); const search = strip('[data-application-search]'); $$('.metrics').forEach((m) => m.remove()); $('.tag.rose', $('.toolbar'))?.remove();
+    const foot = $('.table-foot'); let timer;
+    async function load() {
+      const q = new URLSearchParams({ size: '50' }); if (search.value.trim()) q.set('q', search.value.trim());
+      tb.innerHTML = '<tr><td colspan="6">در حال بارگذاری…</td></tr>'; const r = await api('GET', '/api/admin/seller-applications?' + q); if (!r.ok) { failBox(tb, r); return; }
+      tb.innerHTML = r.j.items.map((a) => `<tr><td><strong class="ltr">${esc(a.id.slice(0, 8))}</strong><p><bdi>${esc(a.mobile)}</bdi></p></td><td><strong>${esc(a.storeSlug || '—')}</strong></td><td>${a.entityType === 'company' ? 'حقوقی' : a.entityType === 'personal' ? 'حقیقی' : '—'}</td><td>${a.awaitingFinalTerms ? 'در انتظار متن نهایی شرایط' : '—'}</td><td><span class="tag ${['submitted', 'resubmitted', 'under_review', 'changes_requested'].includes(a.status) ? 'amber' : a.status === 'approved' ? 'green' : 'rose'}">${ST[a.status] || esc(a.status)}</span></td><td><a class="text-link" href="/admin/sellers/applications/${encodeURIComponent(a.id)}">بررسی پرونده</a></td></tr>`).join('') || '<tr><td colspan="6">درخواستی ثبت نشده است.</td></tr>';
+      if (foot) foot.innerHTML = `<span>${fa(r.j.total)} درخواست</span><span>ثبت درخواست ≠ فعال‌سازی فروش</span>`;
+    }
+    search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); }); await load();
+  }
+
+  /* ───── بررسی یک درخواست ───── */
+  async function review() {
+    const main = $('main'); const r = await api('GET', '/api/admin/seller-applications/' + encodeURIComponent(lastId));
+    if (!r.ok) { main.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="alert">${esc(errText(r))}</div>`); return; }
+    let a = r.j.application; const s = a.sections || {};
+    $('.notice.amber', main)?.remove();
+    const render = () => {
+      const b = $('.profile-banner', main); if (b) b.innerHTML = `<div class="seller-logo">${esc((s.store?.storeName || '؟')[0])}</div><div><h2>${esc(s.store?.storeName || 'بدون نام')}</h2><p>${a.entityType === 'company' ? 'شخصیت حقوقی' : 'شخص حقیقی'} · <bdi>${esc(a.id.slice(0, 8))}</bdi></p><span class="tag amber">${ST[a.status] || esc(a.status)}</span></div>`;
+      const dl = (k, v) => v ? `<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>` : '';
+      const miss = Object.entries(a.missing || {}).map(([k, v]) => `${k}: ${fa(v.length)}`).join('، ');
+      const docs = $$('.panel', main).find((p) => /مدارک/.test($('h2', p)?.textContent || ''));
+      if (docs) docs.innerHTML = '<h2 style="font-size:22px">مدارک</h2><div class="stack mt">' + (a.documents.map((d) => `<div class="document-card"><div><h3>${DOCFA[d.type] || esc(d.type)}</h3><p>${esc(d.mime)} · ${fa(Math.ceil(d.size / 1024))} کیلوبایت · ${d.status === 'needs_fix' ? 'نیازمند اصلاح' : d.status === 'accepted' ? 'تأییدشده' : 'بارگذاری‌شده'}</p></div><button class="btn secondary sm" type="button" data-open-doc="${esc(d.id)}">باز کردن (لینک ۵ دقیقه‌ای)</button></div>`).join('') || '<p>مدرکی بارگذاری نشده است.</p>') + '</div>';
+      const chk = $$('.panel', main).find((p) => /چک‌لیست/.test($('h2', p)?.textContent || ''));
+      if (chk) { chk.insertAdjacentHTML('beforeend', `<div class="mt"><dl class="data-list">${dl('فروشگاه', s.store?.storeName)}${dl('نامک', s.store?.storeSlug)}${dl('کد ملی', s.identity?.nationalId)}${dl('شبا', s.bank?.iban)}${dl('شهر', s.locations?.city)}${dl('همراه تماس', s.locations?.contactMobile)}<div><dt>بخش‌های ناقص</dt><dd>${esc(miss || 'ندارد')}</dd></div><div><dt>شرایط</dt><dd>${a.terms ? (a.terms.accepted ? 'پذیرفته‌شده' : a.terms.status === 'published' ? 'پذیرفته نشده' : 'متن نهایی منتشر نشده') : '—'}</dd></div></dl><button class="btn secondary sm mt" type="button" data-reveal>مشاهدهٔ کامل اطلاعات حساس (با ثبت دلیل و ممیزی)</button></div>`); chk.querySelectorAll('.demo-note,.readiness-row small').forEach(() => { /* */ }); }
+    };
+    // فرم تصمیم: انتخاب‌های واقعی
+    const form = strip($('form[data-preview-form]', main)); form.removeAttribute('data-preview-form');
+    const dec = $('#applicationDecision', form); const sel = document.createElement('select'); sel.id = dec.id; sel.name = dec.name; sel.setAttribute('aria-describedby', dec.getAttribute('aria-describedby') || '');
+    const OPT = { start_review: 'شروع بررسی', request_changes: 'درخواست اصلاح', approve: 'پذیرش (ساخت فروشندهٔ معلق)', reject: 'عدم پذیرش' };
+    sel.innerHTML = Object.entries(OPT).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); dec.replaceWith(sel);
+    $('button[type=submit]', form).textContent = 'ثبت تصمیم'; $('.tiny', form).textContent = 'پذیرش، فقط فروشندهٔ «معلق» و عضویت مالک می‌سازد؛ فعال‌سازی فروش و شرایط مالی جداست.';
+    $('label[for=applicationPublicReason]', form).innerHTML = 'پیام قابل مشاهده برای متقاضی <span class="muted tiny">(برای اصلاح/رد الزامی)</span>'; $('#applicationPublicReason', form).required = false;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); const action = sel.value, pub = $('#applicationPublicReason', form).value.trim(), note = $('#applicationInternalNote', form).value.trim();
+      const sm = $('.form-summary', form) || document.createElement('div'); if (['request_changes', 'reject'].includes(action) && pub.length < 5) { toast('برای اصلاح یا رد، پیام عمومی بنویس.'); return; }
+      if (action === 'reject' && !confirm('رد درخواست قابل بازگشت نیست. ادامه؟')) return;
+      const x = await api('POST', `/api/admin/seller-applications/${encodeURIComponent(a.id)}/decision`, { action, expectedVersion: a.version, ...(pub ? { publicMessage: pub } : {}), ...(note ? { internalNote: note } : {}) });
+      if (!x.ok) { toast(errText(x)); return; } toast('تصمیم ثبت شد.'); const rr = await api('GET', '/api/admin/seller-applications/' + encodeURIComponent(a.id)); if (rr.ok) { a = rr.j.application; Object.assign(s, a.sections); render(); }
+    });
+    render();
+    main.addEventListener('click', async (e) => {
+      const od = e.target.closest('[data-open-doc]'); if (od) { const l = await api('GET', `/api/seller/application/documents/${encodeURIComponent(od.dataset.openDoc)}/link`); if (l.ok) window.open(l.j.url, '_blank', 'noopener'); else toast(errText(l)); }
+      if (e.target.closest('[data-reveal]')) { const reason = prompt('دلیل مشاهدهٔ کامل اطلاعات حساس (در ممیزی ثبت می‌شود):'); if (!reason) return; const f = await api('GET', `/api/admin/seller-applications/${encodeURIComponent(a.id)}?reveal=1&reason=${encodeURIComponent(reason)}`); if (!f.ok) { toast(errText(f)); return; } a = f.j.application; Object.assign(s, a.sections); render(); toast('مشاهده در ممیزی ثبت شد.'); }
+    });
+  }
+
+  /* ───── پروندهٔ فروشنده ───── */
+  async function detail() {
+    const main = $('main'); const r = await api('GET', '/api/admin/sellers/' + encodeURIComponent(lastId));
+    if (!r.ok) { main.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="alert">${esc(errText(r))}</div>`); return; }
+    const s = r.j.seller; const b = $('.profile-banner', main);
+    if (b) b.innerHTML = `<div class="seller-logo">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2><p>${KIND[s.kind] || ''} · ${esc(s.city)} · شناسه <bdi>${esc(s.slug)}</bdi></p><div class="row wrap mt"><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></div></div>`;
+    $$('[data-profile-panel]').forEach((p) => { if (p.dataset.profilePanel !== 'terms' && p.dataset.profilePanel !== 'activity') p.innerHTML = '<div class="panel"><p>این بخش از پروندهٔ درخواست همکاری خوانده می‌شود؛ برای دیدن مدارک و اطلاعات هویتی به «درخواست‌های همکاری» برو (نمایش کامل فقط با دلیل و ممیزی).</p><a class="btn secondary sm mt" href="/admin/sellers/applications">درخواست‌ها</a></div>'; });
+    const act = $('[data-profile-panel=activity]'); if (act) act.innerHTML = '<div class="panel"><p>سابقهٔ تغییرها در ممیزی سروری ثبت می‌شود (ops_audit_log)؛ نمایش آن در این صفحه هنوز پیاده‌سازی نشده است.</p></div>';
+    const form = strip($('[data-term-form]', main)); if (!form) return; $('[data-preview-single]', form)?.remove();
+    const cm = $('[name=termCommissionMode]', form), cv = $('[name=termCommission]', form), dp = $('[name=termDepositPermission]', form), dm = $('[name=termDepositMode]', form), dv = $('[name=termDeposit]', form), sub = $('[name=termSubscription]', form);
+    cm.innerHTML = '<option value="inherit">استفاده از پیش‌فرض</option><option value="custom">مقدار اختصاصی</option>'; // صفر اختصاصی = مقدار اختصاصی ۰
+    const raw = s.terms || {}; const c = raw.commission || {}; cm.value = c.source === 'default' || c.source === 'default_missing' ? 'inherit' : 'custom'; cv.value = c.bp != null ? c.bp / 100 : '';
+    const dpt = raw.deposit || {}; dp.value = dpt.enabled ? 'allow' : 'deny'; dm.value = dpt.source === 'custom' ? 'custom' : 'inherit'; dv.value = dpt.bp != null ? dpt.bp / 100 : '';
+    sub.disabled = true; sub.closest('.term-row').insertAdjacentHTML('beforeend', '<p class="tiny">تغییر اشتراک در این صفحه هنوز پیاده‌سازی نشده است.</p>');
+    const btn = document.createElement('button'); btn.type = 'submit'; btn.className = 'btn'; btn.textContent = 'ذخیرهٔ شرایط'; $('.form-actions', form).append(btn);
+    if (s.kind === 'platform') { $$('select,input,textarea,button', form).forEach((x) => { x.disabled = true; }); $('.form-actions', form).insertAdjacentHTML('afterbegin', '<span class="small">فروشگاه خودمان بدون کمیسیون، اشتراک و بیعانهٔ جدا است و قابل تغییر نیست.</span>'); }
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); const reason = $('#termReason', form).value.trim(); if (reason.length < 5) { toast('دلیل تغییر را بنویس.'); return; }
+      const bp = (v) => Math.round(Number(String(v).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) * 100);
+      const body = { reason, commission: cm.value === 'inherit' ? { mode: 'default' } : { mode: 'custom', bp: bp(cv.value) }, deposit: dp.value === 'deny' ? { enabled: false } : dm.value === 'inherit' ? { enabled: true, mode: 'default' } : { enabled: true, mode: 'custom', bp: bp(dv.value) } };
+      const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/terms`, body); toast(x.ok ? 'شرایط ذخیره شد؛ فقط روی سفارش‌های بعدی اثر دارد.' : errText(x));
+    });
+  }
+
+  /* ───── ویرایش گروهی ───── */
+  async function bulk() {
+    const ids = (new URLSearchParams(location.search).get('ids') || '').split(',').filter(Boolean);
+    const main = $('main'); const host = $('[data-bulk-targets]'); host.innerHTML = ids.length ? ids.map((i) => `<span class="tag rose"><bdi>${esc(i.slice(0, 8))}</bdi></span>`).join('') : '<span class="tag amber">هیچ فروشنده‌ای انتخاب نشده؛ از فهرست انتخاب کن.</span>';
+    const form = strip('[data-bulk-form]'), prevBtn = $('[data-preview-bulk]', form), preview = $('[data-bulk-preview]'), body = $('[data-bulk-preview-body]');
+    const apply = strip('[data-apply-bulk]'); $('.tag.amber', preview)?.remove(); apply.textContent = 'اعمال تغییرات';
+    const sub = $('[name=bulkSubscription]', form); sub.disabled = true; sub.closest('.term-row').insertAdjacentHTML('beforeend', '<p class="tiny">ویرایش گروهی اشتراک هنوز پیاده‌سازی نشده است.</p>');
+    $('[name=bulkCommissionMode]', form).querySelector('[value=zero]')?.remove();
+    const eff = $('#bulkEffective', form); eff.disabled = true; eff.closest('.field').hidden = true; $('.notice', main)?.insertAdjacentHTML('afterend', '');
+    const bp = (v) => Math.round(Number(String(v).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) * 100);
+    const changes = () => {
+      const o = {}; const cm = $('[name=bulkCommissionMode]', form).value, dp = $('[name=bulkDepositPermission]', form).value, dm = $('[name=bulkDepositMode]', form).value;
+      if (cm === 'inherit') o.commission = { mode: 'default' }; if (cm === 'custom') o.commission = { mode: 'custom', bp: bp($('[name=bulkCommission]', form).value) };
+      if (dp === 'deny') o.deposit = { enabled: false }; else if (dp === 'allow') o.deposit = { enabled: true, ...(dm === 'inherit' ? { mode: 'default' } : dm === 'custom' ? { mode: 'custom', bp: bp($('[name=bulkDeposit]', form).value) } : {}) };
+      else if (dm !== 'unchanged') o.deposit = { enabled: true, mode: dm === 'inherit' ? 'default' : 'custom', ...(dm === 'custom' ? { bp: bp($('[name=bulkDeposit]', form).value) } : {}) };
+      return o;
+    };
+    const SK = { platform_terms_fixed: 'فروشگاه خودمان؛ تغییرناپذیر', not_found: 'پیدا نشد' };
+    const fmt = (v) => v ? `${v.commissionBp == null ? 'پیش‌فرض' : pct(v.commissionBp)} · بیعانه ${v.depositEnabled ? (v.depositBp == null ? 'پیش‌فرض' : pct(v.depositBp)) : 'غیرفعال'}` : '—';
+    let last = null;
+    prevBtn.addEventListener('click', async () => {
+      const reason = $('#bulkReason', form).value.trim(); const c = changes(); const sm = $('.form-summary', form);
+      if (!ids.length) { sm.textContent = 'ابتدا فروشندگان را از فهرست انتخاب کن.'; return; } if (reason.length < 5) { sm.textContent = 'دلیل تغییر گروهی الزامی است.'; return; } if (!Object.keys(c).length) { sm.textContent = 'هیچ تغییری انتخاب نشده است.'; return; } sm.textContent = '';
+      const r = await api('POST', '/api/admin/sellers/bulk-edit', { ids, changes: c, mode: 'preview', reason }); if (!r.ok) { sm.textContent = errText(r); return; }
+      last = { c, reason }; body.innerHTML = r.j.results.map((x) => `<tr><td>${esc(x.name || x.id)}</td><td>${fmt(x.before)}</td><td>${fmt(x.after)}</td><td>${x.ok ? 'قابل اعمال' : esc(SK[x.skipped] || x.skipped)}</td></tr>`).join(''); preview.hidden = false; apply.disabled = !r.j.results.some((x) => x.ok);
+    });
+    apply.addEventListener('click', async () => {
+      if (!last) return; if (!$('#confirmBulk').checked) { toast('ابتدا تأیید هدف‌ها را بزن.'); return; }
+      apply.disabled = true; const r = await api('POST', '/api/admin/sellers/bulk-edit', { ids, changes: last.c, mode: 'apply', reason: last.reason });
+      toast(r.ok ? fa(r.j.applied) + ' فروشنده به‌روز شد؛ فقط سفارش‌های بعدی اثر می‌گیرند.' : errText(r)); if (r.ok) { last = null; apply.disabled = true; } else apply.disabled = false;
+    });
+  }
+
+  function notice(msg) { const m = $('main'); m?.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="note"><div><strong>وضعیت: نمایشی</strong><p>${esc(msg)}</p></div></div>`); $$('[data-preview-form] button[type=submit]').forEach((b) => { b.disabled = true; }); }
+
+  demoNotes();
+  ({ 'admin-sellers': sellers, 'admin-seller-applications': applications, 'admin-application-review': review, 'admin-seller-detail': detail, 'admin-seller-bulk-edit': bulk,
+     'admin-seller-defaults': () => notice('ذخیرهٔ پیش‌فرض‌ها از همین فرم هنوز پیاده‌سازی نشده است؛ مقادیر پیکربندی فعلاً فقط از طریق تنظیم‌های سروری (config) تغییر می‌کنند و درصدها همچنان «پیشنهادی/نمونه» هستند.'),
+     'admin-business-settings': () => notice('ذخیرهٔ مشخصات کسب‌وکار پیاده‌سازی نشده است. هیچ نام مالک، تلفن، نشانی یا مجوزی از طرف مالک ارائه نشده و ساخته نشده است.') }[page] || (() => {}))();
+})();

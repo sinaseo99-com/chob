@@ -11,6 +11,13 @@ import { body as seller_onboarding_09_review } from "./html/seller_onboarding_09
 import { body as seller_onboarding_10_status } from "./html/seller_onboarding_10_status";
 import { body as seller_onboarding_hub } from "./html/seller_onboarding_hub";
 import { body as seller_landing } from "./html/seller_landing";
+import { body as admin_sellers } from "./html/admin_sellers";
+import { body as admin_seller_detail } from "./html/admin_seller_detail";
+import { body as admin_seller_bulk_edit } from "./html/admin_seller_bulk_edit";
+import { body as admin_seller_applications } from "./html/admin_seller_applications";
+import { body as admin_application_review } from "./html/admin_application_review";
+import { body as admin_seller_defaults } from "./html/admin_seller_defaults";
+import { body as admin_business_settings } from "./html/admin_business_settings";
 import { body as buying_guide } from "./html/buying_guide";
 import { body as payment_methods } from "./html/payment_methods";
 import { body as shipping_methods } from "./html/shipping_methods";
@@ -29,6 +36,13 @@ export const sellPages: SellPage[] = [
   {"slug": "seller-onboarding-10-status", "route": "/seller/register/status", "title": "وضعیت درخواست فروشنده | خانه‌آرا", "description": "وضعیت درخواست فروشنده؛ کیت طراحی خانه‌آرا", "mode": "journey", "step": 10, body: seller_onboarding_10_status },
   {"slug": "seller-onboarding-hub", "route": "/panel/onboarding", "title": "چک‌لیست شروع فروش | خانه‌آرا", "description": "چک‌لیست شروع فروش؛ کیت طراحی خانه‌آرا", "mode": "journey", "step": 10, body: seller_onboarding_hub },
   {"slug": "seller-landing", "route": "/sell", "title": "با ما بفروش | خانه‌آرا", "description": "معرفی همکاری با فروشندگان، تولیدکنندگان و کارگاه‌های لوازم خانه؛ همراه مسیر ثبت‌نام مرحله‌ای.", "mode": "public", "step": 0, body: seller_landing },
+  {"slug": "admin-sellers", "route": "/admin/sellers", "title": "همهٔ فروشندگان | خانه‌آرا", "description": "همهٔ فروشندگان؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_sellers },
+  {"slug": "admin-seller-detail", "route": "/admin/sellers/:id", "title": "پرونده و شرایط فروشنده | خانه‌آرا", "description": "پرونده و شرایط فروشنده؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_seller_detail },
+  {"slug": "admin-seller-bulk-edit", "route": "/admin/sellers/bulk-edit", "title": "ویرایش گروهی شرایط فروشندگان | خانه‌آرا", "description": "ویرایش گروهی شرایط فروشندگان؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_seller_bulk_edit },
+  {"slug": "admin-seller-applications", "route": "/admin/sellers/applications", "title": "درخواست‌های همکاری | خانه‌آرا", "description": "درخواست‌های همکاری؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_seller_applications },
+  {"slug": "admin-application-review", "route": "/admin/sellers/applications/:id", "title": "بررسی پروندهٔ متقاضی | خانه‌آرا", "description": "بررسی پروندهٔ متقاضی؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_application_review },
+  {"slug": "admin-seller-defaults", "route": "/admin/settings/seller-terms", "title": "شرایط پیش‌فرض فروشندگان | خانه‌آرا", "description": "شرایط پیش‌فرض فروشندگان؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_seller_defaults },
+  {"slug": "admin-business-settings", "route": "/admin/settings/business", "title": "مشخصات کسب‌وکار مالک | خانه‌آرا", "description": "مشخصات کسب‌وکار مالک؛ کیت طراحی خانه‌آرا", "mode": "admin", "step": 0, body: admin_business_settings },
   {"slug": "buying-guide", "route": "/buying-guide", "title": "راهنمای خرید | خانه‌آرا", "description": "راهنمای خرید؛ کیت طراحی خانه‌آرا", "mode": "public", "step": 0, body: buying_guide },
   {"slug": "payment-methods", "route": "/payment-methods", "title": "روش‌های پرداخت | خانه‌آرا", "description": "روش‌های پرداخت؛ کیت طراحی خانه‌آرا", "mode": "public", "step": 0, body: payment_methods },
   {"slug": "shipping-methods", "route": "/shipping-methods", "title": "روش‌های ارسال | خانه‌آرا", "description": "روش‌های ارسال؛ کیت طراحی خانه‌آرا", "mode": "public", "step": 0, body: shipping_methods },

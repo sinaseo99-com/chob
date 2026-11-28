@@ -136,3 +136,28 @@ describe("درخواست همکاری فروشنده", () => {
     expect(r.total).toBe(1); expect(r.items[0].mobile).toContain("•••"); expect(r.items[0].storeSlug).toBe("own-test-shop");
   });
 });
+
+describe("فروشندگان: جست‌وجوی سروری و ویرایش گروهی", () => {
+  const post = (cookie: string, body: unknown) => app.inject({ method: "POST", url: "/api/admin/sellers/bulk-edit", payload: body as object, headers: { origin: ORIGIN, cookie } }) as unknown as Promise<R>;
+  it("جست‌وجو/صفحه‌بندی؛ غیرمدیر ۴۰۳", async () => {
+    expect((await call("GET", "/api/admin/sellers/search", { cookie: arman })).statusCode).toBe(403);
+    const r = (await call("GET", "/api/admin/sellers/search?size=1&page=1&sort=name", { cookie: admin })).json();
+    expect(r.items.length).toBe(1); expect(r.total).toBeGreaterThan(1);
+    expect((await call("GET", "/api/admin/sellers/search?status=suspended", { cookie: admin })).json().items.every((x: any) => x.status === "suspended")).toBe(true);
+  });
+  it("پیش‌نمایش چیزی نمی‌نویسد؛ اعمال می‌نویسد؛ فروشگاه خود سایت رد؛ فروشندهٔ ناموجود رد", async () => {
+    const all = (await call("GET", "/api/admin/sellers/search?size=100", { cookie: admin })).json().items as any[];
+    const tp = all.find((x) => x.kind === "third_party"), pf = all.find((x) => x.kind === "platform");
+    const body = { ids: [tp.id, pf.id, "nope"], changes: { commission: { mode: "custom", bp: 700 } } };
+    expect((await post(u1, { ...body, mode: "preview" })).statusCode).toBe(403);
+    const pv = (await post(admin, { ...body, mode: "preview" })).json();
+    expect(pv.applied).toBe(0); expect(pv.results.map((r: any) => r.skipped ?? "ok")).toEqual(["ok", "platform_terms_fixed", "not_found"]);
+    const cur = async () => Number((await db.pool.query<{ c: number | null }>("SELECT commission_bp AS c FROM sellers_sellers WHERE id = $1", [tp.id])).rows[0]!.c ?? -1);
+    const before = await cur(); expect(before).not.toBe(700);
+    expect((await post(admin, { ...body, mode: "apply", reason: "آزمون" })).json().applied).toBe(1);
+    expect(await cur()).toBe(700);
+    expect((await post(admin, { ids: [tp.id], changes: { commission: { mode: "default" } }, mode: "apply" })).statusCode).toBe(200);
+    expect(await cur()).toBe(-1); // «پیش‌فرض» = NULL، نه صفر اختصاصی
+    expect((await post(admin, { ids: [tp.id], changes: {}, mode: "apply" })).statusCode).toBe(400);
+  });
+});

@@ -65,12 +65,12 @@ async function next(page: Page) { await Promise.all([page.waitForNavigation({ wa
     await fill(page, { landline: "02112345678", contactMobile: mobile, postalCode: "4567891234", unit: "۱", businessAddress: "نشانی آزمایشی", workingHours: "۹ تا ۱۷" });
     await page.evaluate(() => { const e = document.querySelector("[name=locationType]") as HTMLInputElement; if (e && e.type === "radio") e.click(); });
     await page.click("form[data-journey-form] button[type=submit]"); await sleep(1500);
-    if (!page.url().endsWith("/bank")) { await page.evaluate(() => { for (const n of ["province", "city", "locationType"]) { const e = document.querySelector(`[name=${n}]`) as HTMLInputElement; if (e && !e.value) e.value = e.tagName === "SELECT" ? (e as unknown as HTMLSelectElement).options[1]?.value : "تهران"; } }); await page.click("form[data-journey-form] button[type=submit]"); await sleep(1500); }
+    if (!page.url().endsWith("/bank")) { await page.evaluate(() => { for (const n of ["province", "city", "locationType"]) { const e = document.querySelector(`[name=${n}]`) as HTMLInputElement; if (e && !e.value) e.value = e.tagName === "SELECT" ? ((e as unknown as HTMLSelectElement).options[1]?.value ?? "تهران") : "تهران"; } }); await page.click("form[data-journey-form] button[type=submit]"); await sleep(1500); }
     check("→ بانک", page.url().endsWith("/bank"), await page.$eval(".form-summary", (e) => e.textContent || "").catch(() => ""));
     await fill(page, { bankOwner: "نمونه آزمایشی", bankName: "بانک نمونه", iban, accountNo: "1234567890", cardNo: card });
     await next(page).catch(() => undefined); check("→ مدارک", page.url().endsWith("/documents"));
     await sleep(600);
-    const up1 = await page.$("#personalIdentity"); if (up1) await up1.uploadFile(pdf);
+    const up1 = await page.$("#personalIdentity") as import("puppeteer-core").ElementHandle<HTMLInputElement> | null; if (up1) await up1.uploadFile(pdf);
     await next(page).catch(() => undefined); check("→ عملیات", page.url().endsWith("/operations")); await sleep(600);
     await fill(page, { preparationDays: "3", coverage: "سراسر ایران", shippingType: "ترکیبی", shippingPolicy: "تعرفه بر اساس مقصد", installation: "ارائه نمی‌شود", warranty: "گارانتی دوازده ماهه با پیگیری تلفنی", returnsContact: "نمونه", returnsMobile: mobile });
     await next(page).catch(() => undefined); check("→ شرایط", page.url().endsWith("/terms")); await sleep(600);
@@ -91,6 +91,30 @@ async function next(page: Page) { await Promise.all([page.waitForNavigation({ wa
     await dec("start_review"); check("درخواست اصلاح", (await dec("request_changes", { publicMessage: "عکس محل کار را اضافه کن" })) === 200);
     await page.goto(BASE + "/seller/register/status", { waitUntil: "networkidle0" }); await sleep(800);
     check("متقاضی پیام عمومی مدیر را می‌بیند", (await page.content()).includes("عکس محل کار را اضافه کن"));
+
+    // رابط مدیر
+    const ap = await browser.newPage(); await ap.setViewport({ width: 1200, height: 900 });
+    await ap.setCookie({ name: ck.split("=")[0]!, value: ck.split("=").slice(1).join("="), url: BASE });
+    await ap.goto(BASE + "/admin/sellers", { waitUntil: "networkidle0" }); await sleep(1200);
+    const rows = await ap.$$eval("[data-sellers-body] tr", (r) => r.length); const txt1 = await ap.evaluate(() => document.body.innerText);
+    check("/admin/sellers: جدول از API واقعی و بدون دادهٔ نمونهٔ کیت", rows >= 3 && !txt1.includes("اطلاعات نمونهٔ طراحی") &&  (await ap.$eval("[data-sellers-body]", (e) => e.textContent || "")).includes("arman"), "rows=" + rows);
+    await ap.type("[data-seller-search]", "arman"); await sleep(1200);
+    check("جست‌وجوی سروری فیلتر می‌کند", (await ap.$$eval("[data-sellers-body] tr", (r) => r.length)) === 1);
+    await ap.click("[data-sellers-body] [data-sel]"); await sleep(300);
+    check("نوار ویرایش گروهی با انتخاب باز می‌شود", await ap.$eval("[data-bulkbar]", (e) => !(e as HTMLElement).hidden));
+    await Promise.all([ap.waitForNavigation({ waitUntil: "networkidle0" }), ap.click("[data-open-bulk]")]); await sleep(800);
+    await ap.select("[name=bulkCommissionMode]", "custom"); await ap.$eval("[name=bulkCommission]", (e) => { (e as HTMLInputElement).value = "5"; });
+    await ap.type("#bulkReason", "آزمون مرورگر"); await ap.click("[data-preview-bulk]"); await sleep(1200);
+    check("پیش‌نمایش گروهی نمایش داده می‌شود", await ap.$eval("[data-bulk-preview]", (e) => !(e as HTMLElement).hidden));
+    await ap.click("#confirmBulk"); await ap.click("[data-apply-bulk]"); await sleep(1200);
+    const after = await (await fetch(BASE + "/api/admin/sellers/search?q=arman", { headers: ah })).json() as any;
+    check("اعمال گروهی روی پایگاه داده اثر کرد (۵٪)", after.items[0].commissionBp === 500, JSON.stringify(after.items[0]));
+    await ap.goto(BASE + "/admin/sellers/applications", { waitUntil: "networkidle0" }); await sleep(1200);
+    { const n = await ap.$$eval("tbody tr", (r) => r.length), c = await ap.evaluate(() => document.body.innerText); check("/admin/sellers/applications: ردیف واقعی", n === 1 && !c.includes("DEMO-10"), "rows=" + n + " demo=" + c.includes("DEMO-10")); }
+    await ap.goto(BASE + `/admin/sellers/applications/${id}`, { waitUntil: "networkidle0" }); await sleep(1500);
+    const rv = await ap.evaluate(() => document.body.innerText);
+    check("صفحهٔ بررسی: داده واقعی و حساس نقاب‌دار", rv.includes("کارگاه آزمایشی") && !rv.includes(NID) && !rv.includes(iban) && rv.includes("•••"));
+    const nonAdmin = await fetch(BASE + "/admin/sellers", { redirect: "manual", headers: { cookie: "" } }); check("بدون ورود: /admin/sellers هدایت می‌شود", nonAdmin.status >= 300);
   } finally { await browser.close(); api.kill(); srv.kill(); await db.drop(); }
   const bad = res.filter((r) => !r.ok); console.log(`\n${res.length - bad.length}/${res.length} ✓`); process.exit(bad.length ? 1 : 0);
 })();

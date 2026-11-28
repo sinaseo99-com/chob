@@ -8,7 +8,7 @@ export function SellRuntime({ page, mode, step }: { page: string; mode: string; 
     const w = window as unknown as { __khSell?: boolean };
     if (w.__khSell) return; w.__khSell = true;
     const load = (src: string) => new Promise<void>((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = () => ok(); s.onerror = () => bad(new Error(src)); document.body.append(s); });
-    load("/sellkit/validation.js").then(() => load("/sellkit/kit-app.js")).then(() => load("/sellkit/seller-api.js")).catch(() => { w.__khSell = false; });
+    load("/sellkit/validation.js").then(() => load("/sellkit/kit-app.js")).then(() => load(mode === "admin" ? "/sellkit/admin-api.js" : "/sellkit/seller-api.js")).catch(() => { w.__khSell = false; });
   }, [page, mode, step]);
   return null;
 }
