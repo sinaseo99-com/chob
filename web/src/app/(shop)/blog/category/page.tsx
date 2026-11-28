@@ -1,3 +1,3 @@
-import { KitPage, kitMeta } from "@/kit/KitPage";
-export const metadata = kitMeta("article_category");
+import { KitPage, kitPublicMeta } from "@/kit/KitPage";
+export const metadata = kitPublicMeta("article_category", "/blog/category");
 export default function Page() { return <KitPage name="article_category" ssr="/blog/category" />; }

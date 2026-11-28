@@ -1,5 +1,7 @@
 import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
 export default defineConfig({
+  resolve: { alias: { "@": fileURLToPath(new URL("./web/src", import.meta.url)) } },
   test: {
     include: ["src/**/*.test.ts", "tests/**/*.test.ts", "spikes/**/test/**/*.test.ts"],
     // آزمون‌های پایگاه داده روی یک سرور مشترک اجرا می‌شوند؛ فایل‌ها پشت‌سرهم اجرا شوند.

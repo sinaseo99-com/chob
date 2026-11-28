@@ -35,7 +35,11 @@
     "src/**/*.tsx",
     ".next/types/**/*.ts",
     "e2e/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-robots-0/types/**/*.ts",
+    ".next-robots-0/dev/types/**/*.ts",
+    ".next-robots-1/types/**/*.ts",
+    ".next-robots-1/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

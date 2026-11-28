@@ -7,8 +7,11 @@ import { effectiveDeposit, platformDefaults } from "../sellers/terms.js";
 
 const faDigits = (v: unknown) => (typeof v === "string" ? v.replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c))).replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).trim() : v);
 const Money = z.preprocess(faDigits, z.string().regex(/^[1-9]\d{0,14}$/, "ریال صحیح مثبت"));
+/** پیش‌نویس می‌تواند قیمت نداشته باشد (۰)؛ انتشار/انتظار قیمت مثبت می‌خواهد (publishIssues + قید پایگاه داده). */
+const DraftMoney = z.preprocess((v) => (v === undefined || v === null || (typeof v === "string" && v.trim() === "") ? "0" : faDigits(v)), z.string().regex(/^(0|[1-9]\d{0,14})$/, "ریال صحیح"));
 const Int = (min: number, max: number) => z.preprocess((v) => (typeof v === "string" ? Number(faDigits(v)) : v), z.number().int().min(min).max(max));
 const Sku = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/, "SKU");
+const OptSku = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), Sku.optional());
 const Slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const ImageName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/, "نام تصویر");
 const Variant = z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(1).max(100), sku: Sku, price: Money.nullish(), onHand: Int(0, stock.MAX_STOCK), seenOnHand: Int(0, stock.MAX_STOCK).optional() }).strict();
@@ -20,7 +23,7 @@ const Extra = z.record(z.string(), z.union([z.string().max(2000), z.boolean()]))
 export const ProductIn = z.object({
   title: z.string().trim().min(3).max(200), slug: Slug.optional(), seller: Slug.optional(), category: Slug,
   status: z.enum(["draft", "pending", "published", "archived"]).default("draft"),
-  price: Money, sku: Sku, onHand: Int(0, stock.MAX_STOCK), seenOnHand: Int(0, stock.MAX_STOCK).optional(),
+  price: DraftMoney, sku: OptSku, onHand: Int(0, stock.MAX_STOCK).default(0), seenOnHand: Int(0, stock.MAX_STOCK).optional(),
   image: ImageName.default("cream-sofa"), gallery: z.array(ImageName).max(12).optional(),
   material: z.string().trim().max(160).default(""), color: z.string().trim().max(80).default(""), style: z.string().regex(/^[a-z0-9-]{1,30}$/).default("modern"),
   width: Int(0, 10000).default(0), height: Int(0, 10000).default(0), depth: Int(0, 10000).default(0), ready: z.boolean().default(true),
@@ -30,6 +33,20 @@ export const ProductIn = z.object({
   version: Int(1, 2_000_000_000).optional(),
 }).strict();
 export type ProductInput = z.infer<typeof ProductIn>;
+type Issue = { field: string; message: string };
+/** تکمیل‌بودن لازم برای «در انتظار/منتشرشده». نام فیلدها همان نام فیلد فرم/API است تا رابط بتواند تب و فیلد را باز کند. */
+export function publishIssues(x: { price: string; sku: string | undefined; material: string; width: number; height: number; depth: number }): Issue[] {
+  const out: Issue[] = [];
+  if (!x.price || x.price === "0") out.push({ field: "price", message: "قیمت را وارد کن." });
+  if (!x.sku || x.sku.startsWith("DRAFT-")) out.push({ field: "sku", message: "SKU واقعی محصول را وارد کن." });
+  if (!x.material.trim()) out.push({ field: "material", message: "متریال را وارد کن." });
+  if (!(x.width > 0)) out.push({ field: "width", message: "عرض را (بیشتر از صفر) وارد کن." });
+  if (!(x.height > 0)) out.push({ field: "height", message: "ارتفاع را (بیشتر از صفر) وارد کن." });
+  if (!(x.depth > 0)) out.push({ field: "depth", message: "عمق را (بیشتر از صفر) وارد کن." });
+  return out;
+}
+const incomplete = (issues: Issue[]) => new HttpError(422, "publish_incomplete", "برای انتشار یا ارسال برای بررسی، این موارد کامل شود: " + issues.map((i) => i.message.replace(/\.$/, "")).join("؛ ") + ".", { issues, field: issues[0]!.field });
+const autoSku = () => `DRAFT-${randomBytes(5).toString("hex").toUpperCase()}`;
 
 export interface VariantDto { id: string; name: string; sku: string; price: string | null; onHand: number; reserved: number; available: number; isDefault: boolean; status: string }
 export interface ProductDto {
@@ -122,16 +139,18 @@ export async function createProduct(d: { pool: Pool }, p: Principal, input: unkn
     return ex ? (await assemble(d.pool, [ex]))[0]! : null;
   };
   const prior = await replay(); if (prior) return { product: prior, replayed: true };
-  const skus = [b.sku, ...b.variants.map((v) => v.sku)]; if (new Set(skus).size !== skus.length) throw dupSku();
+  const sku0 = b.sku ?? autoSku();
+  const skus = [sku0, ...b.variants.map((v) => v.sku)]; if (new Set(skus).size !== skus.length) throw dupSku();
 
   const id = randomUUID(); const slug = b.slug ?? `p-${randomBytes(5).toString("hex")}`; const status = resolveStatus(p, null, b.status);
+  if (status === "pending" || status === "published") { const iss = publishIssues({ ...b, sku: b.sku }); if (iss.length) throw incomplete(iss); }
   try {
     await tx(d.pool, async (q) => {
       const cat = await categoryId(q, b.category);
       await q.query(`INSERT INTO catalog_products(id, seller_id, slug, title, category_id, status, price_rial, image, gallery, material, color, style, width_cm, height_cm, depth_cm, ready, description, seo_title, seo_description, seo_keyword, extra, idempotency_key, created_by, published_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, ${status === "published" ? "UTC_TIMESTAMP(6)" : "NULL"})`,
         [id, sellerId, slug, b.title, cat, status, BigInt(b.price), b.image, gal(b), b.material, b.color, b.style, b.width, b.height, b.depth, b.ready, b.description, b.seoTitle, b.seoDescription, b.seoKeyword, JSON.stringify(b.extra), b.idempotencyKey ?? null, p.userId]);
-      const all = [{ name: "پیش‌فرض", sku: b.sku, price: null as string | null | undefined, stock: b.onHand, def: true }, ...b.variants.map((v) => ({ name: v.name, sku: v.sku, price: v.price, stock: v.onHand, def: false }))];
+      const all = [{ name: "پیش‌فرض", sku: sku0, price: null as string | null | undefined, stock: b.onHand, def: true }, ...b.variants.map((v) => ({ name: v.name, sku: v.sku, price: v.price, stock: v.onHand, def: false }))];
       let pos = 0;
       for (const v of all) {
         const vid = randomUUID();
@@ -156,13 +175,16 @@ export async function updateProduct(d: { pool: Pool }, p: Principal, slug: strin
   const b = ProductIn.parse(input);
   if (b.version === undefined) throw new HttpError(400, "version_required", "شمارهٔ نسخه لازم است.", { field: "version" });
   if (b.slug && b.slug !== slug) throw new HttpError(400, "slug_immutable", "نامک پس از ساخت تغییر نمی‌کند.", { field: "slug" });
-  const skus = [b.sku, ...b.variants.map((v) => v.sku)]; if (new Set(skus).size !== skus.length) throw dupSku();
   try {
     await tx(d.pool, async (q) => {
       const cur = await ownedRow(q, p, slug, true);
       if (b.seller && b.seller !== cur.seller_slug) throw new HttpError(400, "seller_immutable", "فروشندهٔ محصول تغییر نمی‌کند.", { field: "seller" });
       if (cur.version !== b.version) throw new HttpError(409, "version_conflict", "این محصول در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { current: cur.version });
       const status = resolveStatus(p, cur.status, b.status); const cat = await categoryId(q, b.category);
+      const vs = (await q.query<{ id: string; is_default: boolean; sku: string }>("SELECT id, is_default, sku FROM catalog_variants WHERE product_id = $1 ORDER BY position, id", [cur.id])).rows;
+      const def = vs.find((v) => v.is_default)!;
+      const sku1 = b.sku ?? def.sku; { const all = [sku1, ...b.variants.map((v) => v.sku)]; if (new Set(all).size !== all.length) throw dupSku(); }
+      if (status === "pending" || status === "published") { const iss = publishIssues({ ...b, sku: sku1 }); if (iss.length) throw incomplete(iss); }
       await q.query(`UPDATE catalog_products SET title=$2, category_id=$3, status=$4, price_rial=$5, image=$6, gallery=$7, material=$8, color=$9, style=$10, width_cm=$11, height_cm=$12, depth_cm=$13, ready=$14, description=$15, seo_title=$16, seo_description=$17, seo_keyword=$18, extra=$19,
         version = version + 1, updated_at = UTC_TIMESTAMP(6), published_at = ${status === "published" ? "COALESCE(published_at, UTC_TIMESTAMP(6))" : "published_at"} WHERE id = $1`,
         [cur.id, b.title, cat, status, BigInt(b.price), b.image, gal(b), b.material, b.color, b.style, b.width, b.height, b.depth, b.ready, b.description, b.seoTitle, b.seoDescription, b.seoKeyword, JSON.stringify(b.extra)]);
@@ -176,11 +198,9 @@ export async function updateProduct(d: { pool: Pool }, p: Principal, slug: strin
         if (row.on_hand !== seen) throw new HttpError(409, "stock_conflict", "موجودی در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { field: "stock", current: row.on_hand });
         await stock.setOnHand(qq, variantId, target, { actor: p.userId, ref: `product:${slug}` });
       };
-      const vs = (await q.query<{ id: string; is_default: boolean; sku: string }>("SELECT id, is_default, sku FROM catalog_variants WHERE product_id = $1 ORDER BY position, id", [cur.id])).rows;
-      const def = vs.find((v) => v.is_default)!;
       const keep = new Set<string>([def.id]);
       // SKU‌ها را ابتدا موقتاً جابه‌جا نمی‌کنیم؛ یکتایی را خود قید پایگاه داده (با خطای ۴۰۹) تضمین می‌کند
-      await q.query("UPDATE catalog_variants SET sku = $2, status = 'active' WHERE id = $1", [def.id, b.sku]);
+      await q.query("UPDATE catalog_variants SET sku = $2, status = 'active' WHERE id = $1", [def.id, sku1]);
       await guardedSet(q, def.id, b.onHand, b.seenOnHand);
       let pos = 1;
       for (const v of b.variants) {
@@ -214,6 +234,7 @@ export async function setStatus(d: { pool: Pool }, p: Principal, slug: string, s
     const cur = await ownedRow(q, p, slug, true);
     if (cur.version !== version) throw new HttpError(409, "version_conflict", "این محصول در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { current: cur.version });
     const next = resolveStatus(p, cur.status, status);
+    if (next === "pending" || next === "published") { const dv = (await q.query<{ sku: string }>("SELECT sku FROM catalog_variants WHERE product_id = $1 AND is_default = 1", [cur.id])).rows[0]; const iss = publishIssues({ price: cur.price_rial.toString(), sku: dv?.sku, material: cur.material, width: cur.width_cm, height: cur.height_cm, depth: cur.depth_cm }); if (iss.length) throw incomplete(iss); }
     await q.query(`UPDATE catalog_products SET status = $2, version = version + 1, updated_at = UTC_TIMESTAMP(6), published_at = ${next === "published" ? "COALESCE(published_at, UTC_TIMESTAMP(6))" : "published_at"} WHERE id = $1`, [cur.id, next]);
     await audit(q, { actor: p.userId, action: "catalog.product_status", entity: "product", entityId: cur.id, before: { status: cur.status }, after: { status: next }, requestId });
   });

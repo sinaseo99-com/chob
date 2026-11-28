@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { HttpError, type Deps, type Principal } from "../iam/service.js";
+import { platformDefaults, termsView, type SellerRow } from "../sellers/terms.js";
 import { adjustStock, createProduct, getOne, listFor, publicCatalog, setStatus, setStockGuarded, updateProduct } from "./service.js";
 
 interface Guards { needUser(req: FastifyRequest): Principal }
@@ -15,7 +16,12 @@ export function registerCatalogApi(app: FastifyInstance, d: Deps, g: Guards) {
     const products = await listFor(d.pool, p);
     const mine = p.sellerIds.length ? (await d.pool.query<{ slug: string }>(`SELECT slug FROM sellers_sellers WHERE id IN (${p.sellerIds.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY slug`, p.sellerIds)).rows.map((r) => r.slug) : [];
     const categories = (await d.pool.query<{ slug: string; title: string }>("SELECT slug, title FROM catalog_categories ORDER BY position, slug")).rows;
-    return { scope: p.isAdmin ? "admin" : "seller", mySeller: mine[0] ?? null, mySellers: mine, products, categories };
+    // مدیر همهٔ فروشندگان را می‌بیند؛ فروشنده فقط فروشندهٔ خودش را (شرایط مالی دیگران نشت نمی‌کند)
+    const sr = p.isAdmin ? (await d.pool.query<SellerRow>("SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers ORDER BY kind DESC, slug")).rows
+      : p.sellerIds.length ? (await d.pool.query<SellerRow>(`SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers WHERE id IN (${p.sellerIds.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY slug`, p.sellerIds)).rows : [];
+    const defaults = await platformDefaults(d.pool);
+    const sellers = sr.map((s) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, kind: s.kind, status: s.status, shippingRial: String(s.shipping_rial), terms: termsView(s, defaults) }));
+    return { scope: p.isAdmin ? "admin" : "seller", mySeller: mine[0] ?? null, mySellers: mine, products, categories, sellers, defaults };
   });
 
   const Slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);

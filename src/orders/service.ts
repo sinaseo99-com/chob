@@ -1,0 +1,202 @@
+/**
+ * سبد و سفارش سروری (بدون پرداخت). اصول:
+ * - قیمت، ارسال، کمیسیون و بیعانه فقط در سرور و با BigInt محاسبه می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا نیست.
+ * - ثبت سفارش یک تراکنش است: قفل سبد ← اعتبارسنجی ← رزرو اتمی موجودی ← snapshot ← تبدیل سبد. هر خطا همه‌چیز را برمی‌گرداند.
+ * - تکرار: (user, idempotencyKey) یکتا ⇒ همان سفارش؛ cart_id یکتا ⇒ از یک سبد فقط یک سفارش (حتی با کلید متفاوت).
+ * - مالکیت: مشتری فقط سبد/سفارش خودش؛ فروشنده فقط مرسوله‌های خودش؛ مورد دیگران ۴۰۴ می‌شود نه ۴۰۳.
+ */
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
+import { audit, HttpError, type Principal } from "../iam/service.js";
+import * as stock from "../inventory/stock.js";
+import { effectiveCommission, effectiveDeposit, platformDefaults, type SellerRow } from "../sellers/terms.js";
+
+export const MAX_QTY = 99;
+const BP = 10000n;
+const s = (v: unknown) => String(v);
+
+export const SetItemIn = z.object({ product: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80), sku: z.string().trim().min(1).max(60), qty: z.number().int().min(0).max(MAX_QTY) }).strict();
+export const PlaceIn = z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), addressId: z.string().uuid() }).strict();
+
+interface LineRow {
+  variant_id: string; qty: number; sku: string; vname: string; vstatus: string; price: bigint; slug: string; title: string; pstatus: string; image: string;
+  seller_id: string; seller_name: string; sstatus: string; kind: "platform" | "third_party"; commission_bp: number | null; deposit_enabled: number | boolean; deposit_bp: number | null;
+  subscription_state: string; shipping_rial: bigint; city: string; slug_s: string; available: number;
+}
+const LINE_SQL = `SELECT ci.variant_id, ci.qty, v.sku, v.name AS vname, v.status AS vstatus, COALESCE(v.price_rial, p.price_rial) AS price, p.slug, p.title, p.status AS pstatus, p.image,
+    s.id AS seller_id, s.name AS seller_name, s.status AS sstatus, s.kind, s.commission_bp, s.deposit_enabled, s.deposit_bp, s.subscription_state, s.shipping_rial, s.city, s.slug AS slug_s,
+    (i.on_hand - i.reserved) AS available
+  FROM orders_cart_items ci JOIN catalog_variants v ON v.id = ci.variant_id JOIN catalog_products p ON p.id = v.product_id JOIN sellers_sellers s ON s.id = p.seller_id
+  JOIN inventory_stock i ON i.variant_id = v.id WHERE ci.cart_id = $1 ORDER BY v.id`;
+
+const orderable = (l: LineRow) => l.vstatus === "active" && l.pstatus === "published" && l.sstatus === "active";
+
+/** محاسبهٔ مالی یک مرسوله؛ تنها منبع محاسبه (هم پیش‌نمایش سبد هم ثبت سفارش). */
+export function priceGroup(lines: LineRow[], defs: Awaited<ReturnType<typeof platformDefaults>>) {
+  const l0 = lines[0]!; const sub = lines.reduce((n, l) => n + BigInt(l.price) * BigInt(l.qty), 0n); const ship = BigInt(l0.shipping_rial);
+  const row = { kind: l0.kind, commission_bp: l0.commission_bp, deposit_enabled: !!l0.deposit_enabled, deposit_bp: l0.deposit_bp } as Pick<SellerRow, "kind" | "commission_bp" | "deposit_enabled" | "deposit_bp">;
+  const c = effectiveCommission(row, defs), d = effectiveDeposit(row, defs);
+  const total = sub + ship;
+  const cBp = c.bp, dBp = d.bp;
+  return {
+    subtotal: sub, shipping: ship, total, commission: { bp: cBp, source: c.source, rial: cBp === null ? null : (sub * BigInt(cBp)) / BP },
+    deposit: { enabled: d.enabled, bp: dBp, source: d.source, rial: !d.enabled ? 0n : dBp === null ? null : (total * BigInt(dBp)) / BP },
+  };
+}
+
+async function openCart(q: Queryable, userId: string, create: boolean) {
+  const r = (await q.query<{ id: string }>("SELECT id FROM orders_carts WHERE user_id = $1 AND status = 'open' FOR UPDATE", [userId])).rows[0];
+  if (r || !create) return r?.id ?? null;
+  const id = randomUUID();
+  try { await q.query("INSERT INTO orders_carts(id, user_id, status, open_user) VALUES ($1,$2,'open',$2)", [id, userId]); return id; }
+  catch (e) { if (!isDuplicateKey(e)) throw e; return (await q.query<{ id: string }>("SELECT id FROM orders_carts WHERE user_id = $1 AND status = 'open' FOR UPDATE", [userId])).rows[0]!.id; }
+}
+
+export async function getCart(pool: Pool, p: Principal) {
+  const cartId = await openCart(pool, p.userId, false); // خواندنی: سبد بدون ردیف ساخته نمی‌شود (نیازی به قفل واقعی نیست؛ در تراکنش نیست)
+  const lines = cartId ? (await pool.query<LineRow>(LINE_SQL, [cartId])).rows : [];
+  return cartDto(pool, lines);
+}
+async function cartDto(pool: Pool, lines: LineRow[]) {
+  const defs = await platformDefaults(pool);
+  const bySeller = new Map<string, LineRow[]>(); for (const l of lines) bySeller.set(l.seller_id, [...(bySeller.get(l.seller_id) ?? []), l]);
+  const groups = [...bySeller.values()].map((ls) => {
+    const g = priceGroup(ls, defs); const l0 = ls[0]!;
+    return { seller: { id: l0.slug_s, name: l0.seller_name, city: l0.city }, subtotal: s(g.subtotal), shipping: s(g.shipping), total: s(g.total),
+      deposit: { enabled: g.deposit.enabled, bp: g.deposit.bp, rial: g.deposit.rial === null ? null : s(g.deposit.rial) },
+      items: ls.map((l) => ({ product: l.slug, sku: l.sku, title: l.title, variant: l.vname, image: l.image, qty: l.qty, unitPrice: s(l.price), lineTotal: s(BigInt(l.price) * BigInt(l.qty)), available: Math.max(0, Number(l.available)),
+        issues: [...(!orderable(l) ? ["unavailable"] : []), ...(l.qty > Number(l.available) ? ["insufficient_stock"] : [])] })) };
+  });
+  const sub = groups.reduce((n, g) => n + BigInt(g.subtotal), 0n), ship = groups.reduce((n, g) => n + BigInt(g.shipping), 0n);
+  const dep = groups.reduce((n, g) => n + BigInt(g.deposit.rial ?? "0"), 0n);
+  return { groups, subtotal: s(sub), shipping: s(ship), total: s(sub + ship), deposit: s(dep), itemCount: lines.reduce((n, l) => n + l.qty, 0), payable: groups.every((g) => g.items.every((i) => i.issues.length === 0)) && groups.length > 0 };
+}
+
+export async function setItem(pool: Pool, p: Principal, body: unknown) {
+  const b = SetItemIn.parse(body);
+  await tx(pool, async (q) => {
+    const v = (await q.query<{ id: string; vstatus: string; pstatus: string; sstatus: string; available: number }>(
+      `SELECT v.id, v.status AS vstatus, p.status AS pstatus, s.status AS sstatus, (i.on_hand - i.reserved) AS available FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id
+       JOIN sellers_sellers s ON s.id = p.seller_id JOIN inventory_stock i ON i.variant_id = v.id WHERE p.slug = $1 AND v.sku = $2`, [b.product, b.sku])).rows[0];
+    if (!v || v.vstatus !== "active" || v.pstatus !== "published" || v.sstatus !== "active") throw new HttpError(404, "variant_not_found", "این محصول یا تنوع در دسترس نیست.");
+    const cartId = await openCart(q, p.userId, true);
+    if (b.qty === 0) { await q.query("DELETE FROM orders_cart_items WHERE cart_id = $1 AND variant_id = $2", [cartId, v.id]); }
+    else {
+      if (b.qty > Number(v.available)) throw new HttpError(409, "insufficient_stock", "موجودی کافی نیست.", { available: Math.max(0, Number(v.available)) });
+      await q.query("INSERT INTO orders_cart_items(cart_id, variant_id, qty) VALUES ($1,$2,$3) ON DUPLICATE KEY UPDATE qty = $3", [cartId, v.id, b.qty]);
+    }
+    await q.query("UPDATE orders_carts SET updated_at = UTC_TIMESTAMP(6) WHERE id = $1", [cartId]);
+  });
+  return getCart(pool, p);
+}
+
+const loadOrder = async (q: Queryable, id: string) => {
+  const o = (await q.query<any>("SELECT * FROM orders_orders WHERE id = $1", [id])).rows[0]; if (!o) return null;
+  const groups = (await q.query<any>("SELECT * FROM orders_groups WHERE order_id = $1 ORDER BY number", [id])).rows;
+  const items = (await q.query<any>("SELECT * FROM orders_items WHERE order_id = $1 ORDER BY id", [id])).rows;
+  return { o, groups, items };
+};
+const itemDto = (i: any) => ({ product: i.product_slug, sku: i.sku, title: i.title, variant: i.variant_name, qty: i.qty, unitPrice: s(i.unit_price_rial), lineTotal: s(i.line_total_rial) });
+const groupDto = (g: any, items: any[], withTerms: boolean) => ({
+  id: g.id, number: g.number, seller: { id: g.seller_id, name: g.seller_name }, subtotal: s(g.subtotal_rial), shipping: s(g.shipping_rial), total: s(g.total_rial),
+  deposit: { enabled: !!g.deposit_enabled, bp: g.deposit_bp, rial: s(g.deposit_rial) },
+  ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial) } } : {}),
+  paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
+const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {
+  const { o, groups, items } = x; const gs = forSeller ? groups.filter((g: any) => forSeller.includes(g.seller_id)) : groups;
+  return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
+    address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true)) };
+};
+// مشتری کمیسیون پلتفرم را نمی‌بیند؛ فروشنده/مدیر می‌بینند
+const customerOrderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>) => { const d = orderDto(x); return { ...d, groups: d.groups.map(({ commission: _c, ...g }: any) => g) }; };
+
+const findByKey = async (q: Queryable, userId: string, key: string) => (await q.query<{ id: string }>("SELECT id FROM orders_orders WHERE user_id = $1 AND idempotency_key = $2", [userId, key])).rows[0]?.id;
+
+export async function placeOrder(pool: Pool, p: Principal, body: unknown, requestId?: string) {
+  const b = PlaceIn.parse(body);
+  const replay = async () => { const id = await findByKey(pool, p.userId, b.idempotencyKey); return id ? { order: customerOrderDto((await loadOrder(pool, id))!), replayed: true } : null; };
+  const again = await replay(); if (again) return again;
+  try {
+    const orderId = await tx(pool, async (q) => {
+      const cartId = await openCart(q, p.userId, false);
+      const lines = cartId ? (await q.query<LineRow>(LINE_SQL, [cartId])).rows : [];
+      if (!cartId || !lines.length) throw new HttpError(409, "cart_empty", "سبد خرید خالی است.");
+      const bad = lines.filter((l) => !orderable(l)); if (bad.length) throw new HttpError(409, "unavailable", "برخی کالاها دیگر در دسترس نیستند.", { items: bad.map((l) => ({ product: l.slug, sku: l.sku })) });
+      const addr = (await q.query<any>("SELECT recipient, mobile, city, address, postal_code FROM customers_addresses WHERE id = $1 AND user_id = $2", [b.addressId, p.userId])).rows[0];
+      if (!addr) throw new HttpError(400, "address_not_found", "نشانی انتخاب‌شده معتبر نیست.");
+      const defs = await platformDefaults(q);
+      const bySeller = new Map<string, LineRow[]>(); for (const l of lines) bySeller.set(l.seller_id, [...(bySeller.get(l.seller_id) ?? []), l]);
+      const priced = [...bySeller.entries()].sort(([a], [c]) => a.localeCompare(c)).map(([sid, ls]) => ({ sid, ls, g: priceGroup(ls, defs) }));
+      for (const x of priced) {
+        if (x.g.commission.bp === null) throw new HttpError(409, "commission_not_set", "کمیسیون این فروشنده هنوز تعیین نشده است.", { seller: x.ls[0]!.slug_s });
+        if (x.g.deposit.enabled && x.g.deposit.bp === null) throw new HttpError(409, "deposit_not_set", "درصد بیعانهٔ این فروشنده هنوز تعیین نشده است.", { seller: x.ls[0]!.slug_s });
+      }
+      const orderId = randomUUID();
+      const subtotal = priced.reduce((n, x) => n + x.g.subtotal, 0n), shipping = priced.reduce((n, x) => n + x.g.shipping, 0n), deposit = priced.reduce((n, x) => n + (x.g.deposit.rial ?? 0n), 0n);
+      await q.query("INSERT INTO orders_orders(id, number, user_id, cart_id, idempotency_key, subtotal_rial, shipping_rial, total_rial, deposit_rial, address) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [orderId, p.userId, cartId, b.idempotencyKey, subtotal, shipping, subtotal + shipping, deposit, JSON.stringify({ recipient: addr.recipient, mobile: addr.mobile, city: addr.city, address: addr.address, postalCode: addr.postal_code })]);
+      const seq = BigInt((await q.query<{ seq: bigint }>("SELECT seq FROM orders_orders WHERE id = $1", [orderId])).rows[0]!.seq);
+      const number = "KH-" + (10000n + seq).toString();
+      await q.query("UPDATE orders_orders SET number = $2 WHERE id = $1", [orderId, number]);
+      let gi = 0;
+      for (const x of priced) {
+        gi++; const gid = randomUUID(), l0 = x.ls[0]!;
+        await q.query("INSERT INTO orders_groups(id, order_id, seller_id, number, seller_name, subtotal_rial, shipping_rial, total_rial, commission_bp, commission_source, commission_rial, deposit_enabled, deposit_bp, deposit_rial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+          [gid, orderId, x.sid, `${number}-${gi}`, l0.seller_name, x.g.subtotal, x.g.shipping, x.g.total, x.g.commission.bp, x.g.commission.source, x.g.commission.rial, x.g.deposit.enabled ? 1 : 0, x.g.deposit.bp ?? 0, x.g.deposit.rial ?? 0n]);
+        for (const l of x.ls) {
+          try { await stock.reserve(q, l.variant_id, l.qty, { reason: "سفارش " + number, ref: number, actor: p.userId }); }
+          catch (e) { if (e instanceof stock.StockError) throw new HttpError(409, "insufficient_stock", "موجودی «" + l.title + "» کافی نیست.", { product: l.slug, sku: l.sku, available: Math.max(0, Number(l.available)) }); throw e; }
+          await q.query("INSERT INTO orders_items(id, order_id, group_id, variant_id, product_slug, sku, title, variant_name, unit_price_rial, qty, line_total_rial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+            [randomUUID(), orderId, gid, l.variant_id, l.slug, l.sku, l.title, l.vname, BigInt(l.price), l.qty, BigInt(l.price) * BigInt(l.qty)]);
+        }
+      }
+      await q.query("UPDATE orders_carts SET status = 'converted', open_user = NULL, updated_at = UTC_TIMESTAMP(6) WHERE id = $1", [cartId]);
+      await audit(q, { actor: p.userId, action: "order.placed", entity: "order", entityId: orderId, after: { number, total: s(subtotal + shipping), groups: priced.length }, requestId });
+      return orderId;
+    });
+    return { order: customerOrderDto((await loadOrder(pool, orderId))!), replayed: false };
+  } catch (e) {
+    // درخواست هم‌زمان با همان کلید: برنده سفارش را ساخته و برای بازنده cart_empty/کلید تکراری رخ داده؛ همان سفارش را بازگردان
+    if ((e instanceof HttpError && e.code === "cart_empty") || isDuplicateKey(e)) { const r = await replay(); if (r) return r; }
+    throw e;
+  }
+}
+
+export async function listOrders(pool: Pool, p: Principal) {
+  const ids = (await pool.query<{ id: string }>("SELECT id FROM orders_orders WHERE user_id = $1 ORDER BY seq DESC LIMIT 100", [p.userId])).rows;
+  return Promise.all(ids.map(async (r) => customerOrderDto((await loadOrder(pool, r.id))!)));
+}
+export async function getMyOrder(pool: Pool, p: Principal, id: string) {
+  const x = z.string().uuid().safeParse(id); const o = x.success ? await loadOrder(pool, x.data) : null;
+  if (!o || o.o.user_id !== p.userId) throw new HttpError(404, "not_found", "سفارش پیدا نشد."); // سفارش دیگران = نبودن، نه ممنوع
+  return customerOrderDto(o);
+}
+
+/** لغو سفارش پرداخت‌نشده توسط مشتری: رزروها آزاد می‌شود. تکرار لغو بی‌اثر است. */
+export async function cancelMyOrder(pool: Pool, p: Principal, id: string, requestId?: string) {
+  const x = z.string().uuid().safeParse(id); if (!x.success) throw new HttpError(404, "not_found", "سفارش پیدا نشد.");
+  await tx(pool, async (q) => {
+    const o = (await q.query<any>("SELECT id, user_id, number, status, payment_status FROM orders_orders WHERE id = $1 FOR UPDATE", [x.data])).rows[0];
+    if (!o || o.user_id !== p.userId) throw new HttpError(404, "not_found", "سفارش پیدا نشد.");
+    if (o.status === "cancelled") return;
+    if (o.payment_status !== "unpaid") throw new HttpError(409, "not_cancellable", "سفارش پرداخت‌شده از این مسیر لغو نمی‌شود.");
+    const items = (await q.query<{ variant_id: string; qty: number }>("SELECT variant_id, qty FROM orders_items WHERE order_id = $1 ORDER BY variant_id", [o.id])).rows;
+    for (const i of items) await stock.release(q, i.variant_id, i.qty, { reason: "لغو سفارش " + o.number, ref: o.number, actor: p.userId });
+    await q.query("UPDATE orders_orders SET status = 'cancelled', cancelled_at = UTC_TIMESTAMP(6) WHERE id = $1", [o.id]);
+    await q.query("UPDATE orders_groups SET fulfillment_status = 'cancelled' WHERE order_id = $1", [o.id]);
+    await audit(q, { actor: p.userId, action: "order.cancelled", entity: "order", entityId: o.id, requestId });
+  });
+  return getMyOrder(pool, p, x.data);
+}
+
+/** پنل: مدیر همهٔ سفارش‌ها؛ فروشنده فقط مرسوله‌های خودش (و فقط ردیف‌های همان مرسوله‌ها). */
+export async function panelOrders(pool: Pool, p: Principal) {
+  const ids = p.isAdmin ? (await pool.query<{ id: string }>("SELECT id FROM orders_orders ORDER BY seq DESC LIMIT 200")).rows
+    : p.sellerIds.length ? (await pool.query<{ id: string }>(`SELECT DISTINCT o.id, o.seq FROM orders_orders o JOIN orders_groups g ON g.order_id = o.id WHERE g.seller_id IN (${p.sellerIds.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY o.seq DESC LIMIT 200`, p.sellerIds)).rows : [];
+  const out = [];
+  for (const r of ids) { const x = (await loadOrder(pool, r.id))!; const d = orderDto(x, p.isAdmin ? undefined : p.sellerIds);
+    // فروشنده مجموع کل سفارش و مرسوله‌های دیگران را نمی‌بیند
+    out.push(p.isAdmin ? d : { id: d.id, number: d.number, status: d.status, createdAt: d.createdAt, address: d.address, groups: d.groups }); }
+  return out;
+}

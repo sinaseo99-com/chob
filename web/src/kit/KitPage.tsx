@@ -1,3 +1,4 @@
+import { kitSeo } from "./seo";
 import type { Metadata } from "next";
 import { KitRuntime } from "./KitRuntime";
 import * as pages from "./pages-index";
@@ -19,4 +20,9 @@ export async function KitPage({ name, ssr }: { name: KitName; ssr?: string }) {
 export function kitMeta(name: KitName, over: Partial<Metadata> = {}): Metadata {
   const p = pages[name].page;
   return { title: p.title.replace(/ \| خانه‌آرا$/, ""), description: p.description, ...over };
+}
+
+/** صفحهٔ عمومی کیت که فقط عنوان/توضیح بسته را دارد: متای کامل (canonical/OG/robots) از kitSeo می‌آید، پس با allowIndex هم‌رفتار است. */
+export function kitPublicMeta(name: KitName, path: string): Metadata {
+  const m = kitMeta(name); return { ...m, ...kitSeo({ title: String(m.title), description: String(m.description ?? ""), path }) };
 }

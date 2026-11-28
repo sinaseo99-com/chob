@@ -8,6 +8,7 @@ import { audit, HttpError, landingFor, publicUser, requestOtp, resolveSession, r
 import { normalizeMobile } from "./mobile.js";
 import { SandboxSms } from "./sms.js";
 import { registerCatalogApi } from "../catalog/routes.js";
+import { registerOrdersApi } from "../orders/routes.js";
 
 declare module "fastify" { interface FastifyRequest { principal: Principal | null } }
 
@@ -129,6 +130,24 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   app.get("/api/admin/sellers/:id", async (req) => {
     needAdmin(req); const s = await loadSeller((req.params as { id: string }).id); if (!s) throw new HttpError(404, "not_found", "پیدا نشد."); return { seller: await sellerDto(s) };
   });
+  // نام/شهر/ارسال/وضعیت/اشتراک فروشنده توسط مدیر (شرایط مالی جدا و فقط از /terms). فروشگاه خود سایت: وضعیت و اشتراک ثابت است.
+  const AdminProfile = z.object({
+    name: z.string().trim().min(2).max(150).optional(), city: z.string().trim().min(1).max(60).optional(), shippingRial: z.string().regex(/^\d{1,13}$/).optional(),
+    status: z.enum(["active", "suspended"]).optional(), subscription: z.enum(["none", "active", "expired"]).optional(), reason: z.string().trim().max(300).optional(),
+  }).strict();
+  app.patch("/api/admin/sellers/:id/profile", async (req) => {
+    const p = needAdmin(req); const id = (req.params as { id: string }).id; const { reason, ...b } = AdminProfile.parse(req.body);
+    if (!Object.keys(b).length) throw new HttpError(400, "validation_error", "چیزی برای تغییر نیست.");
+    await tx(d.pool, async (q) => {
+      const cur = (await q.query<SellerRow>("SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      if (!cur) throw new HttpError(404, "not_found", "پیدا نشد.");
+      if (cur.kind === "platform" && (b.status !== undefined && b.status !== "active" || b.subscription !== undefined)) throw new HttpError(409, "platform_terms_fixed", "وضعیت و اشتراک فروشگاه خود سایت ثابت است و قابل تغییر نیست.");
+      await q.query("UPDATE sellers_sellers SET name = COALESCE($2, name), city = COALESCE($3, city), shipping_rial = COALESCE($4, shipping_rial), status = COALESCE($5, status), subscription_state = COALESCE($6, subscription_state) WHERE id = $1",
+        [id, b.name ?? null, b.city ?? null, b.shippingRial === undefined ? null : BigInt(b.shippingRial), b.status ?? null, b.subscription ?? null]);
+      await audit(q, { actor: p.userId, action: "seller.profile_updated", entity: "seller", entityId: id, before: { name: cur.name, city: cur.city, shippingRial: String(cur.shipping_rial), status: cur.status, subscription: cur.subscription_state }, after: b, reason, requestId: req.id });
+    });
+    return { seller: await sellerDto((await loadSeller(id))!) };
+  });
   const Terms = z.object({
     commission: z.discriminatedUnion("mode", [z.object({ mode: z.literal("default") }).strict(), z.object({ mode: z.literal("custom"), bp: z.number().int().min(0).max(10000) }).strict()]).optional(),
     deposit: z.object({ enabled: z.boolean(), mode: z.enum(["default", "custom"]).optional(), bp: z.number().int().min(1).max(10000).optional() }).strict().optional(),
@@ -157,4 +176,5 @@ export function registerApi(app: FastifyInstance, d: Deps) {
     app.get("/api/dev/sms/:mobile", async (req) => { const m = normalizeMobile((req.params as { mobile: string }).mobile); const x = m ? sms.lastFor(m) : null; if (!x) throw new HttpError(404, "not_found", "پیامکی ثبت نشده است."); return { text: x.text, at: x.at }; });
   }
   registerCatalogApi(app, d, { needUser });
+  registerOrdersApi(app, d, { needUser });
 }

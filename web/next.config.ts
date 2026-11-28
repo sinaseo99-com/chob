@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   reactStrictMode: true,
+  distDir: process.env.NEXT_DIST_DIR ?? ".next", // فقط برای آزمون robots که دو ساخت جدا با پرچم متفاوت می‌خواهد
   poweredByHeader: false,
   // شناسهٔ فروشندهٔ پلتفرم از khanehara به own تغییر کرد؛ نشانی قدیمی ثابت می‌ماند
   // همهٔ /api/* به سرور Fastify می‌رود تا کوکی نشست و Origin هم‌مبدأ بماند
