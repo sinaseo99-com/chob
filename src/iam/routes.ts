@@ -9,6 +9,7 @@ import { normalizeMobile } from "./mobile.js";
 import { SandboxSms } from "./sms.js";
 import { registerCatalogApi } from "../catalog/routes.js";
 import { registerOrdersApi } from "../orders/routes.js";
+import { registerApplicationsApi } from "../applications/routes.js";
 
 declare module "fastify" { interface FastifyRequest { principal: Principal | null } }
 
@@ -177,4 +178,5 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   }
   registerCatalogApi(app, d, { needUser });
   registerOrdersApi(app, d, { needUser });
+  registerApplicationsApi(app, d, { needUser });
 }

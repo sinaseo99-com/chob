@@ -127,4 +127,5 @@ print('ok', len(seen), 'عکس،', len(meta), 'صفحه')
 
 # ایمن‌سازی خروجی (XSS) به‌عنوان آخرین مرحله
 import subprocess
+subprocess.check_call([sys.executable, os.path.join(root, 'scripts', 'postprocess-kit-nav.py')])
 subprocess.check_call([sys.executable, os.path.join(root, 'scripts', 'harden-output.py')])

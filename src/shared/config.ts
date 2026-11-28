@@ -8,6 +8,8 @@ const Env = z.object({
   SMS_ADAPTER: z.string().default("sandbox"),
   /** کلید HMAC برای هش نشست و کد ورود. در staging/production اجباری و حداقل ۳۲ نویسه؛ هرگز در مخزن نیست. */
   AUTH_SECRET: z.string().min(32).optional(),
+  PII_KEY: z.string().regex(/^[0-9a-f]{64}$/).optional(), // کلید AES-256 دادهٔ حساس (۶۴ هگز)؛ در staging/production لازم
+  STORAGE_DIR: z.string().optional(), // ریشهٔ storage خصوصی مدارک (آداپتر دیسک)؛ مسیر واقعی تولید باید storage پایدار باشد
   /** کد ورود ثابت؛ فقط در development/test مجاز است (در غیر این صورت راه‌اندازی رد می‌شود). */
   OTP_FIXED_CODE: z.string().regex(/^\d{5}$/).optional(),
   /** مبدأهای مجاز برای درخواست‌های تغییردهنده (Origin)، جداشده با ویرگول. */

@@ -20,9 +20,11 @@ export async function proxy(req: NextRequest) {
   }
   const isAdminArea = pathname === "/admin" || pathname.startsWith("/admin/");
   const isPanelArea = pathname === "/panel" || pathname.startsWith("/panel/");
-  const allowed = isAdminArea ? me.user.roles.includes("admin") : isPanelArea ? me.user.sellerIds.length > 0 : true;
+  // مرکز تکمیل حساب و مراحل ثبت‌نام برای هر کاربر واردشده است؛ نقش فروشنده لازم نیست (و چیزی هم نمی‌دهد)
+  const isApplicantArea = pathname === "/panel/onboarding" || pathname.startsWith("/seller/register/");
+  const allowed = isApplicantArea ? true : isAdminArea ? me.user.roles.includes("admin") : isPanelArea ? me.user.sellerIds.length > 0 : true;
   if (!allowed) return new NextResponse("دسترسی به این بخش برای حساب شما مجاز نیست.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const res = NextResponse.next(); res.headers.set("cache-control", "no-store"); return res;
 }
 
-export const config = { matcher: ["/admin/:path*", "/panel/:path*", "/account"] };
+export const config = { matcher: ["/admin/:path*", "/panel/:path*", "/account", "/seller/register/((?!account$).*)"] };
