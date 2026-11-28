@@ -1,3 +1,10 @@
 import type { NextConfig } from "next";
-const config: NextConfig = { reactStrictMode: true, poweredByHeader: false };
+const config: NextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
+  // شناسهٔ فروشندهٔ پلتفرم از khanehara به own تغییر کرد؛ نشانی قدیمی ثابت می‌ماند
+  // همهٔ /api/* به سرور Fastify می‌رود تا کوکی نشست و Origin هم‌مبدأ بماند
+  async rewrites() { return [{ source: "/api/:path*", destination: `${process.env.API_ORIGIN ?? `http://127.0.0.1:${process.env.API_PORT ?? "4000"}`}/api/:path*` }]; },
+  async redirects() { return [{ source: "/s/khanehara", destination: "/s/own", permanent: true }]; },
+};
 export default config;

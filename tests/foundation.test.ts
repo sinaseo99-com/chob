@@ -14,13 +14,14 @@ afterAll(async () => { await db.drop(); });
 
 describe("مهاجرت‌ها (OPS-02)", () => {
   it("اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره", async () => {
-    expect(await up(db.pool, DIR)).toEqual(["0001"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002"]);
     expect(await up(db.pool, DIR)).toEqual([]); // idempotent
     expect((await status(db.pool, DIR))[0]?.state).toBe("applied");
+    expect(await down(db.pool, DIR)).toBe("0002"); // بازگشت یکی‌یکی و به ترتیب معکوس
     expect(await down(db.pool, DIR)).toBe("0001");
     const { rows } = await db.pool.query("SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'config\\_%'");
     expect(rows[0].n).toBe(0n); // جدول‌های config حذف شده‌اند
-    expect(await up(db.pool, DIR)).toEqual(["0001"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002"]);
   });
   it("فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "mig-"));
@@ -55,8 +56,8 @@ describe("تنظیمات قابل پیکربندی", () => {
 
 describe("پیکربندی محیط (OPS-01)", () => {
   it("در production آداپتر sandbox و پایگاه محلی رد می‌شود", () => {
-    expect(() => loadConfig({ APP_ENV: "production", PAYMENT_ADAPTER: "sandbox", SMS_ADAPTER: "x", DATABASE_URL: "mysql://h/db" } as never)).toThrow(/sandbox/);
-    expect(() => loadConfig({ APP_ENV: "production", PAYMENT_ADAPTER: "real", SMS_ADAPTER: "real" } as never)).toThrow(/محلی/);
+    expect(() => loadConfig({ APP_ENV: "production", AUTH_SECRET: "k".repeat(40), PAYMENT_ADAPTER: "sandbox", SMS_ADAPTER: "x", DATABASE_URL: "mysql://h/db" } as never)).toThrow(/sandbox/);
+    expect(() => loadConfig({ APP_ENV: "production", AUTH_SECRET: "k".repeat(40), PAYMENT_ADAPTER: "real", SMS_ADAPTER: "real" } as never)).toThrow(/محلی/);
     expect(loadConfig({ APP_ENV: "development" } as never).PAYMENT_ADAPTER).toBe("sandbox");
   });
 });

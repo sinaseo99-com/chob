@@ -1,0 +1,56 @@
+/**
+ * دادهٔ نمونهٔ محلی (فقط development/test): مدیر، ۴ فروشنده، ۳ مالک فروشنده، ۲ مشتری با نشانی.
+ * شماره‌ها ساختگی‌اند و هیچ پیامکی به آن‌ها نمی‌رود. در staging/production اجرا نمی‌شود.
+ */
+import { randomUUID } from "node:crypto";
+import { createPool, tx, type Pool } from "../db/pool.js";
+import { loadConfig, isDevLike } from "../shared/config.js";
+
+export const SEED_MOBILES = { admin: "09120000001", armanOwner: "09120000011", choobOwner: "09120000012", avangOwner: "09120000013", customer1: "09120000021", customer2: "09120000022" } as const;
+
+export async function seedDev(pool: Pool) {
+  await tx(pool, async (q) => {
+    const user = async (mobile: string, name: string, roles: string[]) => {
+      const ex = (await q.query<{ id: string }>("SELECT id FROM iam_users WHERE mobile = $1", [mobile])).rows[0];
+      if (ex) return ex.id;
+      const id = randomUUID();
+      await q.query("INSERT INTO iam_users(id, mobile, display_name) VALUES ($1,$2,$3)", [id, mobile, name]);
+      for (const r of roles) await q.query("INSERT INTO iam_user_roles(user_id, role) VALUES ($1,$2)", [id, r]);
+      return id;
+    };
+    const seller = async (s: { slug: string; name: string; city: string; kind?: string; commission: number | null; deposit: boolean; depositBp?: number | null; sub: string; shipping: number }) => {
+      const ex = (await q.query<{ id: string }>("SELECT id FROM sellers_sellers WHERE slug = $1", [s.slug])).rows[0];
+      if (ex) return ex.id;
+      const id = randomUUID();
+      await q.query("INSERT INTO sellers_sellers(id, slug, name, city, kind, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [id, s.slug, s.name, s.city, s.kind ?? "third_party", s.commission, s.deposit, s.depositBp ?? null, s.sub, BigInt(s.shipping)]);
+      return id;
+    };
+    const member = (sid: string, uid: string) => q.query("INSERT IGNORE INTO sellers_members(seller_id, user_id, member_role) VALUES ($1,$2,'owner')", [sid, uid]);
+    await user(SEED_MOBILES.admin, "مدیر خانه‌آرا", ["admin", "customer"]);
+    const arman = await seller({ slug: "arman", name: "مبلمان آرام", city: "تهران", commission: 800, deposit: true, sub: "active", shipping: 4500000 });
+    const choob = await seller({ slug: "choob", name: "خانه چوب", city: "اصفهان", commission: 0, deposit: false, sub: "active", shipping: 3800000 });
+    const avang = await seller({ slug: "avang", name: "کارگاه آونگ", city: "شیراز", commission: null, deposit: true, sub: "expired", shipping: 4200000 });
+    await seller({ slug: "own", name: "فروشگاه خانه‌آرا", city: "تهران", kind: "platform", commission: 0, deposit: false, sub: "exempt", shipping: 3500000 });
+    await member(arman, await user(SEED_MOBILES.armanOwner, "مالک مبلمان آرام", ["customer"]));
+    await member(choob, await user(SEED_MOBILES.choobOwner, "مالک خانه چوب", ["customer"]));
+    await member(avang, await user(SEED_MOBILES.avangOwner, "مالک کارگاه آونگ", ["customer"]));
+    for (const [m, name, city] of [[SEED_MOBILES.customer1, "مشتری نمونه ۱", "تهران"], [SEED_MOBILES.customer2, "مشتری نمونه ۲", "اصفهان"]] as const) {
+      const uid = await user(m, name, ["customer"]);
+      if (!(await q.query("SELECT 1 FROM customers_addresses WHERE user_id = $1", [uid])).rowCount)
+        await q.query("INSERT INTO customers_addresses(id, user_id, label, recipient, mobile, city, address, postal_code) VALUES ($1,$2,'خانه',$3,$4,$5,'نشانی نمونه برای آزمایش، پلاک ۱، واحد ۲','1234567890')", [randomUUID(), uid, name, m, city]);
+    }
+    // پیش‌فرض‌های پلتفرم: «نمونه» (state=sample)؛ آمادگی انتشار آن‌ها را همچنان مانع می‌داند
+    for (const [key, bp] of [["revenue.commission.default_bp", 1000], ["payments.deposit.default_bp", 3000]] as const)
+      if (!(await q.query("SELECT 1 FROM config_setting_values WHERE setting_key = $1", [key])).rowCount)
+        await q.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), $1, $2, 'sample', 'seed:dev', 'مقدار نمونهٔ محلی')", [key, String(bp)]);
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const cfg = loadConfig();
+  if (!isDevLike(cfg)) { console.error("seed فقط در development/test مجاز است"); process.exit(2); }
+  const pool = createPool(cfg.DATABASE_URL, 2);
+  await seedDev(pool); await pool.end();
+  console.log("دادهٔ نمونهٔ محلی ساخته شد:", cfg.DATABASE_URL);
+}

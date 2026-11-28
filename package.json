@@ -25,7 +25,8 @@
     "web:build": "pnpm --filter homee-web build",
     "web:start": "pnpm --filter homee-web start",
     "web:typecheck": "pnpm --filter homee-web typecheck",
-    "web:e2e": "pnpm --filter homee-web e2e"
+    "web:e2e": "pnpm --filter homee-web e2e",
+    "db:seed": "tsx src/dev/seed.ts"
   },
   "dependencies": {
     "fastify": "^5.12.8",

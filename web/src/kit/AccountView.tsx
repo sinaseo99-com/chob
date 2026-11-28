@@ -14,10 +14,14 @@ export function AccountView() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const rd = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem("khanehara-kit-" + k); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
-    setUser(rd("user", null)); setOrders(rd<Order[]>("orders", [])); setReady(true);
+    // هویت فقط از نشست سرور؛ سفارش‌ها تا مرحلهٔ ذخیرهٔ سروری هنوز دادهٔ محلی مرورگرند.
+    fetch("/api/auth/me", { credentials: "same-origin" }).then((r) => r.json()).then((m: { authenticated: boolean; user?: { name: string; mobile: string } }) => {
+      setUser(m.authenticated && m.user ? { name: m.user.name || "همراه خانه‌آرا", mobile: m.user.mobile } : null);
+      setOrders(rd<Order[]>("orders", [])); setReady(true);
+    }).catch(() => { setUser(null); setReady(true); });
   }, []);
   if (!ready) return <p className="muted" style={{ padding: "40px 0" }}>در حال بارگذاری…</p>;
-  if (!user) return <div className="empty-state"><h1 style={{ fontSize: 30 }}>وارد حسابت شو</h1><p>برای دیدن سفارش‌ها و نشانی‌ها با شمارهٔ همراه وارد شو (کد آزمایشی ۱۲۳۴۵).</p><a className="btn" href="/login">ورود یا ثبت‌نام</a></div>;
+  if (!user) return <div className="empty-state"><h1 style={{ fontSize: 30 }}>وارد حسابت شو</h1><p>برای دیدن سفارش‌ها و نشانی‌ها با شمارهٔ همراه وارد شو .</p><a className="btn" href="/login">ورود یا ثبت‌نام</a></div>;
   return (
     <div className="stack" style={{ paddingBlockEnd: 60 }}>
       <header className="page-head"><h1 style={{ fontSize: 36 }}>سلام {user.name}</h1><p className="muted">شمارهٔ همراه: <bdi dir="ltr">{user.mobile}</bdi></p></header>

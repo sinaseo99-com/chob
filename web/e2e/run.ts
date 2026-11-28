@@ -3,12 +3,16 @@ import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer, { type Page } from "puppeteer-core";
+import { freshDb } from "../../tests/helpers.js";
+import { up } from "../../src/db/migrate.js";
+import { seedDev, SEED_MOBILES as SM } from "../../src/dev/seed.js";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [360, 390, 768, 1024, 1440];
 const SHOP = ["/", "/category", "/category?cat=sofa", "/p/sofa-nava", "/p/armchair-roza", "/p/dining-riva", "/p/drawer-nava", "/s/arman", "/s/own", "/blog", "/blog/category?topic=buying", "/blog/sofa-guide", "/author", "/search?q=%D9%85%DB%8C%D8%B2", "/compare", "/cart", "/checkout", "/pay/sandbox", "/order", "/login", "/account", "/about", "/faq"];
 const BACK = ["/admin", "/panel", "/admin/products", "/panel/products", "/admin/products/new", "/admin/products/edit?id=sofa-nava", "/panel/products/new", "/panel/products/edit?id=sofa-nava", "/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/orders", "/admin/orders/detail?id=S-1002", "/panel/orders", "/panel/orders/detail?id=S-1001", "/admin/sellers", "/admin/sellers/detail?id=arman", "/admin/customers", "/admin/customers/detail?id=C-2", "/admin/users", "/admin/users/roles", "/admin/posts", "/admin/pages", "/admin/posts/new", "/admin/posts/edit", "/admin/pages/new", "/admin/pages/edit", "/admin/media", "/admin/comments", "/admin/coupons", "/admin/finance/ledger", "/admin/finance/ledger/detail", "/admin/finance/settlements", "/admin/finance/settlements/detail", "/admin/reports", "/admin/seo", "/admin/seo/general", "/admin/seo/appearance", "/admin/seo/social", "/admin/seo/sitemap", "/admin/seo/robots", "/admin/seo/redirects", "/admin/seo/404", "/admin/seo/bulk", "/admin/appearance/customize", "/admin/appearance/menus", "/admin/settings", "/admin/settings/general", "/admin/settings/reading", "/admin/settings/writing", "/admin/settings/discussion", "/admin/settings/media", "/admin/settings/permalinks", "/admin/modules", "/admin/audit", "/admin/readiness", "/admin/tools/health", "/admin/tools/import-export", "/panel/inventory", "/panel/finance", "/panel/settlements", "/panel/profile", "/panel/settings", "/panel/messages", "/panel/subscription"];
 const ROUTES = [...SHOP, ...BACK];
+const SWEEP = process.env.E2E_FAST ? [] : ROUTES; /* E2E_FAST=1: فقط برای تکرار سریع هنگام توسعه؛ گزارش نهایی همیشه کامل اجرا می‌شود */
 const isBack = (r: string) => r.startsWith("/admin") || r.startsWith("/panel");
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); if (!ok) console.log("✗", name, detail); };
@@ -55,12 +59,39 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
   check(`${name}: فوکوس به دکمهٔ بازکننده برمی‌گردد`, after === before, `${before} → ${after}`);
 }
 
+const API_PORT = 4000;
+/** ورود واقعی از مسیر همان Next (rewrite → API)؛ کوکی نشست برمی‌گرداند. */
+async function loginCookie(mobile: string): Promise<string> {
+  const h = { "content-type": "application/json", origin: BASE };
+  await fetch(BASE + "/api/auth/otp/request", { method: "POST", headers: h, body: JSON.stringify({ mobile }) });
+  const r = await fetch(BASE + "/api/auth/otp/verify", { method: "POST", headers: h, body: JSON.stringify({ mobile, code: "12345" }) });
+  if (r.status !== 200) throw new Error("ورود e2e ناموفق: " + r.status + " " + (await r.text()));
+  return (r.headers.get("set-cookie") ?? "").split(";")[0]!;
+}
+
 (async () => {
-  const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore" });
+  // پایگاه داده و API واقعی برای e2e: پایگاه تازه، مهاجرت، دادهٔ نمونهٔ dev، سپس API و Next
+  const db = await freshDb("e2e"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool);
+  const apiEnv = { ...process.env, DATABASE_URL: db.url, API_PORT: String(API_PORT), APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", OTP_MAX_PER_MOBILE: "1000", OTP_MAX_PER_IP: "10000", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "e2e-".padEnd(40, "x") };
+  const api = spawn("node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv, stdio: "ignore" });
+  const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, API_PORT: String(API_PORT) } });
   const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-gpu"] });
   try {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
     const page = await browser.newPage(); await page.evaluateOnNewDocument("window.__name = (f) => f"); mkdirSync("e2e/out", { recursive: true });
+
+    // نشست واقعی برای هر نقش؛ goto بر اساس مسیر کوکی درست (یا هیچ) می‌گذارد تا صفحه‌های عمومی بی‌ورود دیده شوند
+    const sessions = { admin: await loginCookie(SM.admin), seller: await loginCookie(SM.armanOwner), customer: await loginCookie(SM.customer1) };
+    let manualAuth = false;
+    const gotoRaw = page.goto.bind(page);
+    page.goto = (async (url: string, o?: Parameters<Page["goto"]>[1]) => {
+      if (!manualAuth) {
+        await page.deleteCookie(...(await page.cookies(BASE)));
+        const path = url.replace(BASE, ""); const role = /^\/admin(\/|\?|$)/.test(path) ? "admin" : /^\/panel(\/|\?|$)/.test(path) ? "seller" : /^\/account/.test(path) ? "customer" : null;
+        if (role) { const [name, value] = sessions[role].split("="); await page.setCookie({ name: name!, value: value!, url: BASE, httpOnly: true, sameSite: "Lax" }); }
+      }
+      return gotoRaw(url, o);
+    }) as Page["goto"];
 
     // ۱) RTL، زبان و فونت بستهٔ طراحی (Noto Sans Arabic محلی)
     await page.setViewport({ width: 390, height: 800 }); await page.goto(BASE);
@@ -69,7 +100,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     check("فونت محلی Khanehara (Noto Sans Arabic) بارگذاری می‌شود", !!root.font, JSON.stringify(root));
 
     // ۲) عدم اسکرول افقی در ۵ عرض × همهٔ مسیرها
-    for (const w of WIDTHS) for (const route of ROUTES) {
+    for (const w of WIDTHS) for (const route of SWEEP) {
       await page.setViewport({ width: w, height: 900 }); await page.goto(BASE + route, { waitUntil: "networkidle0" }); if (isBack(route)) await page.waitForSelector("body[data-ready=true]", { timeout: 8000 });
       const o = await overflowReport(page);
       check(`بدون سرریز افقی ${w}px ${route}`, o.sw <= o.vw && o.bad.length === 0, JSON.stringify(o));
@@ -80,7 +111,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     }
 
     // ۳) axe روی همهٔ مسیرها در ۳۹۰ و ۱۴۴۰
-    for (const w of [390, 1440]) for (const route of ROUTES) {
+    for (const w of [390, 1440]) for (const route of SWEEP) {
       await page.setViewport({ width: w, height: 900 }); await page.goto(BASE + route, { waitUntil: "networkidle0" }); if (isBack(route)) await page.waitForSelector("body[data-ready=true]", { timeout: 8000 });
       const shop = SHOP.includes(route); /* صفحه‌های فروشگاه: درگاه WCAG A/AA؛ best-practice (مثل ترتیب عنوان/alt تکراری در کارت‌های ساخته‌شده با JS کیت) جدا گزارش می‌شود */
       const v = await axe(page, shop ? ["wcag2a", "wcag2aa", "wcag21aa"] : undefined); check(`axe ${w}px ${route}`, v.length === 0, v.join(" | "));
@@ -181,9 +212,45 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     await page.goto(BASE + "/account", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
     check("حساب من: سفارش ثبت‌شده در فهرست است", await page.evaluate(() => document.body.innerText.includes("KH-")));
     // ورود با OTP آزمایشی
+    // ورود واقعی با سرور: کد غلط، کد درست، کوکی HttpOnly، خروج
+    manualAuth = true; await page.deleteCookie(...(await page.cookies(BASE)));
     await page.evaluate(() => localStorage.clear()); await page.goto(BASE + "/login", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 500));
-    await page.type("#auth-mobile", "09121234567"); await page.click("#auth-phone-form button[type=submit]"); await new Promise((r) => setTimeout(r, 300));
+    check("صفحهٔ ورود کد ثابت را در متن نشان نمی‌دهد", !(await page.evaluate(() => document.body.innerText)).includes("۱۲۳۴۵"));
+    await page.type("#auth-mobile", "09129991111"); await page.click("#auth-phone-form button[type=submit]"); await new Promise((r) => setTimeout(r, 600));
     check("ورود: پس از شماره مرحلهٔ کد نمایش داده می‌شود", await page.evaluate(() => !document.querySelector<HTMLElement>("#auth-stage-code")!.hidden));
+    await page.type("#otp-code", "11111"); await page.click("#auth-verify-form button[type=submit]"); await new Promise((r) => setTimeout(r, 600));
+    check("کد غلط: خطای سرور نمایش داده می‌شود و ورود انجام نمی‌شود", await page.evaluate(() => (document.querySelector("#otp-code-error")?.textContent ?? "").length > 3 && !!document.querySelector<HTMLElement>("#auth-stage-success")?.hidden));
+    check("کد غلط: کوکی نشست ساخته نمی‌شود", !(await page.cookies(BASE)).some((c) => c.name === "kh_session"));
+    await page.click("#otp-code", { clickCount: 3 }); await page.type("#otp-code", "12345"); await page.click("#auth-verify-form button[type=submit]"); await new Promise((r) => setTimeout(r, 700));
+    check("کد درست: مرحلهٔ موفقیت نمایش داده می‌شود", await page.evaluate(() => !document.querySelector<HTMLElement>("#auth-stage-success")!.hidden));
+    const ck = (await page.cookies(BASE)).find((c) => c.name === "kh_session");
+    check("کوکی نشست HttpOnly و SameSite=Lax است", !!ck && !!ck.httpOnly && ck.sameSite === "Lax", JSON.stringify(ck && { httpOnly: ck.httpOnly, sameSite: ck.sameSite }));
+    check("توکن نشست در localStorage/JS قابل دسترس نیست", await page.evaluate(() => !document.cookie.includes("kh_session") && !Object.keys(localStorage).some((k) => /session|token/i.test(k))));
+    await page.goto(BASE + "/account", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 600));
+    check("حساب من: شمارهٔ ورودی از نشست سرور نمایش داده می‌شود", (await page.evaluate(() => document.body.innerText)).includes("09129991111"));
+    const sessionCookie = `${ck?.name}=${ck?.value}`;
+    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("[data-logout]")]); await new Promise((r) => setTimeout(r, 400));
+    check("خروج: به صفحهٔ ورود می‌رود", new URL(page.url()).pathname === "/login");
+    const afterOut = await (await fetch(BASE + "/api/auth/me", { headers: { cookie: sessionCookie } })).json() as { authenticated: boolean };
+    check("خروج: توکن قبلی در سرور باطل شده است", afterOut.authenticated === false);
+    manualAuth = false;
+
+    // دروازهٔ صفحه‌ها (هدایت/۴۰۳ سمت سرور) — با ماتریس نقش
+    const hit = (path: string, cookie?: string) => fetch(BASE + path, { redirect: "manual", headers: cookie ? { cookie } : {} });
+    for (const p of ["/admin", "/admin/orders", "/panel", "/panel/orders", "/account"]) {
+      const r = await hit(p); const loc = r.headers.get("location") ?? "";
+      check(`بی‌ورود ${p} → هدایت به ورود با return`, [307, 308].includes(r.status) && loc.includes("/login") && loc.includes("return="), `${r.status} ${loc}`);
+    }
+    const expect = (name: string, status: number, got: number) => check(name, got === status, `${got} ≠ ${status}`);
+    expect("مشتری /admin → ۴۰۳", 403, (await hit("/admin", sessions.customer)).status);
+    expect("مشتری /panel → ۴۰۳", 403, (await hit("/panel", sessions.customer)).status);
+    expect("فروشنده /admin → ۴۰۳", 403, (await hit("/admin/orders", sessions.seller)).status);
+    expect("مدیر /panel → ۴۰۳ (مدیر فروشنده نیست)", 403, (await hit("/panel", sessions.admin)).status);
+    expect("فروشنده /panel → ۲۰۰", 200, (await hit("/panel/orders", sessions.seller)).status);
+    expect("مدیر /admin → ۲۰۰", 200, (await hit("/admin/orders", sessions.admin)).status);
+    expect("مشتری /account → ۲۰۰", 200, (await hit("/account", sessions.customer)).status);
+    expect("API بی‌ورود → ۴۰۱ از مسیر Next", 401, (await fetch(BASE + "/api/me/addresses")).status);
+    expect("/api/dev در محیط test فقط وقتی کد ثابت فعال است (مسیر موجود نیست در staging؛ اینجا نمونه‌ای از آن)", 404, (await fetch(BASE + "/api/dev/nothing")).status);
 
     // ۱۰) سئوی عمومی: HTML اولیه (بدون JS) محتوا و داده ساخت‌یافته دارد
     const raw = async (p: string) => (await fetch(BASE + p)).text();
@@ -231,20 +298,59 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     const od = await page.evaluate(() => ({ groups: document.querySelectorAll("[data-shipment]").length, txt: document.body.innerText }));
     check("جزئیات سفارش چندفروشنده: دو مرسوله، هرکدام ارسال جدا", od.groups === 2, String(od.groups));
     check("جزئیات سفارش: بیعانه، مانده و کمیسیون ثبت‌شده دیده می‌شود", od.txt.includes("مانده") && od.txt.includes("کمیسیون ثبت‌شده") && od.txt.includes("بیعانه پرداخت‌شده"));
-    await page.click('[data-shipment="S-1002-arman"]'); await page.waitForSelector("dialog[open]");
-    await page.evaluate(() => { const d = document.querySelector("dialog[open]")!; const s = [...d.querySelectorAll("select")].pop() as HTMLSelectElement; if (s) s.value = "shipped"; });
-    await page.evaluate(() => ([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent?.includes("ثبت محلی ارسال")) as HTMLButtonElement).click());
-    await new Promise((r) => setTimeout(r, 300));
-    const ship = await page.evaluate(() => ({ open: !!document.querySelector("dialog[open]"), msg: (document.querySelector("dialog[open]")?.textContent ?? "") + (document.querySelector(".toast")?.textContent ?? "") }));
-    check("ارسال پیش از پرداخت کامل ثبت نمی‌شود (پیام خطا یا دیالوگ باز می‌ماند)", ship.open || /پرداخت|مانده|آماده/.test(ship.msg), ship.msg.slice(0, 140));
+    // --- ممنوعیت ارسال پیش از پرداخت کامل + ثبت مانده (حالت پاک: S-1002-arman بیعانه‌ای، S-1002-choob پرداخت‌کامل)
+    const dbOf = () => page.evaluate(() => JSON.parse(localStorage.getItem("khanehara-panels-v1") || "null") ?? JSON.parse(JSON.stringify((window as unknown as { PanelSeed: unknown }).PanelSeed)));
+    type G = { id: string; goods: string; discount?: string; shipping: string; paid: string; payment: string; processing: string; shipment: string; tracking?: string; carrier?: string; seller: string };
+    type O = { id: string; paid: string; remaining: string; payment: string; notes: { text: string }[]; groups: G[] };
+    const grp = async (oid: string, gid: string) => { const d = await dbOf(); const o = d.orders.find((x: O) => x.id === oid) as O; return { o, g: o.groups.find((x) => x.id === gid) as G, ledger: d.ledger as { order: string; amount: string; lines: { debit: string; credit: string }[] }[] }; };
+    const due = (g: G) => BigInt(g.goods) - BigInt(g.discount || 0) + BigInt(g.shipping) - BigInt(g.paid);
+    await page.evaluate(() => localStorage.removeItem("khanehara-panels-v1")); await ready("/admin/orders/detail?id=S-1002");
+    const b0 = await grp("S-1002", "S-1002-arman");
+    check("پیش‌شرط: مرسولهٔ آرمان بیعانه‌ای، مانده > ۰، ارسال‌نشده", b0.g.payment === "deposit" && due(b0.g) > 0n && b0.g.shipment === "pending" && !b0.g.tracking, JSON.stringify(b0.g));
+    // آماده‌سازی را معتبر روی «آماده ارسال» می‌گذاریم تا تنها مانع، پرداخت ناقص باشد
+    await page.evaluate(() => { const f = document.querySelector('form[data-form="order-process"][data-group="S-1002-arman"]') as HTMLFormElement; (f.elements.namedItem("processing") as HTMLSelectElement).value = "ready"; f.requestSubmit(); });
+    await new Promise((r) => setTimeout(r, 250));
+    check("آماده‌سازی مرسوله ثبت شد (ready) و پرداخت هنوز ناقص است", (await grp("S-1002", "S-1002-arman")).g.processing === "ready" && (await grp("S-1002", "S-1002-arman")).g.payment === "deposit");
+    const openShip = async () => { await page.click('[data-shipment="S-1002-arman"]'); await page.waitForSelector("dialog[open] form"); await page.evaluate(() => { const f = document.querySelector("dialog[open] form") as HTMLFormElement; (f.elements.namedItem("carrier") as HTMLInputElement).value = "باربری هماهنگ‌شده"; (f.elements.namedItem("tracking") as HTMLInputElement).value = "TRK-E2E-77"; (f.elements.namedItem("shipment") as HTMLSelectElement).value = "shipped"; f.requestSubmit(); }); await new Promise((r) => setTimeout(r, 250)); };
+    const notesBefore = (await grp("S-1002", "S-1002-arman")).o.notes.length;
+    await openShip();
+    const blocked = await grp("S-1002", "S-1002-arman");
+    const shipErr = await page.evaluate(() => ({ msg: document.querySelector("dialog[open] [data-form-error]")?.textContent ?? "", inv: document.querySelector("dialog[open] [name=tracking]")?.getAttribute("aria-invalid"), open: !!document.querySelector("dialog[open]") }));
+    check("ارسال با آماده‌سازی/شرکت حمل/کد رهگیری معتبر، فقط به‌دلیل پرداخت ناقص رد می‌شود (پیام دقیق)", shipErr.msg === "پیش از ارسال، پرداخت کامل یا مانده باید ثبت شود." && shipErr.inv === "true", JSON.stringify(shipErr));
+    check("پس از ردشدن: وضعیت ارسال pending، بدون کد رهگیری/شرکت حمل و بدون یادداشت تازه", blocked.g.shipment === "pending" && !blocked.g.tracking && !blocked.g.carrier && blocked.o.notes.length === notesBefore, JSON.stringify({ s: blocked.g.shipment, t: blocked.g.tracking, n: blocked.o.notes.length }));
     await page.keyboard.press("Escape");
-    await page.evaluate(() => ([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("ثبت آزمایشی دریافت مانده")) as HTMLButtonElement).click());
-    await new Promise((r) => setTimeout(r, 400));
-    const bal = await page.evaluate(() => { const d = document.querySelector("dialog[open]"); const btn = d && [...d.querySelectorAll("button")].find((b) => /تأیید|ثبت/.test(b.textContent ?? "") && !b.hasAttribute("data-close-dialog")); if (btn) (btn as HTMLButtonElement).click(); return !!d; });
-    await new Promise((r) => setTimeout(r, 400));
-    const after = await page.evaluate(() => document.body.innerText);
-    check("ثبت آزمایشی مانده بیعانه: مانده مرسوله صفر می‌شود یا تأیید می‌خواهد", /پرداخت کامل/.test(after) || bal, "");
-    check("ثبت مانده انتقال وجه واقعی نمی‌کند (متن آزمایشی)", /آزمایشی|محلی/.test(after));
+
+    // ثبت مانده: دیالوگ → تأیید (دوبار پشت‌سرهم) → فقط یک بار اعمال شود
+    const pre = await grp("S-1002", "S-1002-arman"); const dueBefore = due(pre.g), ledgerBefore = pre.ledger.length, orderRemBefore = BigInt(pre.o.remaining);
+    check("پیش از ثبت مانده: مانده مرسوله = مانده کل سفارش (>۰) و پرداخت سفارش بیعانه", dueBefore > 0n && dueBefore === orderRemBefore && pre.o.payment === "deposit", `${dueBefore}/${orderRemBefore}/${pre.o.payment}`);
+    await page.click('[data-order-balance="S-1002-arman"]'); await page.waitForSelector("dialog[open] [data-confirm-balance]");
+    const dlgText = await page.evaluate(() => document.querySelector("dialog[open]")!.textContent ?? "");
+    check("دیالوگ مانده همان مرسوله را نشان می‌دهد و می‌گوید پولی جابه‌جا نمی‌شود", dlgText.includes("هیچ وجهی جابه‌جا نمی‌شود"), dlgText.slice(0, 120));
+    await page.evaluate(() => { const b = document.querySelector("dialog[open] [data-confirm-balance]") as HTMLButtonElement; b.click(); b.click(); /* درخواست تکراری */ });
+    await new Promise((r) => setTimeout(r, 300));
+    const post = await grp("S-1002", "S-1002-arman");
+    const total = BigInt(post.g.goods) - BigInt(post.g.discount || 0) + BigInt(post.g.shipping);
+    check("مانده همان مرسوله صفر شد و پرداخت‌شده = مبلغ کل مرسوله", due(post.g) === 0n && BigInt(post.g.paid) === total && post.g.payment === "paid", JSON.stringify({ paid: post.g.paid, total: String(total), pay: post.g.payment }));
+    check("مانده کل سفارش صفر و پرداخت سفارش «paid» شد", BigInt(post.o.remaining) === 0n && post.o.payment === "paid", JSON.stringify({ r: post.o.remaining, p: post.o.payment }));
+    const uiAfter = await page.evaluate(() => ({ hasBtn: !!document.querySelector('[data-order-balance="S-1002-arman"]'), txt: document.querySelector("main")!.innerText }));
+    check("نمای سفارش: دکمهٔ ثبت مانده دیگر نیست و «پرداخت کامل» دیده می‌شود", !uiAfter.hasBtn && uiAfter.txt.includes("پرداخت کامل"));
+    const newDocs = post.ledger.slice(0, post.ledger.length - ledgerBefore);
+    check("درخواست تکراری مانده فقط یک سند مالی ساخت", post.ledger.length === ledgerBefore + 1 && newDocs[0]?.order === "S-1002", `${ledgerBefore}→${post.ledger.length}`);
+    const doc = post.ledger[0]!; const dSum = doc.lines.reduce((n, l) => n + BigInt(l.debit), 0n), cSum = doc.lines.reduce((n, l) => n + BigInt(l.credit), 0n);
+    check("سند مالی متوازن است (جمع بدهکار = جمع بستانکار = مبلغ سند)", dSum === cSum && dSum === BigInt(doc.amount) && dSum > 0n, `${dSum}/${cSum}/${doc.amount}`);
+    check("وجوه دریافتی سند برابر مانده پیشین است (نه مبلغ دلخواه)", BigInt(doc.lines[0]!.debit) === dueBefore, `${doc.lines[0]!.debit}/${dueBefore}`);
+    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    const rl = await grp("S-1002", "S-1002-arman");
+    check("پس از reload: مانده صفر، پرداخت کامل و تنها یک سند باقی می‌ماند", due(rl.g) === 0n && rl.g.payment === "paid" && rl.o.payment === "paid" && rl.ledger.length === ledgerBefore + 1);
+    check("پس از reload در رابط: «پرداخت کامل» و بدون دکمهٔ ثبت مانده", await page.evaluate(() => !document.querySelector('[data-order-balance="S-1002-arman"]') && document.querySelector("main")!.innerText.includes("پرداخت کامل")));
+    // همان ورودی‌های معتبر حالا پذیرفته می‌شود → ثابت می‌کند مانع قبلی فقط پرداخت ناقص بود
+    await openShip();
+    const shipped = await grp("S-1002", "S-1002-arman");
+    check("با همان ورودی‌ها پس از پرداخت کامل: ارسال ثبت می‌شود (shipped + کد رهگیری + شرکت حمل)", shipped.g.shipment === "shipped" && shipped.g.tracking === "TRK-E2E-77" && shipped.g.carrier === "باربری هماهنگ‌شده", JSON.stringify({ s: shipped.g.shipment, t: shipped.g.tracking }));
+    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    check("ارسال ثبت‌شده پس از reload می‌ماند", (await grp("S-1002", "S-1002-arman")).g.shipment === "shipped");
+    const ch = await grp("S-1002", "S-1002-choob");
+    check("مرسولهٔ پرداخت‌کامل دیگر دست‌نخورده ماند", ch.g.payment === "paid" && ch.g.shipment === "pending" && !ch.g.tracking);
 
     // محصول جدید: ذخیره محلی، بازگشت به ویرایشگر و پیدا شدن در فهرست
     await ready("/admin/products/new");
@@ -265,7 +371,15 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     check("کمیسیون: صفر اختصاصی از پیش‌فرض جداست", choob.includes("۰٪") && choob.includes("اختصاصی") && avang.includes("پیش‌فرض"), choob.slice(0, 80) + " | " + avang.slice(0, 80));
     check("فروشگاه خود سایت: فروش مستقیم، بدون اشتراک", sl.some((r) => r.includes("فروش مستقیم") && r.includes("بدون اشتراک")));
     await ready("/admin/products");
-    check("لینک نمایش محصول به مسیر فروشگاه می‌رود (/p/…)", await page.evaluate(() => !!document.querySelector('main a[href^="/p/"]')));
+    const links = await page.evaluate(() => [...new Set([...document.querySelectorAll('main a[href^="/p/"]')].map((a) => a.getAttribute("href")!))]);
+    const codes = await Promise.all(links.map(async (l) => (await fetch(BASE + l)).status));
+    check("همهٔ لینک‌های «نمایش» محصول به صفحهٔ موجود فروشگاه می‌روند (۲۰۰)", links.length >= 5 && codes.every((c) => c === 200), JSON.stringify(codes));
+    await page.type('input[type=search]', "میز آزمایشی تست"); await new Promise((r) => setTimeout(r, 200));
+    const newRow = await page.evaluate(() => { const r = document.querySelector("main table tbody tr"); return { a: !!r?.querySelector('a[href^="/p/"]'), txt: r?.textContent ?? "" }; });
+    check("محصول ساخته‌شدهٔ محلی: بدون لینک ۴۰۴؛ توضیح «بدون صفحهٔ فروشگاه تا اتصال داده»", !newRow.a && newRow.txt.includes("بدون صفحهٔ فروشگاه تا اتصال داده"), newRow.txt.slice(0, 120));
+    const rd = await fetch(BASE + "/s/khanehara", { redirect: "manual" });
+    check("/s/khanehara ریدایرکت دائمی (۳۰۸) به /s/own", rd.status === 308 && (rd.headers.get("location") ?? "").endsWith("/s/own"), `${rd.status} ${rd.headers.get("location")}`);
+    check("/s/own صفحهٔ فروشندهٔ سایت را می‌دهد", (await fetch(BASE + "/s/own")).status === 200);
     const nfA = await page.goto(BASE + "/admin/nope"); check("مسیر ناموجود پنل ۴۰۴ است", nfA?.status() === 404);
 
     // جداسازی داده فروشنده: پنل فروشنده فقط مرسوله‌های خودش
@@ -287,7 +401,7 @@ async function keyboardDialog(page: Page, opener: string, name: string) {
     check("موبایل: منو با دکمه باز می‌شود (aria-expanded)", await page.evaluate(() => document.querySelector("[data-open-sidebar]")!.getAttribute("aria-expanded") === "true" && document.querySelector("#sidebar")!.getBoundingClientRect().right <= innerWidth + 1));
     await page.keyboard.press("Escape"); await new Promise((r) => setTimeout(r, 350));
     check("موبایل: Esc منو را می‌بندد", await page.evaluate(() => document.querySelector("#sidebar")!.getBoundingClientRect().left >= 389));
-  } finally { await browser.close(); srv.kill(); }
+  } finally { await browser.close(); srv.kill(); api.kill(); await db.drop(); }
 
   // ۱۰) بررسی ایستا: رنگ خام خارج از CSS بستهٔ طراحی نیست (DSN-01)
   const files: string[] = []; const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); } };

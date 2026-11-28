@@ -41,6 +41,11 @@ sub("const path=(r,q='')=>C.root+'/'+(r?r+'/':'')+'index.html'+(q?'?'+q:'')",
     "const path=(r,q='')=>{if(r&&r.startsWith('storefront/')){const n=r.slice(11),id=new URLSearchParams(q).get('id');if(n==='home')return '/';if(n==='product')return id?'/p/'+encodeURIComponent(id):'/category';if(n==='seller')return '/s/'+encodeURIComponent(id||'arman');if(n==='article')return id?'/blog/'+encodeURIComponent(id):'/blog';return '/'+n}return '/'+r+(q?'?'+q:'')}")
 sub("dataUrl||'images/'+", "dataUrl||'/kit/images/'+")
 sub("`images/${n}.jpg`", "`/kit/images/${n}.jpg`")
+# لینک «نمایش» فقط برای رکوردهایی که صفحهٔ فروشگاه دارند (شناسه‌های دادهٔ اولیه)؛ رکورد ساخته‌شدهٔ محلی ۴۰۴ نمی‌دهد
+sub("${row.image?link('نمایش','storefront/product',row.id,''):''}",
+    "${row.image?(SEED.products.some(x=>x.id===row.id)?link('نمایش','storefront/product',row.id,''):'<span class=\"small\" title=\"این محصول فقط در پنل ذخیره شده و تا اتصال داده‌های مشترک صفحهٔ فروشگاه ندارد.\">بدون صفحهٔ فروشگاه تا اتصال داده</span>'):''}")
+sub("${link('نمایش فروشگاه','storefront/seller',s.id,'btn secondary')}",
+    "${SEED.sellers.some(x=>x.id===s.id)?link('نمایش فروشگاه','storefront/seller',s.id,'btn secondary'):'<span class=\"small\" title=\"این فروشنده فقط در پنل ذخیره شده و تا اتصال داده‌های مشترک صفحهٔ فروشگاه ندارد.\">بدون صفحهٔ فروشگاه تا اتصال داده</span>'}")
 assert "'images/" not in js.replace("'/kit/images/", '') and '`images/' not in js
 open(pub + '/app.js', 'w', encoding='utf8').write(js)
 
