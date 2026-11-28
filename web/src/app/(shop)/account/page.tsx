@@ -1,4 +1,11 @@
-import type { Metadata } from "next";
-import { AccountHome } from "@/components/OrderViews";
-export const metadata: Metadata = { title: "حساب من", robots: { index: false, follow: false } };
-export default function Page() { return (<><h1>حساب من</h1><AccountHome /></>); }
+import { KitShell } from "@/kit/KitShell";
+import { AccountView } from "@/kit/AccountView";
+export const metadata = { title: "حساب من" };
+export default function Page() {
+  return (
+    <KitShell page="account">
+      <nav className="breadcrumbs" aria-label="مسیر صفحه"><a href="/">خانه</a><svg className="icon" aria-hidden="true"><use href="#i-chevron" /></svg><span aria-current="page">حساب من</span></nav>
+      <AccountView />
+    </KitShell>
+  );
+}

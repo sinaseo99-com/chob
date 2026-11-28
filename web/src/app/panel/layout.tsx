@@ -1,3 +1,11 @@
+import "@fontsource/vazirmatn/arabic-400.css";
+import "@fontsource/vazirmatn/arabic-700.css";
+import "@fontsource/vazirmatn/latin-400.css";
+import "@fontsource/vazirmatn/latin-700.css";
+import "@/styles/tokens.css";
+import "@/styles/base.css";
+import "@/styles/components.css";
+import "@/styles/admin.css";
 import type { Metadata } from "next";
 import { AdminShell, type MenuItem } from "@/components/admin/AdminShell";
 import { sellerOrderRows } from "@/lib/admin-data";

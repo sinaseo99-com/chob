@@ -40,14 +40,14 @@ const sub = (slug: string, qty: number, mode: SubOrder["mode"], payment: SubOrde
 };
 const mk = (id: string, createdAt: string, customer: string, city: string, subOrders: SubOrder[]): Order => ({ id, createdAt, customer, city, subOrders, isSample: true });
 export const orders: Order[] = [
-  mk("S-1001", "2026-11-20T08:30:00Z", "مشتری نمونه ۱", "تهران", [sub("kanapeh-seh-nafareh-nikan", 1, "full", "paid", "preparing", "not_shipped")]),
-  mk("S-1002", "2026-11-21T11:05:00Z", "مشتری نمونه ۲", "اصفهان", [sub("miz-nahar-khori-shesh-nafareh-gerdu", 1, "deposit", "deposit_paid", "new", "not_shipped"), sub("ketabkhaneh-panj-tabagheh-sade", 2, "full", "paid", "ready", "not_shipped")]),
-  mk("S-1003", "2026-11-22T15:45:00Z", "مشتری نمونه ۳", "شیراز", [sub("takht-khab-do-nafareh-baloot", 1, "full", "paid", "completed", "delivered")]),
-  mk("S-1004", "2026-11-23T09:10:00Z", "مشتری نمونه ۴", "تهران", [sub("kanapeh-seh-nafareh-nikan", 1, "full", "awaiting", "new", "not_shipped", "189000000")]),
-  mk("S-1005", "2026-11-23T18:20:00Z", "مشتری نمونه ۵", "مشهد", [sub("miz-jolo-mobli-gerd-baloot", 1, "full", "paid", "completed", "in_transit")]),
-  mk("S-1006", "2026-11-24T07:00:00Z", "مشتری نمونه ۶", "تبریز", [sub("takht-khab-do-nafareh-baloot", 1, "full", "failed", "cancelled", "not_shipped")]),
-  mk("S-1007", "2026-11-25T12:40:00Z", "مشتری نمونه ۷", "تهران", [sub("ketabkhaneh-panj-tabagheh-sade", 1, "full", "paid", "new", "not_shipped"), sub("sandali-choobi-rash-set-do-tayi", 1, "full", "paid", "new", "not_shipped")]),
-  mk("S-1008", "2026-11-26T10:15:00Z", "مشتری نمونه ۸", "کرج", [sub("miz-nahar-khori-shesh-nafareh-gerdu", 2, "deposit", "awaiting", "new", "not_shipped")]),
+  mk("S-1001", "2026-11-20T08:30:00Z", "مشتری نمونه ۱", "تهران", [sub("sofa-nava", 1, "full", "paid", "preparing", "not_shipped")]),
+  mk("S-1002", "2026-11-21T11:05:00Z", "مشتری نمونه ۲", "اصفهان", [sub("bed-vonis", 1, "deposit", "deposit_paid", "new", "not_shipped"), sub("bookshelf-sipa", 2, "full", "paid", "ready", "not_shipped")]),
+  mk("S-1003", "2026-11-22T15:45:00Z", "مشتری نمونه ۳", "شیراز", [sub("dining-mahoor", 1, "full", "paid", "completed", "delivered")]),
+  mk("S-1004", "2026-11-23T09:10:00Z", "مشتری نمونه ۴", "تهران", [sub("sofa-nava", 1, "full", "awaiting", "new", "not_shipped", "479000000")]),
+  mk("S-1005", "2026-11-23T18:20:00Z", "مشتری نمونه ۵", "مشهد", [sub("table-gardo", 1, "full", "paid", "completed", "in_transit")]),
+  mk("S-1006", "2026-11-24T07:00:00Z", "مشتری نمونه ۶", "تبریز", [sub("bed-vonis", 1, "full", "failed", "cancelled", "not_shipped")]),
+  mk("S-1007", "2026-11-25T12:40:00Z", "مشتری نمونه ۷", "تهران", [sub("bookshelf-sipa", 1, "full", "paid", "new", "not_shipped"), sub("drawer-nava", 1, "full", "paid", "new", "not_shipped")]),
+  mk("S-1008", "2026-11-26T10:15:00Z", "مشتری نمونه ۸", "کرج", [sub("console-ovin", 2, "deposit", "awaiting", "new", "not_shipped")]),
 ];
 
 const itemsRial = (s: SubOrder) => s.items.reduce((a, i) => a + BigInt(i.unitRial) * BigInt(i.qty), 0n);

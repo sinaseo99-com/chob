@@ -1,0 +1,18 @@
+import * as article from "./html/article";
+import * as article_category from "./html/article-category";
+import * as auth from "./html/auth";
+import * as author from "./html/author";
+import * as blog_home from "./html/blog-home";
+import * as cart from "./html/cart";
+import * as category from "./html/category";
+import * as checkout from "./html/checkout";
+import * as compare from "./html/compare";
+import * as footer from "./html/footer";
+import * as home from "./html/home";
+import * as mega_menu from "./html/mega-menu";
+import * as order from "./html/order";
+import * as payment_sandbox from "./html/payment-sandbox";
+import * as product from "./html/product";
+import * as search from "./html/search";
+import * as seller from "./html/seller";
+export { article, article_category, auth, author, blog_home, cart, category, checkout, compare, footer, home, mega_menu, order, payment_sandbox, product, search, seller };

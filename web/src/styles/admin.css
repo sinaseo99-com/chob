@@ -250,3 +250,7 @@ tr:hover .row-actions, tr:focus-within .row-actions { inline-size: auto; block-s
 .adm-menu a, .adm-sub a { border-radius: var(--radius-input); }
 .badge { border-radius: var(--radius-chip); }
 .notice { border-inline-start-width: 4px; }
+
+/* کارت‌های KPI با مبلغ‌های بلند در ۳۶۰px سرریز نکنند */
+.kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.kpi .v, .kpi .v * { overflow-wrap: anywhere; }
