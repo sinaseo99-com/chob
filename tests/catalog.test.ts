@@ -19,7 +19,7 @@ async function login(mobile: string) {
   expect(r.statusCode).toBe(200); return String(r.headers["set-cookie"]).split(";")[0]!;
 }
 let admin = "", arman = "", choob = "", c1 = "";
-const base = (o: Record<string, unknown> = {}) => ({ title: "محصول آزمایشی تازه", category: "sofa", price: "120000000", sku: "T-" + Math.random().toString(36).slice(2, 8).toUpperCase(), stock: 5, status: "draft", ...o });
+const base = (o: Record<string, unknown> = {}) => ({ title: "محصول آزمایشی تازه", category: "sofa", price: "120000000", sku: "T-" + Math.random().toString(36).slice(2, 8).toUpperCase(), onHand: 5, status: "draft", ...o });
 const pub = async () => (await call(app, "GET", "/api/catalog")).json();
 const n = async (sql: string, p: unknown[] = []) => Number((await db.pool.query<{ n: bigint }>(sql, p)).rows[0]!.n);
 
@@ -54,7 +54,7 @@ describe("کاتالوگ عمومی", () => {
 
 describe("چرخهٔ محصول: ایجاد، بازبینی، انتشار، ویرایش، ماندگاری", () => {
   it("فروشنده می‌سازد (انتشارِ مستقیم → در انتظار)، عمومی دیده نمی‌شود؛ مدیر منتشر می‌کند؛ ویرایش قیمت/موجودی پس از راه‌اندازی مجدد حفظ می‌شود", async () => {
-    const mk = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ title: "میز کنسول تازه", status: "published", price: "۲۵۰۰۰۰۰۰۰", sku: "ARM-NEW-1", stock: 7, seoSlug: undefined, slug: "console-taze" }) });
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ title: "میز کنسول تازه", status: "published", price: "۲۵۰۰۰۰۰۰۰", sku: "ARM-NEW-1", onHand: 7, seoSlug: undefined, slug: "console-taze" }) });
     expect(mk.statusCode, mk.body).toBe(201);
     const p = mk.json().product; expect(p).toMatchObject({ id: "console-taze", seller: "arman", status: "pending", price: "250000000", stock: 7, sku: "ARM-NEW-1", version: 1 });
     expect((await pub()).products.some((x: { id: string }) => x.id === "console-taze")).toBe(false);
@@ -68,7 +68,7 @@ describe("چرخهٔ محصول: ایجاد، بازبینی، انتشار، و
     const shown = (await pub()).products.find((x: { id: string }) => x.id === "console-taze"); expect(shown).toMatchObject({ price: "250000000", stock: 7, title: "میز کنسول تازه" });
     // فروشنده محصول منتشرشدهٔ خودش را ویرایش می‌کند: منتشرشده می‌ماند
     const cur = pubd.json().product;
-    const ed = await call(app, "PATCH", "/api/panel/products/console-taze", { cookie: arman, body: base({ title: "میز کنسول تازه", status: "published", price: "260000000", sku: "ARM-NEW-1", stock: 4, version: cur.version }) });
+    const ed = await call(app, "PATCH", "/api/panel/products/console-taze", { cookie: arman, body: base({ title: "میز کنسول تازه", status: "published", price: "260000000", sku: "ARM-NEW-1", onHand: 4, seenOnHand: 7, version: cur.version }) });
     expect(ed.statusCode, ed.body).toBe(200); expect(ed.json().product).toMatchObject({ status: "published", price: "260000000", stock: 4, version: cur.version + 1 });
     // «راه‌اندازی مجدد»: نمونهٔ API تازه روی همان دیتابیس همان را می‌بیند
     const app2 = buildServer(db.url, { env: { APP_ENV: "test", AUTH_SECRET: "c".repeat(40) } });
@@ -85,20 +85,20 @@ describe("چرخهٔ محصول: ایجاد، بازبینی، انتشار، و
     expect((await pub()).products.some((x: { id: string }) => x.id === "own-new")).toBe(true);
   });
   it("تنوع‌ها: افزودن، قیمت اختصاصی، حذف=غیرفعال؛ قیمت و موجودی عمومی از تنوع‌های فعال", async () => {
-    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", status: "published", slug: "var-prod", price: "100000000", sku: "V-0", stock: 2, variants: [{ name: "بزرگ", sku: "V-1", price: "90000000", stock: 3 }, { name: "کوچک", sku: "V-2", stock: 1 }] }) });
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", status: "published", slug: "var-prod", price: "100000000", sku: "V-0", onHand: 2, variants: [{ name: "بزرگ", sku: "V-1", price: "90000000", onHand: 3 }, { name: "کوچک", sku: "V-2", onHand: 1 }] }) });
     expect(mk.statusCode, mk.body).toBe(201); let p = mk.json().product;
     expect(p.variants.length).toBe(3);
     let s = (await pub()).products.find((x: { id: string }) => x.id === "var-prod"); expect(s).toMatchObject({ price: "90000000", stock: 6 });
     // حذف تنوع «بزرگ» از فرم → غیرفعال؛ قیمت پایه می‌شود
     const keep = p.variants.find((v: { sku: string }) => v.sku === "V-2");
-    const ed = await call(app, "PATCH", "/api/panel/products/var-prod", { cookie: admin, body: base({ status: "published", price: "100000000", sku: "V-0", stock: 2, version: p.version, variants: [{ id: keep.id, name: "کوچک", sku: "V-2", stock: 1 }] }) });
+    const ed = await call(app, "PATCH", "/api/panel/products/var-prod", { cookie: admin, body: base({ status: "published", price: "100000000", sku: "V-0", onHand: 2, seenOnHand: 2, version: p.version, variants: [{ id: keep.id, name: "کوچک", sku: "V-2", onHand: 1, seenOnHand: 1 }] }) });
     expect(ed.statusCode, ed.body).toBe(200); p = ed.json().product;
     expect(p.variants.find((v: { sku: string }) => v.sku === "V-1").status).toBe("disabled");
     s = (await pub()).products.find((x: { id: string }) => x.id === "var-prod"); expect(s).toMatchObject({ price: "100000000", stock: 3 });
     expect(s.variants.length).toBe(2);
     // شناسهٔ تنوع محصول دیگر → ۴۰۴ و چیزی تغییر نمی‌کند
     const other = (await call(app, "GET", "/api/panel/products/sofa-nava", { cookie: admin })).json().product.variants[0];
-    const bad = await call(app, "PATCH", "/api/panel/products/var-prod", { cookie: admin, body: base({ status: "published", price: "100000000", sku: "V-0", stock: 2, version: p.version, variants: [{ id: other.id, name: "x", sku: "V-X", stock: 1 }] }) });
+    const bad = await call(app, "PATCH", "/api/panel/products/var-prod", { cookie: admin, body: base({ status: "published", price: "100000000", sku: "V-0", onHand: 2, seenOnHand: 2, version: p.version, variants: [{ id: other.id, name: "x", sku: "V-X", onHand: 1, seenOnHand: 1 }] }) });
     expect(bad.statusCode).toBe(404);
   });
 });
@@ -150,18 +150,18 @@ describe("اعتبارسنجی ورودی (سرور مرجع است)", () => {
     const ok = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ price: "۱۲۳۴۵۶۷۸۹" }) }); expect(ok.statusCode).toBe(201); expect(ok.json().product.price).toBe("123456789");
   });
   it("فیلدهای نامعتبر: عنوان کوتاه، SKU، موجودی، ابعاد، تصویر dataURL، دسته، اضافه", async () => {
-    const bad: Record<string, unknown>[] = [{ title: "ab" }, { sku: "bad sku!" }, { sku: "" }, { stock: -1 }, { stock: 1.5 }, { stock: 1000001 }, { width: -3 }, { image: "data:image/png;base64,AAAA" }, { image: "../etc/passwd" }, { category: "no-cat" }, { status: "live" }, { slug: "Bad Slug" }, { extra: 1 }, { variants: [{ name: "x", sku: "A", stock: 1, price: "0" }] }];
+    const bad: Record<string, unknown>[] = [{ title: "ab" }, { sku: "bad sku!" }, { sku: "" }, { onHand: -1 }, { onHand: 1.5 }, { onHand: 1000001 }, { width: -3 }, { image: "data:image/png;base64,AAAA" }, { image: "../etc/passwd" }, { category: "no-cat" }, { status: "live" }, { slug: "Bad Slug" }, { extra: 1 }, { variants: [{ name: "x", sku: "A", stock: 1, price: "0" }] }];
     for (const b of bad) { const r = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base(b) }); expect(r.statusCode, JSON.stringify(b)).toBe(400); expect(r.body).not.toMatch(/at |\.ts|sql/i); }
   });
   it("SKU در محدودهٔ فروشنده یکتاست (در فروشندگان مختلف مجاز)", async () => {
     const a = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "DUP-1" }) }); expect(a.statusCode).toBe(201);
     const same = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "DUP-1" }) }); expect(same.statusCode).toBe(409); expect(same.json().error.field).toBe("sku");
-    const inReq = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "DUP-2", variants: [{ name: "a", sku: "DUP-2", stock: 1 }] }) }); expect(inReq.statusCode).toBe(409);
+    const inReq = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "DUP-2", variants: [{ name: "a", sku: "DUP-2", onHand: 1 }] }) }); expect(inReq.statusCode).toBe(409);
     const other = await call(app, "POST", "/api/panel/products", { cookie: choob, body: base({ sku: "DUP-1" }) }); expect(other.statusCode).toBe(201);
   });
   it("شکست ساخت به‌صورت اتمی برگشت می‌خورد: نه محصول نیمه‌کاره، نه موجودی یتیم", async () => {
     const before = [await n("SELECT COUNT(*) AS n FROM catalog_products"), await n("SELECT COUNT(*) AS n FROM catalog_variants"), await n("SELECT COUNT(*) AS n FROM inventory_stock")];
-    const r = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "ATOM-1", variants: [{ name: "الف", sku: "KH-101", stock: 1 }] }) }); // KH-101 قبلاً برای آرام هست
+    const r = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "ATOM-1", variants: [{ name: "الف", sku: "KH-101", onHand: 1 }] }) }); // KH-101 قبلاً برای آرام هست
     expect(r.statusCode).toBe(409);
     expect([await n("SELECT COUNT(*) AS n FROM catalog_products"), await n("SELECT COUNT(*) AS n FROM catalog_variants"), await n("SELECT COUNT(*) AS n FROM inventory_stock")]).toEqual(before);
   });
@@ -179,14 +179,14 @@ describe("هم‌زمانی", () => {
   });
   it("دو ویرایش هم‌زمان با یک نسخه: دقیقاً یکی موفق، دیگری ۴۰۹", async () => {
     const p = (await call(app, "GET", "/api/panel/products/sofa-ava", { cookie: arman })).json().product;
-    const mk = (price: string) => call(app, "PATCH", "/api/panel/products/sofa-ava", { cookie: arman, body: base({ title: p.title, status: "published", price, sku: p.sku, stock: p.stock, version: p.version }) });
+    const mk = (price: string) => call(app, "PATCH", "/api/panel/products/sofa-ava", { cookie: arman, body: base({ title: p.title, status: "published", price, sku: p.sku, onHand: p.baseOnHand, seenOnHand: p.baseOnHand, version: p.version }) });
     const rs = await Promise.all([mk("111000000"), mk("222000000"), mk("333000000"), mk("444000000")]);
     expect(rs.map((r) => r.statusCode).sort()).toEqual([200, 409, 409, 409]);
     const final = (await call(app, "GET", "/api/panel/products/sofa-ava", { cookie: arman })).json().product;
     expect(final.version).toBe(p.version + 1); expect(["111000000", "222000000", "333000000", "444000000"]).toContain(final.price);
   });
   it("۲۰ کاهش هم‌زمان یک‌تایی از موجودی ۱۰: دقیقاً ۱۰ موفق و موجودی صفر (منفی نمی‌شود)", async () => {
-    const mk = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "STK-1", stock: 10, slug: "stock-prod", status: "draft" }) }); expect(mk.statusCode).toBe(201);
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: arman, body: base({ sku: "STK-1", onHand: 10, slug: "stock-prod", status: "draft" }) }); expect(mk.statusCode).toBe(201);
     const rs = await Promise.all(Array.from({ length: 20 }, () => call(app, "POST", "/api/panel/products/stock-prod/stock", { cookie: arman, body: { sku: "STK-1", delta: -1, reason: "فروش دستی" } })));
     expect(rs.filter((r) => r.statusCode === 200).length).toBe(10); expect(rs.filter((r) => r.statusCode === 409).length).toBe(10);
     const row = (await db.pool.query<{ on_hand: number }>("SELECT i.on_hand FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = 'STK-1'")).rows[0]!; expect(row.on_hand).toBe(0);
@@ -197,7 +197,7 @@ describe("هم‌زمانی", () => {
 describe("هستهٔ موجودی: رزرو/آزادسازی/خروج و قیدها", () => {
   let vid = "";
   beforeAll(async () => {
-    const mk = await call(app, "POST", "/api/panel/products", { cookie: choob, body: base({ sku: "RSV-1", stock: 10, slug: "reserve-prod" }) });
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: choob, body: base({ sku: "RSV-1", onHand: 10, slug: "reserve-prod" }) });
     vid = mk.json().product.variants[0].id;
   });
   const q = () => db.pool;
@@ -209,7 +209,7 @@ describe("هستهٔ موجودی: رزرو/آزادسازی/خروج و قید�
   it("کاهش موجودی به کمتر از رزرو ۴۰۹ است؛ از طریق فرم محصول هم", async () => {
     const r = await call(app, "POST", "/api/panel/products/reserve-prod/stock", { cookie: choob, body: { sku: "RSV-1", delta: -1 } }); expect(r.statusCode).toBe(409);
     const p = (await call(app, "GET", "/api/panel/products/reserve-prod", { cookie: choob })).json().product;
-    const ed = await call(app, "PATCH", "/api/panel/products/reserve-prod", { cookie: choob, body: base({ title: p.title, sku: "RSV-1", stock: 5, version: p.version }) });
+    const ed = await call(app, "PATCH", "/api/panel/products/reserve-prod", { cookie: choob, body: base({ title: p.title, sku: "RSV-1", onHand: 5, seenOnHand: 10, version: p.version }) });
     expect(ed.statusCode).toBe(409); expect(ed.json().error.code).toBe("stock_conflict");
     expect(p.stock).toBe(0); // موجودی آزاد = موجود − رزرو
   });
@@ -231,5 +231,94 @@ describe("هستهٔ موجودی: رزرو/آزادسازی/خروج و قید�
     await expect(q().query("UPDATE inventory_stock SET on_hand = 1000001 WHERE variant_id = $1", [vid])).rejects.toThrow();
     await expect(q().query("UPDATE catalog_products SET price_rial = 0 WHERE slug = 'sofa-nava'")).rejects.toThrow();
     await expect(q().query("UPDATE catalog_products SET status = 'live' WHERE slug = 'sofa-nava'")).rejects.toThrow();
+  });
+});
+
+
+describe("ذخیرهٔ فرم قدیمی و ذخیرهٔ بدون تغییر (موارد ۲، ۳ و ۵)", () => {
+  type Dto = Record<string, any>;
+  const get = async (slug: string, cookie = admin) => (await call(app, "GET", `/api/panel/products/${slug}`, { cookie })).json().product as Dto;
+  /** همان کاری که فرم بدون تغییر می‌کند: مقادیر نمایش‌داده‌شده را عیناً برمی‌گرداند. */
+  const echo = (p: Dto, over: Dto = {}) => ({ title: p.title, category: p.category, status: p.status, price: p.basePrice, sku: p.sku, onHand: p.baseOnHand, seenOnHand: p.baseOnHand, image: p.image, gallery: p.gallery, material: p.material, color: p.color, style: p.style, width: p.width, height: p.height, depth: p.depth, ready: p.ready, description: p.description, seoTitle: p.seoTitle, seoDescription: p.seoDescription, seoKeyword: p.seoKeyword, extra: p.extra, version: p.version,
+    variants: p.variants.filter((v: Dto) => !v.isDefault && v.status === "active").map((v: Dto) => ({ id: v.id, name: v.name, sku: v.sku, price: v.price, onHand: v.onHand, seenOnHand: v.onHand })), ...over });
+  const onHandOf = async (sku: string) => (await db.pool.query<{ on_hand: number }>("SELECT i.on_hand FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [sku])).rows[0]!.on_hand;
+
+  it("فرم قدیمی (موجودی ۱۰) پس از تعدیل مستقل به ۸: ویرایش عنوان/قیمت موجودی را به ۱۰ برنمی‌گرداند", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "stale-form", sku: "STALE-1", onHand: 10, status: "published" }) }); expect(mk.statusCode, mk.body).toBe(201);
+    const old = await get("stale-form"); // فرمی که با ۱۰ باز شده
+    expect((await call(app, "POST", "/api/panel/products/stale-form/stock", { cookie: admin, body: { sku: "STALE-1", delta: -2, reason: "فروش حضوری" } })).statusCode).toBe(200);
+    const ed = await call(app, "PATCH", "/api/panel/products/stale-form", { cookie: admin, body: echo(old, { title: "عنوان ویرایش‌شده از فرم قدیمی", price: "130000000", version: (await get("stale-form")).version }) });
+    expect(ed.statusCode, ed.body).toBe(200);
+    expect(await onHandOf("STALE-1")).toBe(8); // تغییر مستقل حفظ شد
+    expect(ed.json().product).toMatchObject({ title: "عنوان ویرایش‌شده از فرم قدیمی", price: "130000000", baseOnHand: 8 });
+  });
+  it("فرم قدیمی که خودش موجودی را عوض می‌کند: ۴۰۹ و موجودی دست‌نخورده", async () => {
+    const old = await get("stale-form"); // ۸
+    await call(app, "POST", "/api/panel/products/stale-form/stock", { cookie: admin, body: { sku: "STALE-1", delta: -1 } }); // → ۷
+    const ed = await call(app, "PATCH", "/api/panel/products/stale-form", { cookie: admin, body: echo(old, { onHand: 12, version: (await get("stale-form")).version }) });
+    expect(ed.statusCode).toBe(409); expect(ed.json().error.code).toBe("stock_conflict");
+    expect(await onHandOf("STALE-1")).toBe(7);
+  });
+  it("تعدیل هم‌زمان با ذخیرهٔ فرم: هر دو اثر یا ۴۰۹؛ هرگز بازنویسی بی‌صدا", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "race-form", sku: "RACE-1", onHand: 20 }) }); expect(mk.statusCode).toBe(201);
+    const old = await get("race-form");
+    const [a, b] = await Promise.all([
+      call(app, "POST", "/api/panel/products/race-form/stock", { cookie: admin, body: { sku: "RACE-1", delta: -5 } }),
+      call(app, "PATCH", "/api/panel/products/race-form", { cookie: admin, body: echo(old, { title: "عنوان هم‌زمان", onHand: 20 }) }),
+    ]);
+    expect(a.statusCode).toBe(200); expect([200, 409]).toContain(b.statusCode);
+    expect(await onHandOf("RACE-1")).toBe(15); // کم‌شدن ۵ تایی هرگز گم نمی‌شود
+  });
+  it("فیلد seenOnHand برای ویرایش لازم است (نبودنش ۴۰۰)", async () => {
+    const p = await get("stale-form"); const body = echo(p) as Dto; delete body.seenOnHand;
+    const r = await call(app, "PATCH", "/api/panel/products/stale-form", { cookie: admin, body }); expect(r.statusCode).toBe(400);
+  });
+  it("onHand/reserved/available جدا هستند؛ ذخیرهٔ بدون تغییر با رزرو غیرصفر موجودی فیزیکی را کم نمی‌کند (محصول ساده)", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "res-simple", sku: "RS-1", onHand: 10, status: "published" }) }); expect(mk.statusCode).toBe(201);
+    const vid = mk.json().product.variants[0].id;
+    await tx(db.pool, (c) => stock.reserve(c, vid, 3, { ref: "order:t" }));
+    const p = await get("res-simple");
+    expect(p).toMatchObject({ baseOnHand: 10, baseReserved: 3, baseAvailable: 7, onHand: 10, reserved: 3, available: 7, stock: 7 });
+    expect(p.variants[0]).toMatchObject({ onHand: 10, reserved: 3, available: 7 });
+    const ed = await call(app, "PATCH", "/api/panel/products/res-simple", { cookie: admin, body: echo(p) }); expect(ed.statusCode, ed.body).toBe(200);
+    expect(await onHandOf("RS-1")).toBe(10);
+    expect((await db.pool.query("SELECT reserved FROM inventory_stock WHERE variant_id = $1", [vid])).rows[0].reserved).toBe(3);
+  });
+  it("ذخیرهٔ بدون تغییر با رزرو غیرصفر برای تنوع‌ها: موجودی فیزیکی همه حفظ می‌شود", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "res-var", sku: "RV-0", onHand: 4, status: "published", variants: [{ name: "الف", sku: "RV-1", onHand: 9 }, { name: "ب", sku: "RV-2", onHand: 6, price: "99000000" }] }) }); expect(mk.statusCode, mk.body).toBe(201);
+    const vs = mk.json().product.variants as Dto[];
+    await tx(db.pool, async (c) => { await stock.reserve(c, vs.find((v) => v.sku === "RV-1")!.id, 4, { ref: "order:1" }); await stock.reserve(c, vs.find((v) => v.sku === "RV-0")!.id, 1, { ref: "order:2" }); });
+    const p = await get("res-var");
+    expect(p).toMatchObject({ onHand: 19, reserved: 5, available: 14, baseOnHand: 4, baseReserved: 1, baseAvailable: 3 });
+    const ed = await call(app, "PATCH", "/api/panel/products/res-var", { cookie: admin, body: echo(p) }); expect(ed.statusCode, ed.body).toBe(200);
+    expect([await onHandOf("RV-0"), await onHandOf("RV-1"), await onHandOf("RV-2")]).toEqual([4, 9, 6]);
+  });
+  it("باز کردن محصول موجود و ذخیرهٔ بدون تغییر: گالری، سبک، تنوع‌ها و فیلدهای دیگر حفظ می‌شود", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "keep-all", sku: "KA-0", onHand: 3, status: "published", style: "classic", gallery: ["cream-sofa", "oak-table", "walnut-bed"], image: "cream-sofa", material: "چوب راش", color: "گردویی", width: 120, height: 75, depth: 60, ready: false, description: "توضیح کامل محصول", seoTitle: "عنوان سئو", seoDescription: "توضیح سئو", seoKeyword: "کلید", extra: { warranty: "24", excerpt: "خلاصه", noindex: true }, variants: [{ name: "الف", sku: "KA-1", onHand: 2, price: "90000000" }] }) });
+    expect(mk.statusCode, mk.body).toBe(201);
+    const before = await get("keep-all");
+    expect(before).toMatchObject({ style: "classic", gallery: ["cream-sofa", "oak-table", "walnut-bed"] });
+    const ed = await call(app, "PATCH", "/api/panel/products/keep-all", { cookie: admin, body: echo(before) }); expect(ed.statusCode, ed.body).toBe(200);
+    const after = await get("keep-all");
+    const strip = ({ version, updatedAt, ...r }: Dto) => r;
+    expect(strip(after)).toEqual(strip(before));
+    expect(after.version).toBe(before.version + 1);
+  });
+});
+
+describe("PUT موجودی با مقدار دیده‌شده و محرمانگی کاتالوگ عمومی", () => {
+  it("PUT: موفق با مقدار دیده‌شدهٔ درست؛ ۴۰۹ با مقدار کهنه؛ رقابت دو PUT هم‌مقدار: فقط یکی", async () => {
+    const mk = await call(app, "POST", "/api/panel/products", { cookie: admin, body: base({ seller: "choob", slug: "put-stock", sku: "PUT-1", onHand: 10, status: "published" }) }); expect(mk.statusCode).toBe(201);
+    const put = (onHand: number, seenOnHand: number) => call(app, "PUT", "/api/panel/products/put-stock/stock", { cookie: admin, body: { sku: "PUT-1", onHand, seenOnHand } });
+    expect((await put(8, 10)).statusCode).toBe(200);
+    const stale = await put(15, 10); expect(stale.statusCode).toBe(409); expect(stale.json().error.code).toBe("stock_conflict");
+    const rs = await Promise.all([put(3, 8), put(4, 8), put(5, 8), put(6, 8)]);
+    expect(rs.map((r) => r.statusCode).sort()).toEqual([200, 409, 409, 409]);
+  });
+  it("کاتالوگ عمومی onHand/reserved را بیرون نمی‌دهد؛ فقط موجودی قابل فروش", async () => {
+    const pubJson = (await call(app, "GET", "/api/catalog")).json();
+    const x = pubJson.products.find((p: { id: string }) => p.id === "put-stock");
+    expect(x).toBeTruthy(); expect(x).not.toHaveProperty("onHand"); expect(x).not.toHaveProperty("reserved"); expect(x).not.toHaveProperty("baseOnHand");
+    expect(JSON.stringify(pubJson)).not.toMatch(/"onHand"|"reserved"/);
   });
 });

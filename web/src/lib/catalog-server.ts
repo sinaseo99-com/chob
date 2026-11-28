@@ -3,7 +3,7 @@ import { kitArticles, kitAuthor, type KitProduct, type KitSeller } from "@/kit/c
 
 /** منبع واحد کاتالوگ فروشگاه: همان API/دیتابیسی که پنل‌ها روی آن می‌نویسند. هیچ کاتالوگ ایستا برای محصول/فروشنده باقی نیست. */
 export const API_ORIGIN = process.env.API_ORIGIN ?? `http://127.0.0.1:${process.env.API_PORT ?? "4000"}`;
-export type PubProduct = KitProduct & { variants?: { name: string; sku: string; price: string | null; stock: number }[] };
+export type PubProduct = KitProduct & { description?: string; seoTitle?: string; seoDescription?: string; extra?: Record<string, string | boolean>; variants?: { name: string; sku: string; price: string | null; stock: number }[] };
 export interface Catalog { products: PubProduct[]; sellers: KitSeller[]; categories: { slug: string; title: string }[] }
 
 export async function fetchCatalog(): Promise<Catalog> {

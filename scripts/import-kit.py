@@ -106,6 +106,10 @@ sub("if(b.id==='resend-code'){startOTPCountdown();toast('کد آزمایشی آ�
 sub("function startOTPCountdown(){", "let devHint='';async function apiPost(url,body){try{const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-requested-with':'khanehara'},credentials:'same-origin',body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));return res.ok?{ok:true,data}:{ok:false,message:(data.error&&data.error.message)||'خطای ارتباط با سرور؛ دوباره تلاش کن.'}}catch{return{ok:false,message:'ارتباط با سرور برقرار نشد.'}}}function startOTPCountdown(){", 1)
 sub("if(b.hasAttribute('data-logout')){save('user',null);location.href=path('auth')}",
     "if(b.hasAttribute('data-logout')){fetch('/api/auth/logout',{method:'POST',headers:{'x-requested-with':'khanehara'},credentials:'same-origin'}).finally(()=>{save('user',null);location.href=path('auth')})}", 1)
+
+# صفحهٔ محصول: توضیح ذخیره‌شده و مشخصات عمومی (فقط textContent، بدون innerHTML)
+sub("const categoryCell=$('#p-specs td');",
+    "const dr=$('#p-description');if(dr&&p.description&&p.description.trim()){const h=$('h2',dr);[...dr.querySelectorAll('p,h3')].forEach(x=>x.remove());let at=h;p.description.split(/\\n+/).map(x=>x.trim()).filter(Boolean).forEach(t=>{const el=document.createElement('p');el.textContent=t;at.after(el);at=el});if(h)h.textContent='درباره این محصول'}const ex=p.extra||{},sp=$('#p-specs tbody');if(sp){const setRow=(label,val)=>{if(!val)return;const th=[...sp.querySelectorAll('th')].find(x=>x.textContent.trim()===label);let td=th&&th.nextElementSibling;if(!td){const tr=document.createElement('tr'),h=document.createElement('th');h.scope='row';h.textContent=label;td=document.createElement('td');tr.append(h,td);sp.append(tr)}td.textContent=val};setRow('اقلام همراه',ex.included);setRow('حمل و نصب',ex.installation);setRow('ضمانت',ex.warranty?(/^\\d+$/.test(ex.warranty)?fa(ex.warranty)+' ماه':ex.warranty):'');setRow('زمان تحویل',ex.leadTime);setRow('وزن',ex.weight);setRow('چوب',ex.wood);setRow('پارچه',ex.fabric);setRow('ظرفیت',ex.capacity)}const categoryCell=$('#p-specs td');", 1)
 open(pub + '/app.js', 'w', encoding='utf8').write(js)
 # نکتهٔ کد ثابت در صفحهٔ ورود نباید در محیط واقعی دیده شود؛ متن عمومی می‌شود و کد ثابت فقط با اعلام سرور dev (toast) نشان داده می‌شود.
 _a = os.path.join(htmldir, 'auth.ts'); _t = open(_a, encoding='utf8').read()
@@ -114,3 +118,7 @@ for old, new in [("کد آزمایشی این بسته: <strong>۱۲۳۴۵</stro
     assert old in _t, old; _t = _t.replace(old, new)
 open(_a, 'w', encoding='utf8').write(_t)
 print('ok', len(seen), 'عکس،', len(meta), 'صفحه')
+
+# ایمن‌سازی خروجی (XSS) به‌عنوان آخرین مرحله
+import subprocess
+subprocess.check_call([sys.executable, os.path.join(root, 'scripts', 'harden-output.py')])

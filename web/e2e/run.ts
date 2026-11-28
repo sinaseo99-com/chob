@@ -78,7 +78,7 @@ async function loginCookie(mobile: string): Promise<string> {
   const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-gpu"] });
   try {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
-    const page = await browser.newPage(); await page.evaluateOnNewDocument("window.__name = (f) => f"); mkdirSync("e2e/out", { recursive: true });
+    const page = await browser.newPage(); const pageErrs: string[] = []; page.on("pageerror", (e) => pageErrs.push(String(e).slice(0, 200))); page.on("response", async (r) => { if (r.request().method() !== "GET" && r.url().includes("/api/panel/")) pageErrs.push(r.request().method() + " " + r.url().replace(BASE, "") + " → " + r.status() + " " + (await r.text().catch(() => "")).slice(0, 220)); }); await page.evaluateOnNewDocument("window.__name = (f) => f"); mkdirSync("e2e/out", { recursive: true });
 
     // نشست واقعی برای هر نقش؛ goto بر اساس مسیر کوکی درست (یا هیچ) می‌گذارد تا صفحه‌های عمومی بی‌ورود دیده شوند
     const sessions = { admin: await loginCookie(SM.admin), seller: await loginCookie(SM.armanOwner), customer: await loginCookie(SM.customer1) };
@@ -400,7 +400,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("ردیف پیش‌نویس: بدون لینک ۴۰۴ و با توضیح «در فروشگاه نیست»", !draftRow.a && draftRow.txt.includes("در فروشگاه نیست"), draftRow.txt.slice(0, 100));
     // ۴) ویرایش با نسخهٔ قدیمی: ۴۰۹ و پیام روشن
     const cur = (await api("admin", "GET", "/panel/products/e2e-table-1")).json.product;
-    const stale = await api("admin", "PATCH", "/panel/products/e2e-table-1", { title: cur.title, category: cur.category, status: "draft", price: "1500000", sku: cur.sku, stock: 3, version: cur.version - 1 });
+    const stale = await api("admin", "PATCH", "/panel/products/e2e-table-1", { title: cur.title, category: cur.category, status: "draft", price: "1500000", sku: cur.sku, onHand: 3, seenOnHand: 3, version: cur.version - 1 });
     check("نسخهٔ قدیمی ویرایش رد می‌شود (۴۰۹) و قیمت تغییر نمی‌کند", stale.status === 409 && (await api("admin", "GET", "/panel/products/e2e-table-1")).json.product.price !== "1500000");
 
     // ۵) فروشنده: ساخت از پنل خودش؛ انتشار مستقیم ممکن نیست؛ جدایی از فروشندهٔ دیگر
@@ -409,7 +409,7 @@ async function loginCookie(mobile: string): Promise<string> {
     await saveForm();
     await page.waitForFunction(() => location.pathname.endsWith("/panel/products/edit") && location.search.includes("id="), { timeout: 8000 }).catch(() => {});
     let spd = (await api("seller", "GET", "/panel/products/e2e-console-1")).json.product;
-    const reqPub = await api("seller", "PATCH", "/panel/products/e2e-console-1", { title: spd.title, category: spd.category, status: "published", price: spd.basePrice, sku: spd.sku, stock: 4, version: spd.version });
+    const reqPub = await api("seller", "PATCH", "/panel/products/e2e-console-1", { title: spd.title, category: spd.category, status: "published", price: spd.basePrice, sku: spd.sku, onHand: 4, seenOnHand: 4, version: spd.version });
     if (reqPub.status === 200) spd = reqPub.json.product;
     check("فروشنده: محصول برای فروشندهٔ خودش با وضعیت «در انتظار» ساخته می‌شود و در فروشگاه نیست", !!spd && spd.seller === "arman" && spd.status === "pending" && (await storeHas("e2e-console-1")) === 404, JSON.stringify({ s: spd?.seller, st: spd?.status }));
     check("فروشنده لیست پنل خودش را می‌بیند و فقط محصولات خودش", (await api("seller", "GET", "/panel/bootstrap")).json.products.every((x: { seller: string }) => x.seller === "arman"));
@@ -437,6 +437,100 @@ async function loginCookie(mobile: string): Promise<string> {
     const links = await page.evaluate(() => [...new Set([...document.querySelectorAll('main a[href^="/p/"]')].map((a) => a.getAttribute("href")!))]);
     const codes = await Promise.all(links.map(async (l) => (await fetch(BASE + l)).status));
     check("همهٔ لینک‌های «نمایش» محصول به صفحهٔ موجود فروشگاه می‌روند (۲۰۰)", links.length >= 3 && codes.every((c) => c === 200), JSON.stringify(codes));
+
+    // ───── ایمنی خروجی: XSS ذخیره‌شده در عنوان/متریال/رنگ/توضیح محصول و نام فروشنده ─────
+    const EVIL_T = '"><img src=x onerror="window.__xss=1">محصول <b>خطرناک</b> & «نقل»';
+    const EVIL_S = '<svg onload="window.__xss=2"> فروشگاه <script>window.__xss=3</script> & co';
+    const mkEvil = await api("admin", "POST", "/panel/products", { title: EVIL_T, category: "sofa", status: "published", price: "1000000", sku: "XSS-1", onHand: 3, slug: "xss-prod", seller: "arman", material: '<i onclick="window.__xss=5">چوب</i>', color: '"><u>قرمز</u>', description: "<script>window.__xss=4</script>متن\nخط دوم <img src=y onerror=window.__xss=6>", extra: { included: "<img src=z onerror=window.__xss=7>", warranty: "24" } });
+    check("ساخت محصول با عنوان/فیلدهای HTML‌دار پذیرفته می‌شود (داده، نه کد)", mkEvil.status === 201, JSON.stringify(mkEvil.json).slice(0, 160));
+    await db.pool.query("UPDATE sellers_sellers SET name = $1 WHERE slug = 'arman'", [EVIL_S]);
+    const BADRE = /<img\s+src=["']?[xyz]["']?[\s>\/]|<svg\s+onload|<script>window\.__xss|<i\s+onclick|<u>قرمز|<b>خطرناک/;
+    const bad = (h: string) => BADRE.test(h);
+    for (const u of ["/p/xss-prod", "/category", "/s/arman", "/", "/search?q=xss"]) { const h = await (await fetch(BASE + u)).text(); { const m = h.match(BADRE); check(`HTML اولیهٔ سرور ${u}: هیچ عنصر/رویداد تزریق‌شده‌ای نیست`, !bad(h), m ? h.slice(Math.max(0, (m.index ?? 0) - 80), (m.index ?? 0) + 160) : ""); } }
+    const probe = () => page.evaluate(() => ({ x: (window as unknown as { __xss?: number }).__xss ?? null, el: !!document.querySelector('img[src="x"],img[src="y"],img[src="z"],svg[onload],i[onclick],main u,[data-product-detail] b') }));
+    const clean = async (label: string) => { const r = await probe(); check(`مرورگر ${label}: بدون اجرای اسکریپت و بدون عنصر تزریقی`, r.x === null && !r.el, JSON.stringify(r)); };
+    const go = async (u: string) => { await page.goto(BASE + u, { waitUntil: "networkidle0" }); if (/^\/(admin|panel)/.test(u)) await page.waitForSelector("body[data-ready=true]", { timeout: 8000 }); await new Promise((r) => setTimeout(r, 150)); };
+    await go("/p/xss-prod");
+    await clean("/p/xss-prod");
+    check("عنوان محصول در صفحه عیناً به‌صورت متن دیده می‌شود", await page.evaluate((t) => document.querySelector("h1")?.textContent === t, EVIL_T));
+    check("نام فروشندهٔ دست‌کاری‌شده عیناً به‌صورت متن در پیشنهاد فروشنده دیده می‌شود", await page.evaluate((t) => [...document.querySelectorAll("#seller-offers h3")].some((h) => h.textContent === t), EVIL_S));
+    check("aria-label گالری عنوان را فقط به‌صورت متن دارد", await page.evaluate((t) => [...document.querySelectorAll("[data-gallery]")].every((b) => (b.getAttribute("aria-label") ?? "").includes(t)) && !document.querySelector("[data-gallery] ~ img[src=x]"), EVIL_T));
+    await page.click("[data-add-current]").catch(() => {}); await page.click("[data-compare-current]").catch(() => {}); await new Promise((r) => setTimeout(r, 300));
+    for (const u of ["/category", "/s/arman", "/", "/search?q=xss", "/compare", "/cart", "/checkout"]) { await go(u); await clean(u); }
+    for (const u of ["/admin", "/admin/products", "/admin/products/edit?id=xss-prod", "/admin/sellers", "/admin/sellers/detail?id=arman", "/admin/products/categories", "/panel", "/panel/products", "/panel/inventory", "/panel/orders", "/panel/profile"]) { await go(u); await clean(u); }
+    await db.pool.query("UPDATE sellers_sellers SET name = 'مبلمان آرام' WHERE slug = 'arman'");
+    await api("admin", "POST", "/panel/products/xss-prod/status", { status: "archived", version: (await api("admin", "GET", "/panel/products/xss-prod")).json.product.version });
+
+    // ───── فرم قدیمی باز، موجودی مستقل تغییر می‌کند، ذخیرهٔ عنوان نباید موجودی را برگرداند (از رابط) ─────
+    const adminProduct = async (slug: string) => (await api("admin", "GET", "/panel/products/" + slug)).json.product as any;
+    const onHandDb = async (sku: string) => Number((await db.pool.query("SELECT i.on_hand FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [sku])).rows[0]!.on_hand);
+    const mk1 = await api("admin", "POST", "/panel/products", { title: "محصول فرم قدیمی", category: "sofa", status: "published", price: "5000000", sku: "STALE-UI", onHand: 10, slug: "stale-ui", seller: "choob", width: 100, height: 70, depth: 50, material: "چوب راش", color: "گردویی" });
+    check("محصول آزمایشی فرم قدیمی ساخته شد", mk1.status === 201);
+    await ready("/admin/products/edit?id=stale-ui");
+    check("فرم با موجودی فیزیکی ۱۰ باز می‌شود", (await getF("stock")) === "10");
+    await api("admin", "POST", "/panel/products/stale-ui/stock", { sku: "STALE-UI", delta: -2, reason: "e2e" });
+    await setF("title", "عنوان تازه از فرم قدیمی"); await setF("price", "5500000"); await saveForm();
+    check("ذخیرهٔ عنوان/قیمت از فرم قدیمی موجودی مستقل ۸ را به ۱۰ برنمی‌گرداند", (await onHandDb("STALE-UI")) === 8 && (await adminProduct("stale-ui")).title === "عنوان تازه از فرم قدیمی", JSON.stringify({ oh: await onHandDb("STALE-UI"), t: (await adminProduct("stale-ui")).title, toast: await page.evaluate(() => document.querySelector(".toast")?.textContent ?? document.querySelector(".field-error:not(:empty)")?.textContent ?? ""), stockField: await getF("stock"), invalid: await page.evaluate(() => [...document.querySelectorAll("#editor-form :invalid, #editor-form [aria-invalid=true]")].map((e) => (e as HTMLInputElement).name + "=" + (e as HTMLInputElement).value + "|" + ((e as HTMLInputElement).validationMessage || "")).concat([...document.querySelectorAll(".field-error")].map((e) => e.textContent ?? "").filter(Boolean))), errs: pageErrs.slice(-1) }));
+    check("پس از ذخیره، فیلد موجودی ۸ (مقدار واقعی سرور) را نشان می‌دهد", (await getF("stock")) === "8");
+    await api("admin", "POST", "/panel/products/stale-ui/stock", { sku: "STALE-UI", delta: -1, reason: "e2e" });
+    await setF("stock", "20"); await saveForm();
+    check("تغییر موجودی از فرم کهنه رد می‌شود (۴۰۹) و موجودی ۷ دست‌نخورده می‌ماند", (await onHandDb("STALE-UI")) === 7 && (await page.evaluate(() => document.body.innerText.includes("تغییر کرده"))));
+    // رزرو غیرصفر: ذخیرهٔ بدون تغییر از رابط، موجودی فیزیکی را کم نکند
+    const vrow = (await db.pool.query("SELECT id FROM catalog_variants WHERE sku = 'STALE-UI'")).rows[0]!;
+    await db.pool.query("UPDATE inventory_stock SET reserved = 3 WHERE variant_id = $1", [vrow.id]);
+    await ready("/admin/products/edit?id=stale-ui");
+    check("فرم موجودی فیزیکی (۷) را نشان می‌دهد نه «قابل فروش» (۴) با رزرو ۳", (await getF("stock")) === "7");
+    await saveForm();
+    check("ذخیرهٔ بدون تغییر با رزرو ۳: موجودی فیزیکی ۷ می‌ماند", (await onHandDb("STALE-UI")) === 7);
+
+    // ───── ذخیرهٔ بدون تغییر: گالری، سبک، تنوع و فیلدهای دیگر حفظ شوند ─────
+    const mk2 = await api("admin", "POST", "/panel/products", { title: "محصول کامل ذخیره بدون تغییر", category: "sofa", status: "published", price: "7000000", sku: "KEEP-UI", onHand: 4, slug: "keep-ui", seller: "choob", style: "classic", image: "cream-sofa", gallery: ["cream-sofa", "oak-table", "walnut-bed"], material: "چوب راش", color: "گردویی", width: 130, height: 80, depth: 70, ready: false, description: "توضیح ۱\nتوضیح ۲", seoTitle: "سئو", seoDescription: "توضیح سئو", extra: { warranty: "12", excerpt: "خلاصه" }, variants: [{ name: "بزرگ", sku: "KEEP-UI-L", onHand: 2, price: "8000000" }] });
+    check("محصول کامل برای تست ذخیرهٔ بدون تغییر ساخته شد", mk2.status === 201, JSON.stringify(mk2.json).slice(0, 120));
+    const before2 = await adminProduct("keep-ui");
+    await ready("/admin/products/edit?id=keep-ui"); await saveForm(); await new Promise((r) => setTimeout(r, 400));
+    const after2 = await adminProduct("keep-ui"); const norm = (o: any): any => (Array.isArray(o) ? o.map(norm) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, norm(o[k])])) : o); const strip = ({ version, updatedAt, ...r }: any) => norm(r); const diffKeys = Object.keys(strip(before2)).filter((k) => JSON.stringify(norm(before2[k])) !== JSON.stringify(norm(after2[k]))).map((k) => k + ": " + JSON.stringify(before2[k]).slice(0, 60) + " → " + JSON.stringify(after2[k]).slice(0, 60)).join(" ; ");
+    check("ذخیرهٔ بدون تغییر از رابط: گالری ۳ تصویر و سبک classic حفظ می‌شود", JSON.stringify(after2.gallery) === JSON.stringify(["cream-sofa", "oak-table", "walnut-bed"]) && after2.style === "classic", JSON.stringify({ g: after2.gallery, s: after2.style }));
+    check("ذخیرهٔ بدون تغییر از رابط: تنوع‌ها، موجودی و همهٔ فیلدهای دیگر دقیقاً برابر قبل است", JSON.stringify(strip(after2)) === JSON.stringify(strip(before2)), diffKeys);
+
+    // ───── صفحهٔ موجودی فروشنده: از خود دکمهٔ رابط، به سرور ─────
+    const mk3 = await api("admin", "POST", "/panel/products", { title: "محصول صفحهٔ موجودی", category: "sofa", status: "published", price: "9000000", sku: "INV-UI", onHand: 9, slug: "inv-ui", seller: "arman", variants: [{ name: "دوتایی", sku: "INV-UI-2", onHand: 5 }] });
+    check("محصول فروشندهٔ آرام برای صفحهٔ موجودی ساخته شد", mk3.status === 201);
+    await ready("/panel/inventory");
+    const invSet = (sku: string, v: string) => page.evaluate((k, val) => { const i = document.querySelector<HTMLInputElement>(`[data-stock="inv-ui"][data-sku="${k}"]`)!; i.value = val; i.dispatchEvent(new Event("input", { bubbles: true })); (document.querySelector(`button[data-inventory-save="inv-ui"][data-sku="${k}"]`) as HTMLButtonElement).click(); }, sku, v);
+    await invSet("INV-UI", "6"); await new Promise((r) => setTimeout(r, 900));
+    check("دکمهٔ ذخیره در صفحهٔ موجودی: موجودی فیزیکی در دیتابیس ۶ شد", (await onHandDb("INV-UI")) === 6 && (await onHandDb("INV-UI-2")) === 5);
+    await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
+    check("پس از reload صفحهٔ موجودی همان ۶ را نشان می‌دهد", await page.evaluate(() => document.querySelector<HTMLInputElement>('[data-stock="inv-ui"][data-sku="INV-UI"]')?.value === "6"));
+    check("همان تغییر در پنل مدیر (API مدیر) دیده می‌شود", (await adminProduct("inv-ui")).baseOnHand === 6);
+    check("و در فروشگاه عمومی (موجودی قابل فروش جمعاً ۱۱)", (await catalogOf("inv-ui"))?.stock === 11);
+    await ready("/admin/products/edit?id=inv-ui"); check("و در فرم ویرایش مدیر", (await getF("stock")) === "6");
+    // تنوع دوم از همان صفحه، و تعارض: تغییر مستقل بین بازکردن و ذخیره
+    await ready("/panel/inventory");
+    await db.pool.query("UPDATE inventory_stock SET on_hand = 12 WHERE variant_id = (SELECT id FROM catalog_variants WHERE sku = 'INV-UI-2')");
+    await invSet("INV-UI-2", "7"); await new Promise((r) => setTimeout(r, 900));
+    check("ذخیرهٔ موجودی با مقدار دیده‌شدهٔ کهنه رد می‌شود و تغییر مستقل (۱۲) بازنویسی نمی‌شود", (await onHandDb("INV-UI-2")) === 12);
+    await invSet("INV-UI", "-3"); await new Promise((r) => setTimeout(r, 400));
+    check("مقدار نامعتبر در رابط رد می‌شود و دیتابیس دست‌نخورده است", (await onHandDb("INV-UI")) === 6);
+
+    // ───── توضیح و سئوی ذخیره‌شده در HTML اولیهٔ صفحهٔ محصول ─────
+    const mk4 = await api("admin", "POST", "/panel/products", { title: "محصول سئو", category: "sofa", status: "published", price: "3000000", sku: "SEO-UI", onHand: 2, slug: "seo-ui", seller: "choob", description: "پاراگراف نخست توضیح واقعی\nپاراگراف دوم توضیح واقعی", seoTitle: "عنوان سئوی ویژه", seoDescription: "توضیح متای ویژه برای این محصول", extra: { noindex: true, nofollow: true, canonical: "https://example.test/canon-seo", ogTitle: "عنوان اجتماعی", ogDescription: "توضیح اجتماعی", warranty: "24", included: "اقلام همراه آزمایشی", leadTime: "۱۰ روز" } });
+    check("محصول سئو ساخته شد", mk4.status === 201);
+    const sh = await (await fetch(BASE + "/p/seo-ui")).text();
+    const mt = (re: RegExp) => sh.match(re)?.[1];
+    check("<title> از seoTitle ذخیره‌شده می‌آید", /<title>عنوان سئوی ویژه \|/.test(sh));
+    check("meta description از seoDescription ذخیره‌شده می‌آید", mt(/<meta name="description" content="([^"]*)"/) === "توضیح متای ویژه برای این محصول");
+    check("canonical تنظیم‌شده اعمال می‌شود", mt(/<link rel="canonical" href="([^"]*)"/) === "https://example.test/canon-seo");
+    check("og:title و og:description از تنظیمات اجتماعی می‌آیند", /<meta property="og:title" content="عنوان اجتماعی \|/.test(sh) && mt(/<meta property="og:description" content="([^"]*)"/) === "توضیح اجتماعی");
+    check("robots: noindex و nofollow (تنظیم صفحه + noindex سراسری محیط آزمایشی)", /<meta name="robots" content="noindex, nofollow"/.test(sh));
+    check("توضیح محصول (دو پاراگراف) در HTML اولیه است، نه متن عمومی کیت", sh.includes("پاراگراف نخست توضیح واقعی") && sh.includes("پاراگراف دوم توضیح واقعی") && !sh.includes("جزئیاتی که در استفاده روزمره دیده می‌شوند"));
+    check("مشخصات عمومی (ضمانت ۲۴ ماه، اقلام همراه، زمان تحویل) در HTML اولیه است", sh.includes("اقلام همراه آزمایشی") && sh.includes("۲۴ ماه") && sh.includes("۱۰ روز"));
+    check("JSON-LD محصول توضیح سئوی ذخیره‌شده را دارد", sh.includes('"description":"توضیح متای ویژه برای این محصول"'));
+    const mk5 = await api("admin", "POST", "/panel/products", { title: "محصول بدون سئوی اختصاصی", category: "sofa", status: "published", price: "3100000", sku: "SEO-UI-2", onHand: 2, slug: "seo-ui-2", seller: "choob", canonical: undefined });
+    const sh2 = await (await fetch(BASE + "/p/seo-ui-2")).text();
+    check("محصول بدون سئوی اختصاصی: عنوان و canonical پیش‌فرض و noindex سراسری برقرار", /<title>محصول بدون سئوی اختصاصی \|/.test(sh2) && /<link rel="canonical" href="http[^"]*\/p\/seo-ui-2"/.test(sh2) && /<meta name="robots" content="noindex, nofollow"/.test(sh2) && mk5.status === 201);
+    check("canonical غیرمجاز (javascript:) نادیده گرفته می‌شود", await (async () => { await api("admin", "POST", "/panel/products", { title: "محصول کانونیکال بد", category: "sofa", status: "published", price: "3200000", sku: "SEO-UI-3", onHand: 2, slug: "seo-ui-3", seller: "choob", extra: { canonical: "javascript:alert(1)" } }); const h = await (await fetch(BASE + "/p/seo-ui-3")).text(); return !h.includes("javascript:alert") && /<link rel="canonical" href="http/.test(h); })());
+    await go("/p/seo-ui"); await clean("/p/seo-ui");
+    check("توضیح در مرورگر هم حفظ می‌شود (دو پاراگراف)", await page.evaluate(() => [...document.querySelectorAll("#p-description p")].map((x) => x.textContent).join("|") === "پاراگراف نخست توضیح واقعی|پاراگراف دوم توضیح واقعی"));
     const rd = await fetch(BASE + "/s/khanehara", { redirect: "manual" });
     check("/s/khanehara ریدایرکت دائمی (۳۰۸) به /s/own", rd.status === 308 && (rd.headers.get("location") ?? "").endsWith("/s/own"), `${rd.status} ${rd.headers.get("location")}`);
     check("/s/own صفحهٔ فروشندهٔ سایت را می‌دهد", (await fetch(BASE + "/s/own")).status === 200);

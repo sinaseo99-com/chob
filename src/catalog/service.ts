@@ -11,14 +11,16 @@ const Int = (min: number, max: number) => z.preprocess((v) => (typeof v === "str
 const Sku = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/, "SKU");
 const Slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const ImageName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/, "نام تصویر");
-const Variant = z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(1).max(100), sku: Sku, price: Money.nullish(), stock: Int(0, stock.MAX_STOCK) }).strict();
+const Variant = z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(1).max(100), sku: Sku, price: Money.nullish(), onHand: Int(0, stock.MAX_STOCK), seenOnHand: Int(0, stock.MAX_STOCK).optional() }).strict();
 
+/** بخشی از extra که روی صفحهٔ عمومی نمایش/اعمال می‌شود (تنظیمات داخلی مثل cornerstone و ownership بیرون نمی‌روند). */
+const PUBLIC_EXTRA = ["warranty", "leadTime", "weight", "installation", "included", "wood", "fabric", "capacity", "colors", "oldPrice", "excerpt", "canonical", "noindex", "nofollow", "ogTitle", "ogDescription", "imageAlt", "tags"];
 export const EXTRA_KEYS = ["excerpt", "oldPrice", "capacity", "leadTime", "weight", "shipping", "installation", "warranty", "included", "colors", "wood", "fabric", "ownership", "ogTitle", "ogDescription", "twitterCard", "canonical", "noindex", "nofollow", "cornerstone", "tags", "imageAlt"] as const;
 const Extra = z.record(z.string(), z.union([z.string().max(2000), z.boolean()])).refine((o) => Object.keys(o).length <= 30 && Object.keys(o).every((k) => (EXTRA_KEYS as readonly string[]).includes(k)), "extra");
 export const ProductIn = z.object({
   title: z.string().trim().min(3).max(200), slug: Slug.optional(), seller: Slug.optional(), category: Slug,
   status: z.enum(["draft", "pending", "published", "archived"]).default("draft"),
-  price: Money, sku: Sku, stock: Int(0, stock.MAX_STOCK),
+  price: Money, sku: Sku, onHand: Int(0, stock.MAX_STOCK), seenOnHand: Int(0, stock.MAX_STOCK).optional(),
   image: ImageName.default("cream-sofa"), gallery: z.array(ImageName).max(12).optional(),
   material: z.string().trim().max(160).default(""), color: z.string().trim().max(80).default(""), style: z.string().regex(/^[a-z0-9-]{1,30}$/).default("modern"),
   width: Int(0, 10000).default(0), height: Int(0, 10000).default(0), depth: Int(0, 10000).default(0), ready: z.boolean().default(true),
@@ -29,9 +31,9 @@ export const ProductIn = z.object({
 }).strict();
 export type ProductInput = z.infer<typeof ProductIn>;
 
-export interface VariantDto { id: string; name: string; sku: string; price: string | null; stock: number; reserved: number; isDefault: boolean; status: string }
+export interface VariantDto { id: string; name: string; sku: string; price: string | null; onHand: number; reserved: number; available: number; isDefault: boolean; status: string }
 export interface ProductDto {
-  id: string; uuid: string; title: string; category: string; categoryName: string; seller: string; price: string; basePrice: string; baseStock: number; image: string; gallery: string[]; ready: boolean; material: string; color: string; style: string;
+  id: string; uuid: string; title: string; category: string; categoryName: string; seller: string; price: string; basePrice: string; baseOnHand: number; baseReserved: number; baseAvailable: number; onHand: number; reserved: number; available: number; image: string; gallery: string[]; ready: boolean; material: string; color: string; style: string;
   width: number; height: number; depth: number; stock: number; sku: string; status: string; description: string; seoTitle: string; seoDescription: string; seoKeyword: string; version: number; isSample: boolean; variants: VariantDto[]; extra: Record<string, string | boolean>;
 }
 
@@ -46,15 +48,15 @@ async function assemble(q: Queryable, rows: PRow[]): Promise<ProductDto[]> {
   const ids = rows.map((r) => r.id);
   const vs = await q.query<VRow>(`SELECT v.id, v.product_id, v.sku, v.name, v.price_rial, v.is_default, v.status, v.position, i.on_hand, i.reserved FROM catalog_variants v JOIN inventory_stock i ON i.variant_id = v.id WHERE v.product_id IN (${ids.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY v.is_default DESC, v.position, v.id`, ids);
   const by = new Map<string, VariantDto[]>();
-  for (const v of vs.rows) (by.get(v.product_id) ?? by.set(v.product_id, []).get(v.product_id)!).push({ id: v.id, name: v.name, sku: v.sku, price: v.price_rial === null ? null : v.price_rial.toString(), stock: v.on_hand - v.reserved, reserved: v.reserved, isDefault: !!v.is_default, status: v.status });
+  for (const v of vs.rows) (by.get(v.product_id) ?? by.set(v.product_id, []).get(v.product_id)!).push({ id: v.id, name: v.name, sku: v.sku, price: v.price_rial === null ? null : v.price_rial.toString(), onHand: v.on_hand, reserved: v.reserved, available: v.on_hand - v.reserved, isDefault: !!v.is_default, status: v.status });
   return rows.map((r) => {
     const variants = by.get(r.id) ?? []; const active = variants.filter((v) => v.status === "active");
     const prices = active.map((v) => BigInt(v.price ?? r.price_rial.toString()));
     const low = prices.length ? prices.reduce((a, b) => (b < a ? b : a)) : r.price_rial;
     let gallery: string[] = []; try { gallery = JSON.parse(r.gallery) as string[]; } catch { /* خالی */ }
     let extra: Record<string, string | boolean> = {}; try { extra = JSON.parse(r.extra) as Record<string, string | boolean>; } catch { /* خالی */ }
-    return { id: r.slug, uuid: r.id, title: r.title, category: r.cat_slug, categoryName: r.cat_title, seller: r.seller_slug, price: low.toString(), basePrice: r.price_rial.toString(), baseStock: (variants.find((v) => v.isDefault)?.stock) ?? 0, image: r.image, gallery: gallery.length ? gallery : [r.image], ready: !!r.ready, material: r.material, color: r.color, style: r.style,
-      width: r.width_cm, height: r.height_cm, depth: r.depth_cm, stock: active.reduce((n, v) => n + v.stock, 0), sku: (variants.find((v) => v.isDefault) ?? variants[0])?.sku ?? "", status: r.status, description: r.description,
+    return { id: r.slug, uuid: r.id, title: r.title, category: r.cat_slug, categoryName: r.cat_title, seller: r.seller_slug, price: low.toString(), basePrice: r.price_rial.toString(), baseOnHand: variants.find((v) => v.isDefault)?.onHand ?? 0, baseReserved: variants.find((v) => v.isDefault)?.reserved ?? 0, baseAvailable: variants.find((v) => v.isDefault)?.available ?? 0, onHand: active.reduce((n, v) => n + v.onHand, 0), reserved: active.reduce((n, v) => n + v.reserved, 0), available: active.reduce((n, v) => n + v.available, 0), image: r.image, gallery: gallery.length ? gallery : [r.image], ready: !!r.ready, material: r.material, color: r.color, style: r.style,
+      width: r.width_cm, height: r.height_cm, depth: r.depth_cm, stock: active.reduce((n, v) => n + v.available, 0), sku: (variants.find((v) => v.isDefault) ?? variants[0])?.sku ?? "", status: r.status, description: r.description,
       seoTitle: r.seo_title, seoDescription: r.seo_description, seoKeyword: r.seo_keyword, version: r.version, isSample: !!r.is_sample, variants, extra };
   });
 }
@@ -62,7 +64,7 @@ async function assemble(q: Queryable, rows: PRow[]): Promise<ProductDto[]> {
 /** فروشگاه عمومی: فقط منتشرشدهٔ فروشندهٔ فعال. وضعیت/نسخه/داخلی‌ها بیرون نمی‌روند. */
 export async function publicCatalog(pool: Pool) {
   const rows = (await pool.query<PRow>(`${SELECT_P} WHERE p.status = 'published' AND s.status = 'active' ORDER BY p.published_at, p.created_at, p.id`)).rows;
-  const products = (await assemble(pool, rows)).map(({ status: _s, version: _v, uuid: _u, seoKeyword: _k, extra: _e, ...pub }) => ({ ...pub, variants: pub.variants.filter((v) => v.status === "active").map(({ id: _i, reserved: _r, status: _st, isDefault: _d, ...x }) => x) }));
+  const products = (await assemble(pool, rows)).map(({ status: _s, version: _v, uuid: _u, seoKeyword: _k, extra: ex, baseOnHand: _b1, baseReserved: _b2, baseAvailable: _b3, onHand: _o, reserved: _r0, available: _a0, ...pub }) => ({ ...pub, extra: Object.fromEntries(Object.entries(ex).filter(([k]) => PUBLIC_EXTRA.includes(k))), variants: pub.variants.filter((v) => v.status === "active").map(({ id: _i, reserved: _r, status: _st, isDefault: _d, onHand: _oh, available, ...x }) => ({ ...x, stock: available })) }));
   const defs = await platformDefaults(pool);
   const sellers = (await pool.query<{ slug: string; name: string; city: string; kind: string; deposit_enabled: boolean; deposit_bp: number | null; shipping_rial: bigint }>("SELECT slug, name, city, kind, deposit_enabled, deposit_bp, shipping_rial FROM sellers_sellers WHERE status = 'active' ORDER BY (kind = 'platform'), name")).rows
     .map((x) => { const dep = effectiveDeposit({ kind: x.kind === "platform" ? "platform" : "third_party", deposit_enabled: x.deposit_enabled, deposit_bp: x.deposit_bp }, defs); const last = x.name.trim().split(/\s+/).pop() ?? x.name; return { id: x.slug, name: x.name, city: x.city, own: x.kind === "platform", deposit: dep.enabled && dep.bp !== null, rate: dep.enabled && dep.bp !== null ? dep.bp / 100 : 0, shipping: x.shipping_rial.toString(), initial: [...last][0] ?? "" }; });
@@ -129,7 +131,7 @@ export async function createProduct(d: { pool: Pool }, p: Principal, input: unkn
       await q.query(`INSERT INTO catalog_products(id, seller_id, slug, title, category_id, status, price_rial, image, gallery, material, color, style, width_cm, height_cm, depth_cm, ready, description, seo_title, seo_description, seo_keyword, extra, idempotency_key, created_by, published_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, ${status === "published" ? "UTC_TIMESTAMP(6)" : "NULL"})`,
         [id, sellerId, slug, b.title, cat, status, BigInt(b.price), b.image, gal(b), b.material, b.color, b.style, b.width, b.height, b.depth, b.ready, b.description, b.seoTitle, b.seoDescription, b.seoKeyword, JSON.stringify(b.extra), b.idempotencyKey ?? null, p.userId]);
-      const all = [{ name: "پیش‌فرض", sku: b.sku, price: null as string | null | undefined, stock: b.stock, def: true }, ...b.variants.map((v) => ({ name: v.name, sku: v.sku, price: v.price, stock: v.stock, def: false }))];
+      const all = [{ name: "پیش‌فرض", sku: b.sku, price: null as string | null | undefined, stock: b.onHand, def: true }, ...b.variants.map((v) => ({ name: v.name, sku: v.sku, price: v.price, stock: v.onHand, def: false }))];
       let pos = 0;
       for (const v of all) {
         const vid = randomUUID();
@@ -164,12 +166,22 @@ export async function updateProduct(d: { pool: Pool }, p: Principal, slug: strin
       await q.query(`UPDATE catalog_products SET title=$2, category_id=$3, status=$4, price_rial=$5, image=$6, gallery=$7, material=$8, color=$9, style=$10, width_cm=$11, height_cm=$12, depth_cm=$13, ready=$14, description=$15, seo_title=$16, seo_description=$17, seo_keyword=$18, extra=$19,
         version = version + 1, updated_at = UTC_TIMESTAMP(6), published_at = ${status === "published" ? "COALESCE(published_at, UTC_TIMESTAMP(6))" : "published_at"} WHERE id = $1`,
         [cur.id, b.title, cat, status, BigInt(b.price), b.image, gal(b), b.material, b.color, b.style, b.width, b.height, b.depth, b.ready, b.description, b.seoTitle, b.seoDescription, b.seoKeyword, JSON.stringify(b.extra)]);
+      // موجودی با «مقدار دیده‌شدهٔ فرم» کنترل می‌شود: اگر فرم موجودی را عوض نکرده (onHand == seenOnHand) هیچ‌چیز نوشته نمی‌شود؛
+      // اگر عوض کرده، فقط وقتی اعمال می‌شود که موجودی فعلی (زیر قفل ردیف) هنوز همان مقدار دیده‌شده باشد، وگرنه ۴۰۹.
+      const guardedSet = async (qq: typeof q, variantId: string, target: number, seen: number | undefined) => {
+        if (seen === undefined) throw new HttpError(400, "seen_on_hand_required", "مقدار موجودیِ دیده‌شده در فرم لازم است.", { field: "seenOnHand" });
+        if (target === seen) return;
+        const row = (await qq.query<{ on_hand: number }>("SELECT on_hand FROM inventory_stock WHERE variant_id = $1 FOR UPDATE", [variantId])).rows[0];
+        if (!row) throw notFound();
+        if (row.on_hand !== seen) throw new HttpError(409, "stock_conflict", "موجودی در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { field: "stock", current: row.on_hand });
+        await stock.setOnHand(qq, variantId, target, { actor: p.userId, ref: `product:${slug}` });
+      };
       const vs = (await q.query<{ id: string; is_default: boolean; sku: string }>("SELECT id, is_default, sku FROM catalog_variants WHERE product_id = $1 ORDER BY position, id", [cur.id])).rows;
       const def = vs.find((v) => v.is_default)!;
       const keep = new Set<string>([def.id]);
       // SKU‌ها را ابتدا موقتاً جابه‌جا نمی‌کنیم؛ یکتایی را خود قید پایگاه داده (با خطای ۴۰۹) تضمین می‌کند
       await q.query("UPDATE catalog_variants SET sku = $2, status = 'active' WHERE id = $1", [def.id, b.sku]);
-      await stock.setOnHand(q, def.id, b.stock, { actor: p.userId, ref: `product:${slug}` });
+      await guardedSet(q, def.id, b.onHand, b.seenOnHand);
       let pos = 1;
       for (const v of b.variants) {
         const ex = v.id ? vs.find((x) => x.id === v.id && !x.is_default) : undefined;
@@ -177,11 +189,11 @@ export async function updateProduct(d: { pool: Pool }, p: Principal, slug: strin
         if (ex) {
           keep.add(ex.id);
           await q.query("UPDATE catalog_variants SET sku=$2, name=$3, price_rial=$4, position=$5, status='active' WHERE id=$1", [ex.id, v.sku, v.name, v.price ? BigInt(v.price) : null, pos++]);
-          await stock.setOnHand(q, ex.id, v.stock, { actor: p.userId, ref: `product:${slug}` });
+          await guardedSet(q, ex.id, v.onHand, v.seenOnHand);
         } else {
           const vid = randomUUID();
           await q.query("INSERT INTO catalog_variants(id, product_id, seller_id, sku, name, price_rial, position, is_default) VALUES ($1,$2,$3,$4,$5,$6,$7,0)", [vid, cur.id, cur.seller_id, v.sku, v.name, v.price ? BigInt(v.price) : null, pos++]);
-          await stock.createStock(q, vid, v.stock, { actor: p.userId, ref: `product:${slug}` }); keep.add(vid);
+          await stock.createStock(q, vid, v.onHand, { actor: p.userId, ref: `product:${slug}` }); keep.add(vid);
         }
       }
       // تنوع حذف‌شده از فرم: غیرفعال می‌شود (سفارش‌های آینده/گذشته ممکن است به آن ارجاع بدهند)، حذف فیزیکی نه
@@ -216,6 +228,23 @@ export async function adjustStock(d: { pool: Pool }, p: Principal, slug: string,
     try { await stock.adjust(q, v.id, input.delta, { actor: p.userId, reason: input.reason ?? "تعدیل موجودی", ref: `product:${slug}` }); }
     catch (e) { if (e instanceof stock.StockError) throw new HttpError(409, "stock_conflict", e.message, { field: "stock" }); throw e; }
     await audit(q, { actor: p.userId, action: "catalog.stock_adjusted", entity: "variant", entityId: v.id, after: { delta: input.delta, sku: input.sku }, requestId });
+  });
+  return getOne(d.pool, p, slug);
+}
+
+
+/** تعیین مقدار مطلق موجودی فیزیکی با کنترل اتمی «مقدار دیده‌شده»: فقط اگر موجودی فعلی هنوز seenOnHand باشد. */
+export async function setStockGuarded(d: { pool: Pool }, p: Principal, slug: string, input: { sku: string; onHand: number; seenOnHand: number; reason?: string }, requestId?: string): Promise<ProductDto> {
+  await tx(d.pool, async (q) => {
+    const cur = await ownedRow(q, p, slug, false);
+    const v = (await q.query<{ id: string }>("SELECT id FROM catalog_variants WHERE product_id = $1 AND sku = $2 AND status = 'active'", [cur.id, input.sku])).rows[0];
+    if (!v) throw notFound();
+    const row = (await q.query<{ on_hand: number }>("SELECT on_hand FROM inventory_stock WHERE variant_id = $1 FOR UPDATE", [v.id])).rows[0];
+    if (!row) throw notFound();
+    if (row.on_hand !== input.seenOnHand) throw new HttpError(409, "stock_conflict", "موجودی در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { field: "stock", current: row.on_hand });
+    try { await stock.setOnHand(q, v.id, input.onHand, { actor: p.userId, reason: input.reason ?? "تنظیم موجودی (صفحهٔ موجودی)", ref: `product:${slug}` }); }
+    catch (e) { if (e instanceof stock.StockError) throw new HttpError(409, "stock_conflict", e.message, { field: "stock" }); throw e; }
+    await audit(q, { actor: p.userId, action: "catalog.stock_set", entity: "variant", entityId: v.id, before: { onHand: row.on_hand }, after: { onHand: input.onHand, sku: input.sku }, requestId });
   });
   return getOne(d.pool, p, slug);
 }

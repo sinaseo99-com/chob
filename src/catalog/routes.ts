@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { HttpError, type Deps, type Principal } from "../iam/service.js";
-import { adjustStock, createProduct, getOne, listFor, publicCatalog, setStatus, updateProduct } from "./service.js";
+import { adjustStock, createProduct, getOne, listFor, publicCatalog, setStatus, setStockGuarded, updateProduct } from "./service.js";
 
 interface Guards { needUser(req: FastifyRequest): Principal }
 
@@ -30,5 +30,7 @@ export function registerCatalogApi(app: FastifyInstance, d: Deps, g: Guards) {
   const Status = z.object({ status: z.enum(["draft", "pending", "published", "archived"]), version: z.number().int().positive() }).strict();
   app.post("/api/panel/products/:slug/status", async (req) => { const p = g.needUser(req); const b = Status.parse(req.body); return { product: await setStatus(d, p, slugOf(req), b.status, b.version, req.id) }; });
   const Adj = z.object({ sku: z.string().min(1).max(60), delta: z.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0), reason: z.string().max(120).optional() }).strict();
+  const SetStock = z.object({ sku: z.string().min(1).max(60), onHand: z.number().int().min(0).max(1_000_000), seenOnHand: z.number().int().min(0).max(1_000_000), reason: z.string().max(120).optional() }).strict();
+  app.put("/api/panel/products/:slug/stock", async (req) => { const p = g.needUser(req); const b = SetStock.parse(req.body); return { product: await setStockGuarded(d, p, slugOf(req), b, req.id) }; });
   app.post("/api/panel/products/:slug/stock", async (req) => { const p = g.needUser(req); const b = Adj.parse(req.body); return { product: await adjustStock(d, p, slugOf(req), b, req.id) }; });
 }
