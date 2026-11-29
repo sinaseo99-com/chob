@@ -97,6 +97,7 @@ const uid = () => randomUUID().replace(/-/g, "");
     // ── منو
     await open("/admin/appearance/menus?loc=header", "form[data-la-form=menu]"); await page.click("button[data-la=madd]"); await setVal("[data-menu-row] [name=label]", "مجلهٔ آزمون"); await setVal("[data-menu-row] [name=href]", "/blog"); await formSubmit("form[data-la-form=menu]");
     check("منوی سرصفحه ذخیره و از API عمومی خوانده می‌شود", await until(async () => ((await call(null, "GET", "/api/content/menus/header")).json.items ?? []).some((i: any) => i.label === "مجلهٔ آزمون")));
+    await wait(5500); { const home = await pub("/"); check("منوی ذخیره‌شده در HTML اولیهٔ سرصفحهٔ عمومی اعمال شد", home.text.includes('href="/blog">مجلهٔ آزمون</a>'), String(home.status)); check("منوی پاورقی (seed) در HTML عمومی است و لینک «فروشنده شوید» به /sell می‌رود", home.text.includes('href="/faq">پرسش‌های پرتکرار</a>') && home.text.includes('href="/sell">فروشنده شوید')); }
     await setVal("[data-menu-row] [name=href]", "javascript:alert(1)"); await formSubmit("form[data-la-form=menu]"); check("نشانی خطرناک (javascript:) در منو رد می‌شود", await until(async () => !(await page.$eval("[data-form-error]", (e: any) => e.hidden))));
 
     // ── تنظیمات سیاستی

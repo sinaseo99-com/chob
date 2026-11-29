@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import { KitRuntime } from "./KitRuntime";
 import * as pages from "./pages-index";
 import { renderKit } from "./ssr";
+import { applyMenus } from "./menus";
 
 /** بدنهٔ صفحهٔ بستهٔ طراحی را عیناً رندر می‌کند و رفتار kit را (app.js) بعد از بارگذاری وصل می‌کند. */
 export type KitName = keyof typeof pages;
 /** ssr: مسیر عمومی صفحه؛ اگر داده شود محتوای پویا هنگام ساخت سمت سرور رندر می‌شود. */
 export async function KitPage({ name, ssr }: { name: KitName; ssr?: string }) {
   const p = pages[name];
-  const html = ssr ? await renderKit(p.page.page, p.body, ssr) : p.body;
+  const html = await applyMenus(ssr ? await renderKit(p.page.page, p.body, ssr) : p.body);
   return (
     <>
       <div data-kit-root={p.page.page} dangerouslySetInnerHTML={{ __html: html }} suppressHydrationWarning />

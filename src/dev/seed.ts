@@ -105,4 +105,11 @@ export async function seedContent(pool: Pool) {
   for (const g of guides) {
     await pool.query("INSERT IGNORE INTO content_articles(id, slug, title, excerpt, body, author_id, category, status, published_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,'published',CURRENT_TIMESTAMP(6),$8)", [randomUUID(), g.slug, g.title, g.excerpt, g.slug === "sofa-guide" ? full : g.excerpt, authorId, g.category, creator]);
   }
+  // صفحه‌های حقوقی/راهنما: متن نمونهٔ توسعه (نیازمند تأیید حقوقی؛ واقعی نیست)
+  const pagesData = JSON.parse(readFileSync(join(import.meta.dirname, "sample-pages.json"), "utf8")) as { slug: string; title: string; body: string; status: string }[];
+  for (const g of pagesData) await pool.query("INSERT IGNORE INTO content_pages(id, slug, title, blocks, status, created_by) VALUES ($1,$2,$3,$4,$5,$6)", [randomUUID(), g.slug, g.title, JSON.stringify([{ type: "text", heading: "", body: g.body }]), g.status, creator]);
+  // منوها از همین صفحه‌ها و دسته‌های موجود
+  const link = (label: string, href: string) => ({ label, href });
+  const menus = { header: [link("مبلمان", "/category?cat=sofa"), link("میز و صندلی", "/category?cat=table"), link("سرویس خواب", "/category?cat=bed"), link("کمد و کتابخانه", "/category?cat=storage"), link("مجله", "/blog")], mobile: [link("همه محصولات", "/category"), link("مجله", "/blog"), link("پیگیری سفارش", "/order")], footer: [link("پرسش‌های پرتکرار", "/faq"), link("شیوهٔ ارسال", "/shipping"), link("شرایط مرجوعی", "/returns"), link("حریم خصوصی", "/privacy"), link("دربارهٔ ما", "/about"), link("تماس با ما", "/contact")] };
+  for (const [loc, items] of Object.entries(menus)) await pool.query("INSERT IGNORE INTO content_menus(location, items, version, updated_by) VALUES ($1,$2,1,$3)", [loc, JSON.stringify(items), creator]);
 }
