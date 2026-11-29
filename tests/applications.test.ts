@@ -9,7 +9,7 @@ import { seedDev, SEED_MOBILES as M } from "../src/dev/seed.js";
 const ORIGIN = "http://127.0.0.1:3000";
 let db: Awaited<ReturnType<typeof freshDb>>; let app: ReturnType<typeof buildServer>;
 type R = { statusCode: number; json(): any; body: string; headers: Record<string, any> };
-const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, o: { body?: unknown; cookie?: string } = {}) =>
+const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, o: { body?: unknown; cookie?: string } = {}) =>
   app.inject({ method, url, payload: o.body as object | undefined, headers: { origin: ORIGIN, ...(o.cookie ? { cookie: o.cookie } : {}) } }) as unknown as Promise<R>;
 async function login(mobile: string) {
   await call("POST", "/api/auth/otp/request", { body: { mobile } });
@@ -101,7 +101,7 @@ describe("درخواست همکاری فروشنده", () => {
     expect((await sec(u1, "store", { storeName: "تغییر" })).statusCode).toBe(409);
     // پذیرش متن پیشنهادی ممنوع
     const tv = (await db.pool.query<{ id: string }>("SELECT id FROM seller_terms_versions LIMIT 1")).rows[0]!.id;
-    expect((await call("POST", "/api/seller/application/terms", { cookie: u1, body: { versionId: tv, acceptTerms: true, acceptPrivacy: true } })).statusCode).toBe(409);
+    expect((await call("POST", "/api/seller/application/terms", { cookie: u1, body: { versionId: tv, bodyHash: "0".repeat(64), acceptTerms: true, acceptPrivacy: true } })).statusCode).toBe(409);
   });
   it("مدیر: بررسی، نمایش کامل با دلیل + ممیزی، درخواست اصلاح، تأیید → فروشندهٔ suspended", async () => {
     const id = (await call("GET", "/api/seller/application", { cookie: u1 })).json().application.id as string;
@@ -145,19 +145,134 @@ describe("فروشندگان: جست‌وجوی سروری و ویرایش گر�
     expect(r.items.length).toBe(1); expect(r.total).toBeGreaterThan(1);
     expect((await call("GET", "/api/admin/sellers/search?status=suspended", { cookie: admin })).json().items.every((x: any) => x.status === "suspended")).toBe(true);
   });
-  it("پیش‌نمایش چیزی نمی‌نویسد؛ اعمال می‌نویسد؛ فروشگاه خود سایت رد؛ فروشندهٔ ناموجود رد", async () => {
-    const all = (await call("GET", "/api/admin/sellers/search?size=100", { cookie: admin })).json().items as any[];
-    const tp = all.find((x) => x.kind === "third_party"), pf = all.find((x) => x.kind === "platform");
-    const body = { ids: [tp.id, pf.id, "nope"], changes: { commission: { mode: "custom", bp: 700 } } };
+  const mk = async (slug: string, o: { onboarding?: number; status?: string } = {}) => { const id = randomUUID(); await db.pool.query("INSERT INTO sellers_sellers(id, slug, name, city, kind, status, onboarding_required) VALUES ($1,$2,$3,'تهران','third_party',$4,$5)", [id, slug, "فروشندهٔ " + slug, o.status ?? "suspended", o.onboarding ?? 0]); return id; };
+  const row = async (id: string) => (await db.pool.query<any>("SELECT commission_bp c, status, version v, settlement_enabled se FROM sellers_sellers WHERE id = $1", [id])).rows[0]!;
+  const auditCount = async (action: string) => Number((await db.pool.query<any>("SELECT COUNT(*) n FROM ops_audit_log WHERE action = $1", [action])).rows[0].n);
+  it("پیش‌نمایش چیزی نمی‌نویسد و نسخه/شناسه می‌دهد؛ اعمال با دلیل؛ پلتفرم و ناموجود مستثنا", async () => {
+    const tp = await mk("bulk-a"); const all = (await call("GET", "/api/admin/sellers/search?size=100", { cookie: admin })).json().items as any[]; const pf = all.find((x) => x.kind === "platform");
+    const body = { ids: [tp, pf.id, "nope"], changes: { commission: { mode: "custom", bp: 700 } } };
     expect((await post(u1, { ...body, mode: "preview" })).statusCode).toBe(403);
     const pv = (await post(admin, { ...body, mode: "preview" })).json();
-    expect(pv.applied).toBe(0); expect(pv.results.map((r: any) => r.skipped ?? "ok")).toEqual(["ok", "platform_terms_fixed", "not_found"]);
-    const cur = async () => Number((await db.pool.query<{ c: number | null }>("SELECT commission_bp AS c FROM sellers_sellers WHERE id = $1", [tp.id])).rows[0]!.c ?? -1);
-    const before = await cur(); expect(before).not.toBe(700);
-    expect((await post(admin, { ...body, mode: "apply", reason: "آزمون" })).json().applied).toBe(1);
-    expect(await cur()).toBe(700);
-    expect((await post(admin, { ids: [tp.id], changes: { commission: { mode: "default" } }, mode: "apply" })).statusCode).toBe(200);
-    expect(await cur()).toBe(-1); // «پیش‌فرض» = NULL، نه صفر اختصاصی
-    expect((await post(admin, { ids: [tp.id], changes: {}, mode: "apply" })).statusCode).toBe(400);
+    expect(pv.previewId).toBeTruthy(); expect(pv.defaultsVersion).toBeTruthy(); expect(pv.effectiveAt).toBeTruthy();
+    expect(pv.items.map((r: any) => r.outcome)).toEqual(["change", "excluded", "excluded"]); expect(pv.items[0].version).toBe(1);
+    expect((await row(tp)).c).toBeNull(); // پیش‌نمایش ننوشته
+    expect((await post(admin, { mode: "apply", previewId: pv.previewId })).statusCode).toBe(400); // دلیل اجباری
+    expect((await row(tp)).c).toBeNull();
+    const ap = (await post(admin, { mode: "apply", previewId: pv.previewId, reason: "آزمون" })).json();
+    expect(ap.counts).toEqual({ requested: 3, changed: 1, unchanged: 0, excluded: 2, failed: 0 });
+    const r = await row(tp); expect(r.c).toBe(700); expect(r.v).toBe(2);
+  });
+  it("تکرار/دوبار کلیک: همان نتیجه، بدون ممیزی و نسخهٔ تازه", async () => {
+    const tp = await mk("bulk-b"); const pv = (await post(admin, { ids: [tp], changes: { commission: { mode: "custom", bp: 500 } }, mode: "preview" })).json();
+    const n0 = await auditCount("seller.bulk_edit");
+    const a1 = (await post(admin, { mode: "apply", previewId: pv.previewId, reason: "اولین بار" })).json(); const a2 = (await post(admin, { mode: "apply", previewId: pv.previewId, reason: "اولین بار" })).json();
+    expect(a1.replayed).toBe(false); expect(a2.replayed).toBe(true); expect(a2.counts).toEqual(a1.counts);
+    expect(await auditCount("seller.bulk_edit")).toBe(n0 + 1); expect((await row(tp)).v).toBe(2);
+  });
+  it("تغییر فروشنده بین پیش‌نمایش و اعمال ⇒ ۴۰۹ و هیچ نوشتنی", async () => {
+    const t1 = await mk("bulk-c1"), t2 = await mk("bulk-c2"); const pv = (await post(admin, { ids: [t1, t2], changes: { commission: { mode: "custom", bp: 300 } }, mode: "preview" })).json();
+    expect((await call("PATCH", `/api/admin/sellers/${t2}/profile`, { cookie: admin, body: { city: "شیراز" } })).statusCode).toBe(200);
+    const r = await post(admin, { mode: "apply", previewId: pv.previewId, reason: "بعد از تغییر" });
+    expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("stale_version"); expect(r.json().error.conflicts[0].id).toBe(t2);
+    expect((await row(t1)).c).toBeNull(); expect((await row(t2)).c).toBeNull();
+  });
+  it("تغییر پیش‌فرض‌های سکو بین پیش‌نمایش و اعمال ⇒ ۴۰۹", async () => {
+    const t = await mk("bulk-d"); const pv = (await post(admin, { ids: [t], changes: { deposit: { enabled: true, mode: "default" } }, mode: "preview" })).json();
+    await db.pool.query("INSERT INTO config_setting_values(id, setting_key, value, state, set_by, reason) VALUES (UUID(), 'payments.deposit.default_bp', '2750', 'sample', 'test', 'آزمون')");
+    const r = await post(admin, { mode: "apply", previewId: pv.previewId, reason: "پس از تغییر پیش‌فرض" });
+    expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("defaults_changed"); expect((await row(t)).v).toBe(1);
+  });
+  it("«بدون تغییر»، «پیش‌فرض» و «اختصاصی صفر» مستقل‌اند؛ شمارش دقیق", async () => {
+    const t = await mk("bulk-e"); const pre = (b: unknown) => post(admin, { ids: [t], changes: b, mode: "preview" }).then((r) => r.json());
+    const zero = await pre({ commission: { mode: "custom", bp: 0 } }); expect(zero.items[0].outcome).toBe("change");
+    await post(admin, { mode: "apply", previewId: zero.previewId, reason: "صفر اختصاصی" }); expect((await row(t)).c).toBe(0);
+    expect((await pre({ commission: { mode: "custom", bp: 0 } })).items[0].outcome).toBe("unchanged");
+    const def = await pre({ commission: { mode: "default" } }); expect(def.items[0].outcome).toBe("change");
+    await post(admin, { mode: "apply", previewId: def.previewId, reason: "برگشت به پیش‌فرض" }); expect((await row(t)).c).toBeNull();
+    const un = await post(admin, { ids: [t], changes: { commission: { mode: "default" } }, mode: "preview" }); const ap = (await post(admin, { mode: "apply", previewId: un.json().previewId, reason: "بدون تغییر" })).json();
+    expect(ap.counts).toEqual({ requested: 1, changed: 0, unchanged: 1, excluded: 0, failed: 0 });
+  });
+  it("اشتراک با زمان شروع/پایان؛ پایان قبل از شروع ۴۰۰", async () => {
+    const t = await mk("bulk-f");
+    expect((await post(admin, { ids: [t], changes: { subscription: { state: "active", startsAt: "2026-02-01T00:00:00.000Z", endsAt: "2026-01-01T00:00:00.000Z" } }, mode: "preview" })).statusCode).toBe(400);
+    const pv = (await post(admin, { ids: [t], changes: { subscription: { state: "active", startsAt: "2030-01-01T00:00:00.000Z", endsAt: "2031-01-01T00:00:00.000Z" } }, mode: "preview" })).json();
+    await post(admin, { mode: "apply", previewId: pv.previewId, reason: "اشتراک آینده" });
+    const v = (await call("GET", `/api/admin/sellers/${t}`, { cookie: admin })).json().seller; expect(v.subscriptionStartsAt).toBe("2030-01-01T00:00:00.000Z"); expect(v.terms.subscription).toBe("none"); // هنوز شروع نشده
+  });
+  it("دروازه: فعال‌سازی فروشندهٔ دارای پیش‌نیاز ناقص از همهٔ مسیرها رد می‌شود؛ شکست جزئی در گروهی", async () => {
+    const bad = await mk("gate-a", { onboarding: 1 }), ok = await mk("gate-b");
+    const r = await call("PATCH", `/api/admin/sellers/${bad}/profile`, { cookie: admin, body: { status: "active" } });
+    expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("activation_blocked"); expect(r.json().error.reasons).toContain("application_not_approved");
+    expect((await call("PATCH", `/api/admin/sellers/${bad}/profile`, { cookie: admin, body: { settlementEnabled: true } })).statusCode).toBe(409);
+    const pv = (await post(admin, { ids: [bad, ok], changes: { status: "active" }, mode: "preview" })).json();
+    expect(pv.items.map((i: any) => i.outcome)).toEqual(["blocked", "change"]); expect(pv.items[0].reasons).toContain("identity_not_verified");
+    const ap = (await post(admin, { mode: "apply", previewId: pv.previewId, reason: "فعال‌سازی گروهی" })).json();
+    expect(ap.counts).toEqual({ requested: 2, changed: 1, unchanged: 0, excluded: 0, failed: 1 }); // شکست جزئی با علت دقیق
+    expect(ap.items[0].reasons).toContain("identity_not_verified"); expect((await row(bad)).status).toBe("suspended"); expect((await row(ok)).status).toBe("active");
+  });
+  it("انتخاب در چند صفحه یک عملیات واحد است", async () => {
+    const ids: string[] = []; for (let i = 0; i < 5; i++) ids.push(await mk("page-" + i));
+    const p1 = (await call("GET", "/api/admin/sellers/search?q=page-&size=3&page=1&sort=slug", { cookie: admin })).json(), p2 = (await call("GET", "/api/admin/sellers/search?q=page-&size=3&page=2&sort=slug", { cookie: admin })).json();
+    const sel = [...p1.items, ...p2.items].map((x: any) => x.id); expect(sel.length).toBe(5);
+    const pv = (await post(admin, { ids: sel, changes: { commission: { mode: "custom", bp: 450 } }, mode: "preview" })).json();
+    const ap = (await post(admin, { mode: "apply", previewId: pv.previewId, reason: "چند صفحه" })).json(); expect(ap.counts.changed).toBe(5);
+    for (const i of ids) expect((await row(i)).c).toBe(450);
+  });
+});
+
+describe("قرارداد: نمایش متن واقعی، پذیرش مقید به نسخه و hash، چرخهٔ انتشار", () => {
+  let admin2 = "", user = "", adminId = "";
+  const api = (cookie: string, method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => call(method, url, { cookie, body });
+  const accept = (id: string, bodyHash: unknown, extra: object = {}) => api(user, "POST", "/api/seller/application/terms", { versionId: id, bodyHash, acceptTerms: true, acceptPrivacy: true, ...extra });
+  const view = async () => (await api(user, "GET", "/api/seller/application")).json().application.terms;
+  const BODY1 = "ماده ۱ — متن نمونهٔ آزمایشی نسخهٔ دوم؛ حقوقی نیست و فقط برای آزمون است.\nماده ۲ — <script>alert(1)</script>";
+  beforeAll(async () => {
+    const mobile = "09129990042"; user = await login(mobile); await call("POST", "/api/seller/application", { cookie: user });
+    await db.pool.query("INSERT IGNORE INTO iam_users(id, mobile, display_name) VALUES (UUID(), '09129990077', 'مدیر دوم')");
+    const uid = (await db.pool.query<{ id: string }>("SELECT id FROM iam_users WHERE mobile = '09129990077'")).rows[0]!.id; await db.pool.query("INSERT IGNORE INTO iam_user_roles(user_id, role) VALUES ($1,'admin')", [uid]);
+    admin2 = await login("09129990077"); adminId = uid;
+  });
+  it("متن پیشنهادی نمایش داده می‌شود ولی نهایی نیست و پذیرفته نمی‌شود", async () => {
+    const t = await view(); expect(t.status).toBe("proposed"); expect(t.final).toBe(false); expect(t.body.length).toBeGreaterThan(10); expect(t.bodyHash).toMatch(/^[0-9a-f]{64}$/);
+    const r = await accept(t.id, t.bodyHash); expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("terms_not_final");
+  });
+  it("چرخه: ساخت → ویرایش → تأیید مالک (قاعدهٔ دو نفر) → انتشار با دلیل؛ تغییرناپذیری", async () => {
+    expect((await api(user, "POST", "/api/admin/seller-terms", { title: "x", body: BODY1 })).statusCode).toBe(403);
+    const c = (await api(admin, "POST", "/api/admin/seller-terms", { title: "شرایط همکاری — نمونه", body: "کوتاه" })).statusCode; expect(c).toBe(400);
+    const v = (await api(admin, "POST", "/api/admin/seller-terms", { title: "شرایط همکاری — نمونه", body: BODY1 })).json().version; expect(v.status).toBe("proposed");
+    expect((await api(admin, "POST", `/api/admin/seller-terms/${v.id}/publish`, { bodyHash: v.bodyHash, reason: "انتشار زودهنگام" })).json().error.code).toBe("owner_approval_required");
+    expect((await api(admin, "POST", `/api/admin/seller-terms/${v.id}/owner-approve`, { bodyHash: v.bodyHash })).json().error.code).toBe("two_person_rule");
+    const e = (await api(admin, "PATCH", `/api/admin/seller-terms/${v.id}`, { title: "شرایط همکاری — نمونه", body: BODY1 + "\nماده ۳ — افزوده" })).json().version; expect(e.bodyHash).not.toBe(v.bodyHash);
+    expect((await api(admin2, "POST", `/api/admin/seller-terms/${v.id}/owner-approve`, { bodyHash: v.bodyHash })).json().error.code).toBe("terms_changed"); // hash قدیمی
+    expect((await api(admin2, "POST", `/api/admin/seller-terms/${v.id}/owner-approve`, { bodyHash: e.bodyHash })).json().version.status).toBe("approved");
+    await api(admin, "PATCH", `/api/admin/seller-terms/${v.id}`, { title: "شرایط همکاری — نمونه", body: BODY1 + "\nماده ۳ — افزوده‌شدهٔ دوباره" }); // ویرایش تأیید را باطل می‌کند
+    const st = (await api(admin, "GET", `/api/admin/seller-terms/${v.id}`)).json().version; expect(st.status).toBe("proposed"); expect(st.ownerApprovedBy).toBeNull();
+    await api(admin2, "POST", `/api/admin/seller-terms/${v.id}/owner-approve`, { bodyHash: st.bodyHash });
+    expect((await api(admin, "POST", `/api/admin/seller-terms/${v.id}/publish`, { bodyHash: st.bodyHash })).statusCode).toBe(400);
+    expect((await api(admin, "POST", `/api/admin/seller-terms/${v.id}/publish`, { bodyHash: st.bodyHash, reason: "انتشار آزمایشی" })).json().version.status).toBe("published");
+    expect((await api(admin, "PATCH", `/api/admin/seller-terms/${v.id}`, { title: "شرایط همکاری — نمونه", body: "بازنویسی بی‌صدا ".repeat(5) })).json().error.code).toBe("terms_immutable");
+    await expect(db.pool.query("UPDATE seller_terms_versions SET body = 'x' WHERE id = $1", [v.id])).rejects.toThrow();
+    await expect(db.pool.query("DELETE FROM seller_terms_versions WHERE id = $1", [v.id])).rejects.toThrow();
+    expect(adminId).toBeTruthy();
+  });
+  it("پذیرش: hash لازم و باید با متن دیده‌شده یکی باشد؛ تکرار بی‌اثر؛ شواهد فقط‌افزودنی", async () => {
+    const t = await view(); expect(t.final).toBe(true); expect(t.body).toContain("ماده ۱"); expect(t.accepted).toBe(false);
+    expect((await accept(t.id, undefined)).statusCode).toBe(400);
+    expect((await accept(t.id, "a".repeat(64))).json().error.code).toBe("terms_changed");
+    const ok = await accept(t.id, t.bodyHash, { marketingConsent: true }); expect(ok.statusCode, ok.body).toBe(200); expect(ok.json().application.terms.accepted).toBe(true);
+    const n = async () => Number((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_terms_acceptances WHERE terms_version_id = $1", [t.id])).rows[0].n);
+    const ev = async () => Number((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_application_events WHERE action = 'terms_accepted'")).rows[0].n);
+    const n1 = await n(), e1 = await ev(); expect((await accept(t.id, t.bodyHash, { marketingConsent: false })).statusCode).toBe(200);
+    expect(await n()).toBe(n1); expect(await ev()).toBe(e1);
+    const row = (await db.pool.query<any>("SELECT body_hash, marketing_consent FROM seller_terms_acceptances WHERE terms_version_id = $1 AND user_id = (SELECT id FROM iam_users WHERE mobile = '09129990042')", [t.id])).rows[0]; expect(row.body_hash).toBe(t.bodyHash); expect(row.marketing_consent).toBe(1);
+    await expect(db.pool.query("UPDATE seller_terms_acceptances SET marketing_consent = 0")).rejects.toThrow();
+    await expect(db.pool.query("DELETE FROM seller_terms_acceptances")).rejects.toThrow();
+  });
+  it("نسخهٔ جدید بین دیدن و پذیرفتن ⇒ باید دوباره دید و پذیرفت؛ دروازه نسخهٔ جدید را می‌خواهد", async () => {
+    const old = await view(); const nv = (await api(admin, "POST", "/api/admin/seller-terms", { title: "شرایط همکاری — نمونه ۳", body: BODY1 + "\nماده ۴ — نسخهٔ سوم" })).json().version;
+    await api(admin2, "POST", `/api/admin/seller-terms/${nv.id}/owner-approve`, { bodyHash: nv.bodyHash });
+    await api(admin, "POST", `/api/admin/seller-terms/${nv.id}/publish`, { bodyHash: nv.bodyHash, reason: "نسخهٔ سوم" });
+    const r = await accept(old.id, old.bodyHash); expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("terms_changed");
+    const t = await view(); expect(t.id).toBe(nv.id); expect(t.accepted).toBe(false); expect((await accept(t.id, t.bodyHash)).statusCode).toBe(200);
   });
 });

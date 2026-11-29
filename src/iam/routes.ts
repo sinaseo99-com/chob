@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { z, ZodError } from "zod";
 import { tx } from "../db/pool.js";
 import { isDevLike } from "../shared/config.js";
+import { registerTermsAdmin } from "../applications/terms-admin.js";
+import { applySellerChange, validateChange, SELLER_COLS, type SellerChange } from "../sellers/service.js";
 import { platformDefaults, termsView, type SellerRow } from "../sellers/terms.js";
 import { audit, HttpError, landingFor, publicUser, requestOtp, resolveSession, revokeSession, verifyOtp, type Deps, type Principal } from "./service.js";
 import { normalizeMobile } from "./mobile.js";
@@ -105,8 +107,8 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   });
 
   // ───── فروشنده (فقط عضو همان فروشنده) ─────
-  const loadSeller = async (id: string) => (await d.pool.query<SellerRow>("SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers WHERE id = $1", [id])).rows[0];
-  const sellerDto = async (s: SellerRow) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, kind: s.kind, status: s.status, shippingRial: String(s.shipping_rial), terms: termsView(s, await platformDefaults(d.pool)) });
+  const loadSeller = async (id: string) => (await d.pool.query<SellerRow>(`SELECT ${SELLER_COLS} FROM sellers_sellers WHERE id = $1`, [id])).rows[0];
+  const sellerDto = async (s: SellerRow) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, kind: s.kind, status: s.status, shippingRial: String(s.shipping_rial), version: s.version ?? 1, settlementEnabled: !!s.settlement_enabled, subscriptionStartsAt: s.subscription_starts_at ? new Date(s.subscription_starts_at).toISOString() : null, subscriptionEndsAt: s.subscription_ends_at ? new Date(s.subscription_ends_at).toISOString() : null, terms: termsView(s, await platformDefaults(d.pool)) });
   app.get("/api/seller/:sellerId/profile", async (req) => {
     const id = (req.params as { sellerId: string }).sellerId; needSeller(req, id);
     const s = await loadSeller(id); if (!s) throw new HttpError(404, "not_found", "پیدا نشد."); return { seller: await sellerDto(s) };
@@ -117,7 +119,7 @@ export function registerApi(app: FastifyInstance, d: Deps) {
     const b = z.object({ name: z.string().trim().min(2).max(150).optional(), city: z.string().trim().min(1).max(60).optional(), shippingRial: z.string().regex(/^\d{1,13}$/).optional() }).strict().parse(req.body);
     const before = await loadSeller(id); if (!before) throw new HttpError(404, "not_found", "پیدا نشد.");
     await tx(d.pool, async (q) => {
-      await q.query("UPDATE sellers_sellers SET name = COALESCE($2, name), city = COALESCE($3, city), shipping_rial = COALESCE($4, shipping_rial) WHERE id = $1", [id, b.name ?? null, b.city ?? null, b.shippingRial === undefined ? null : BigInt(b.shippingRial)]);
+      await q.query("UPDATE sellers_sellers SET name = COALESCE($2, name), city = COALESCE($3, city), shipping_rial = COALESCE($4, shipping_rial), version = version + 1 WHERE id = $1", [id, b.name ?? null, b.city ?? null, b.shippingRial === undefined ? null : BigInt(b.shippingRial)]);
       await audit(q, { actor: p.userId, action: "seller.profile_updated", entity: "seller", entityId: id, before: { name: before.name, city: before.city, shippingRial: String(before.shipping_rial) }, after: b, requestId: req.id });
     });
     return { seller: await sellerDto((await loadSeller(id))!) };
@@ -133,42 +135,28 @@ export function registerApi(app: FastifyInstance, d: Deps) {
     needAdmin(req); const s = await loadSeller((req.params as { id: string }).id); if (!s) throw new HttpError(404, "not_found", "پیدا نشد."); return { seller: await sellerDto(s) };
   });
   // نام/شهر/ارسال/وضعیت/اشتراک فروشنده توسط مدیر (شرایط مالی جدا و فقط از /terms). فروشگاه خود سایت: وضعیت و اشتراک ثابت است.
-  const AdminProfile = z.object({
+  const SubObj = z.object({ state: z.enum(["none", "active", "expired"]), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }).strict();
+  const AdminProfile2 = z.object({
     name: z.string().trim().min(2).max(150).optional(), city: z.string().trim().min(1).max(60).optional(), shippingRial: z.string().regex(/^\d{1,13}$/).optional(),
-    status: z.enum(["active", "suspended"]).optional(), subscription: z.enum(["none", "active", "expired"]).optional(), reason: z.string().trim().max(300).optional(),
+    status: z.enum(["active", "suspended"]).optional(), subscription: z.union([z.enum(["none", "active", "expired"]), SubObj]).optional(), settlementEnabled: z.boolean().optional(),
+    reason: z.string().trim().max(300).optional(), expectedVersion: z.number().int().min(1).optional(),
   }).strict();
   app.patch("/api/admin/sellers/:id/profile", async (req) => {
-    const p = needAdmin(req); const id = (req.params as { id: string }).id; const { reason, ...b } = AdminProfile.parse(req.body);
-    if (!Object.keys(b).length) throw new HttpError(400, "validation_error", "چیزی برای تغییر نیست.");
-    await tx(d.pool, async (q) => {
-      const cur = (await q.query<SellerRow>("SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers WHERE id = $1 FOR UPDATE", [id])).rows[0];
-      if (!cur) throw new HttpError(404, "not_found", "پیدا نشد.");
-      if (cur.kind === "platform" && (b.status !== undefined && b.status !== "active" || b.subscription !== undefined)) throw new HttpError(409, "platform_terms_fixed", "وضعیت و اشتراک فروشگاه خود سایت ثابت است و قابل تغییر نیست.");
-      await q.query("UPDATE sellers_sellers SET name = COALESCE($2, name), city = COALESCE($3, city), shipping_rial = COALESCE($4, shipping_rial), status = COALESCE($5, status), subscription_state = COALESCE($6, subscription_state) WHERE id = $1",
-        [id, b.name ?? null, b.city ?? null, b.shippingRial === undefined ? null : BigInt(b.shippingRial), b.status ?? null, b.subscription ?? null]);
-      await audit(q, { actor: p.userId, action: "seller.profile_updated", entity: "seller", entityId: id, before: { name: cur.name, city: cur.city, shippingRial: String(cur.shipping_rial), status: cur.status, subscription: cur.subscription_state }, after: b, reason, requestId: req.id });
-    });
+    const p = needAdmin(req); const id = (req.params as { id: string }).id; const { reason, expectedVersion, subscription, ...rest } = AdminProfile2.parse(req.body);
+    const ch: SellerChange = { ...rest, ...(subscription ? { subscription: typeof subscription === "string" ? { state: subscription } : subscription } : {}) };
+    validateChange(ch);
+    await tx(d.pool, (q) => applySellerChange(q, p.userId, id, ch, { expectedVersion, reason, action: "seller.profile_updated", requestId: req.id }));
     return { seller: await sellerDto((await loadSeller(id))!) };
   });
   const Terms = z.object({
     commission: z.discriminatedUnion("mode", [z.object({ mode: z.literal("default") }).strict(), z.object({ mode: z.literal("custom"), bp: z.number().int().min(0).max(10000) }).strict()]).optional(),
     deposit: z.object({ enabled: z.boolean(), mode: z.enum(["default", "custom"]).optional(), bp: z.number().int().min(1).max(10000).optional() }).strict().optional(),
-    reason: z.string().trim().max(300).optional(),
+    reason: z.string().trim().max(300).optional(), expectedVersion: z.number().int().min(1).optional(),
   }).strict();
   app.patch("/api/admin/sellers/:id/terms", async (req) => {
-    const p = needAdmin(req); const id = (req.params as { id: string }).id; const b = Terms.parse(req.body);
-    if (!b.commission && !b.deposit) throw new HttpError(400, "validation_error", "چیزی برای تغییر نیست.");
-    if (b.deposit?.mode === "custom" && b.deposit.bp === undefined) throw new HttpError(400, "validation_error", "درصد اختصاصی بیعانه لازم است.");
-    await tx(d.pool, async (q) => {
-      const cur = (await q.query<SellerRow>("SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers WHERE id = $1 FOR UPDATE", [id])).rows[0];
-      if (!cur) throw new HttpError(404, "not_found", "پیدا نشد.");
-      if (cur.kind === "platform") throw new HttpError(409, "platform_terms_fixed", "فروشگاه خود سایت بدون کمیسیون، اشتراک و بیعانهٔ جدا است و قابل تغییر نیست.");
-      let cb = cur.commission_bp, de = cur.deposit_enabled, db = cur.deposit_bp;
-      if (b.commission) cb = b.commission.mode === "default" ? null : b.commission.bp; // «پیش‌فرض» ≠ «صفر اختصاصی»
-      if (b.deposit) { de = b.deposit.enabled; if (b.deposit.mode === "default") db = null; else if (b.deposit.mode === "custom") db = b.deposit.bp ?? null; }
-      await q.query("UPDATE sellers_sellers SET commission_bp = $2, deposit_enabled = $3, deposit_bp = $4 WHERE id = $1", [id, cb, de, db]);
-      await audit(q, { actor: p.userId, action: "seller.terms_updated", entity: "seller", entityId: id, before: { commission_bp: cur.commission_bp, deposit_enabled: cur.deposit_enabled, deposit_bp: cur.deposit_bp }, after: { commission_bp: cb, deposit_enabled: de, deposit_bp: db }, reason: b.reason, requestId: req.id });
-    });
+    const p = needAdmin(req); const id = (req.params as { id: string }).id; const { reason, expectedVersion, ...ch } = Terms.parse(req.body);
+    validateChange(ch);
+    await tx(d.pool, (q) => applySellerChange(q, p.userId, id, ch, { expectedVersion, reason, action: "seller.terms_updated", requestId: req.id }));
     return { seller: await sellerDto((await loadSeller(id))!) };
   });
 
@@ -181,4 +169,5 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   registerOrdersApi(app, d, { needUser });
   registerApplicationsApi(app, d, { needUser });
   registerSellersAdmin(app, d, { needUser });
+  registerTermsAdmin(app, d, { needUser });
 }

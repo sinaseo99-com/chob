@@ -10,7 +10,7 @@
   const ST = { draft: 'پیش‌نویس', submitted: 'در انتظار بررسی', under_review: 'در حال بررسی', changes_requested: 'نیازمند اصلاح', resubmitted: 'ارسال دوباره', approved: 'پذیرفته‌شده', rejected: 'پذیرفته نشد', withdrawn: 'انصراف' };
   const SS = { active: 'فعال', suspended: 'تعلیق‌شده' }, KIND = { platform: 'فروشگاه خودمان', third_party: 'مستقل' };
   const DOCFA = { identity_document: 'مدرک هویتی', company_registration: 'ثبت شرکت', authority_letter: 'اختیار نماینده', activity_license: 'مجوز فعالیت', workplace_photo: 'عکس محل کار', catalog: 'کاتالوگ', bank_ownership: 'مالکیت حساب', representative_identity: 'هویت نماینده', latest_changes: 'آخرین تغییرات' };
-  const ERRS = { stale_version: 'پرونده در این فاصله تغییر کرده؛ صفحه را تازه کن.', bad_transition: 'این اقدام در وضعیت فعلی مجاز نیست.', reason_required: 'دلیل لازم است.', forbidden: 'دسترسی نداری.', platform_terms_fixed: 'شرایط فروشگاه خودمان ثابت است.', application_incomplete: 'پرونده کامل نیست.' };
+  const ERRS = { defaults_changed: 'پیش‌فرض‌های سکو بعد از پیش‌نمایش تغییر کرده؛ دوباره پیش‌نمایش بگیر.', preview_expired: 'پیش‌نمایش منقضی شده؛ دوباره بگیر.', preview_not_found: 'پیش‌نمایش معتبر پیدا نشد.', activation_blocked: 'پیش‌نیازهای فعال‌سازی فروش کامل نیست.', settlement_blocked: 'پیش‌نیازهای تسویه کامل نیست.', terms_changed: 'متن تغییر کرده؛ دوباره ببین.', two_person_rule: 'تأیید مالک باید توسط شخصی غیر از سازندهٔ متن باشد.', owner_approval_required: 'بدون تأیید مالک منتشر نمی‌شود.', terms_immutable: 'نسخهٔ منتشرشده قابل ویرایش نیست؛ نسخهٔ جدید بسازید.', reason_required: 'دلیل لازم است.', stale_version: 'پرونده در این فاصله تغییر کرده؛ صفحه را تازه کن.', bad_transition: 'این اقدام در وضعیت فعلی مجاز نیست.', reason_required: 'دلیل لازم است.', forbidden: 'دسترسی نداری.', platform_terms_fixed: 'شرایط فروشگاه خودمان ثابت است.', application_incomplete: 'پرونده کامل نیست.' };
   const toast = (t) => { $('.toast')?.remove(); const n = document.createElement('div'); n.className = 'toast'; n.setAttribute('role', 'status'); n.textContent = t; document.body.append(n); setTimeout(() => n.remove(), 6000); };
   async function api(method, url, body) {
     try {
@@ -146,37 +146,80 @@
     const main = $('main'); const host = $('[data-bulk-targets]'); host.innerHTML = ids.length ? ids.map((i) => `<span class="tag rose"><bdi>${esc(i.slice(0, 8))}</bdi></span>`).join('') : '<span class="tag amber">هیچ فروشنده‌ای انتخاب نشده؛ از فهرست انتخاب کن.</span>';
     const form = strip('[data-bulk-form]'), prevBtn = $('[data-preview-bulk]', form), preview = $('[data-bulk-preview]'), body = $('[data-bulk-preview-body]');
     const apply = strip('[data-apply-bulk]'); $('.tag.amber', preview)?.remove(); apply.textContent = 'اعمال تغییرات';
-    const sub = $('[name=bulkSubscription]', form); sub.disabled = true; sub.closest('.term-row').insertAdjacentHTML('beforeend', '<p class="tiny">ویرایش گروهی اشتراک هنوز پیاده‌سازی نشده است.</p>');
+    const sub = $('[name=bulkSubscription]', form);
+    sub.innerHTML = '<option value="unchanged">بدون تغییر</option><option value="none">بدون اشتراک</option><option value="active">اشتراک فعال</option><option value="expired">منقضی</option>';
+    sub.closest('.term-row').insertAdjacentHTML('beforeend', '<div class="row wrap" data-sub-dates hidden><label class="small">شروع <input type="datetime-local" name="bulkSubStart" aria-label="شروع اشتراک"></label><label class="small">پایان <input type="datetime-local" name="bulkSubEnd" aria-label="پایان اشتراک"></label></div>');
+    sub.addEventListener('change', () => { $('[data-sub-dates]', form).hidden = sub.value !== 'active'; });
     $('[name=bulkCommissionMode]', form).querySelector('[value=zero]')?.remove();
-    const eff = $('#bulkEffective', form); eff.disabled = true; eff.closest('.field').hidden = true; $('.notice', main)?.insertAdjacentHTML('afterend', '');
+    const eff = $('#bulkEffective', form); eff.disabled = true; eff.closest('.field').hidden = true;
     const bp = (v) => Math.round(Number(String(v).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) * 100);
+    const iso = (v) => v ? new Date(v).toISOString() : null;
     const changes = () => {
       const o = {}; const cm = $('[name=bulkCommissionMode]', form).value, dp = $('[name=bulkDepositPermission]', form).value, dm = $('[name=bulkDepositMode]', form).value;
       if (cm === 'inherit') o.commission = { mode: 'default' }; if (cm === 'custom') o.commission = { mode: 'custom', bp: bp($('[name=bulkCommission]', form).value) };
       if (dp === 'deny') o.deposit = { enabled: false }; else if (dp === 'allow') o.deposit = { enabled: true, ...(dm === 'inherit' ? { mode: 'default' } : dm === 'custom' ? { mode: 'custom', bp: bp($('[name=bulkDeposit]', form).value) } : {}) };
       else if (dm !== 'unchanged') o.deposit = { enabled: true, mode: dm === 'inherit' ? 'default' : 'custom', ...(dm === 'custom' ? { bp: bp($('[name=bulkDeposit]', form).value) } : {}) };
+      if (sub.value !== 'unchanged') o.subscription = { state: sub.value, ...(sub.value === 'active' ? { startsAt: iso($('[name=bulkSubStart]', form).value), endsAt: iso($('[name=bulkSubEnd]', form).value) } : {}) };
       return o;
     };
-    const SK = { platform_terms_fixed: 'فروشگاه خودمان؛ تغییرناپذیر', not_found: 'پیدا نشد' };
-    const fmt = (v) => v ? `${v.commissionBp == null ? 'پیش‌فرض' : pct(v.commissionBp)} · بیعانه ${v.depositEnabled ? (v.depositBp == null ? 'پیش‌فرض' : pct(v.depositBp)) : 'غیرفعال'}` : '—';
-    let last = null;
+    const SK = { platform_terms_fixed: 'فروشگاه خودمان؛ تغییرناپذیر', not_found: 'پیدا نشد', application_not_approved: 'درخواست همکاری پذیرفته نشده', identity_not_verified: 'هویت تأیید نشده', identity_rejected: 'هویت رد شده', bank_not_verified: 'حساب بانکی تأیید نشده', bank_rejected: 'حساب بانکی رد شده', terms_not_published: 'قرارداد منتشر نشده', terms_not_accepted: 'قرارداد پذیرفته نشده', seller_not_active: 'فروشنده فعال نیست', stale_version: 'تغییر کرده' };
+    const reasonFa = (x) => (x.reasons || []).map((c) => c.startsWith('document_not_accepted:') ? 'مدرک تأییدنشده' : SK[c] || c).join('، ');
+    const OUT = { change: 'قابل اعمال', unchanged: 'بدون تغییر', excluded: 'مستثنا', blocked: 'مسدود', changed: 'اعمال شد', failed: 'ناموفق' };
+    const fmt = (v) => v ? `${v.commissionBp == null ? 'پیش‌فرض' : pct(v.commissionBp)} · بیعانه ${v.depositEnabled ? (v.depositBp == null ? 'پیش‌فرض' : pct(v.depositBp)) : 'غیرفعال'} · اشتراک ${({ none: 'ندارد', active: 'فعال', expired: 'منقضی', exempt: 'معاف' })[v.subscription?.state] || '—'}` : '—';
+    const summary = $('.form-summary', form);
+    let pv = null, busy = false;
+    const invalidate = () => { pv = null; apply.disabled = true; preview.hidden = true; };
+    form.addEventListener('input', invalidate); form.addEventListener('change', (e) => { if (e.target.id !== 'confirmBulk' && e.target.id !== 'bulkReason') invalidate(); });
     prevBtn.addEventListener('click', async () => {
-      const reason = $('#bulkReason', form).value.trim(); const c = changes(); const sm = $('.form-summary', form);
-      if (!ids.length) { sm.textContent = 'ابتدا فروشندگان را از فهرست انتخاب کن.'; return; } if (reason.length < 5) { sm.textContent = 'دلیل تغییر گروهی الزامی است.'; return; } if (!Object.keys(c).length) { sm.textContent = 'هیچ تغییری انتخاب نشده است.'; return; } sm.textContent = '';
-      const r = await api('POST', '/api/admin/sellers/bulk-edit', { ids, changes: c, mode: 'preview', reason }); if (!r.ok) { sm.textContent = errText(r); return; }
-      last = { c, reason }; body.innerHTML = r.j.results.map((x) => `<tr><td>${esc(x.name || x.id)}</td><td>${fmt(x.before)}</td><td>${fmt(x.after)}</td><td>${x.ok ? 'قابل اعمال' : esc(SK[x.skipped] || x.skipped)}</td></tr>`).join(''); preview.hidden = false; apply.disabled = !r.j.results.some((x) => x.ok);
+      const c = changes();
+      if (!ids.length) { summary.textContent = 'ابتدا فروشندگان را از فهرست انتخاب کن.'; return; } if (!Object.keys(c).length) { summary.textContent = 'هیچ تغییری انتخاب نشده است.'; return; } summary.textContent = '';
+      const r = await api('POST', '/api/admin/sellers/bulk-edit', { ids, changes: c, mode: 'preview' }); if (!r.ok) { summary.textContent = errText(r); return; }
+      pv = r.j; const n = pv.counts;
+      body.innerHTML = pv.items.map((x) => `<tr><td>${esc(x.name || x.id)}</td><td>${fmt(x.before)}</td><td>${fmt(x.after)}</td><td>${esc(OUT[x.outcome])}${x.reasons ? ' — ' + esc(reasonFa(x)) : ''}</td></tr>`).join('') + `<tr><td colspan="4" data-counts>درخواست‌شده ${fa(n.requested)} · قابل اعمال ${fa(n.willChange)} · بدون تغییر ${fa(n.unchanged)} · مستثنا ${fa(n.excluded)} · مسدود ${fa(n.blocked)} · شناسهٔ عملیات <bdi>${esc(pv.operationId.slice(0, 8))}</bdi></td></tr>`;
+      preview.hidden = false; apply.disabled = !n.willChange;
     });
     apply.addEventListener('click', async () => {
-      if (!last) return; if (!$('#confirmBulk').checked) { toast('ابتدا تأیید هدف‌ها را بزن.'); return; }
-      apply.disabled = true; const r = await api('POST', '/api/admin/sellers/bulk-edit', { ids, changes: last.c, mode: 'apply', reason: last.reason });
-      toast(r.ok ? fa(r.j.applied) + ' فروشنده به‌روز شد؛ فقط سفارش‌های بعدی اثر می‌گیرند.' : errText(r)); if (r.ok) { last = null; apply.disabled = true; } else apply.disabled = false;
+      if (!pv || busy) return; const reason = $('#bulkReason', form).value.trim();
+      if (reason.length < 5) { summary.textContent = 'دلیل تغییر گروهی الزامی است (حداقل ۵ نویسه).'; return; } if (!$('#confirmBulk').checked) { toast('ابتدا تأیید هدف‌ها را بزن.'); return; }
+      busy = true; apply.disabled = true; const r = await api('POST', '/api/admin/sellers/bulk-edit', { mode: 'apply', previewId: pv.previewId, reason }); busy = false;
+      if (!r.ok) { summary.textContent = errText(r) + (r.j?.error?.conflicts ? ' (' + fa(r.j.error.conflicts.length) + ' فروشنده تغییر کرده‌اند؛ دوباره پیش‌نمایش بگیر.)' : ''); if (['stale_version', 'defaults_changed', 'preview_expired', 'preview_not_found'].includes(r.j?.error?.code)) invalidate(); else apply.disabled = false; return; }
+      const n = r.j.counts; pv = null; apply.disabled = true;
+      body.innerHTML = r.j.items.map((x) => `<tr><td>${esc(x.name || x.id)}</td><td colspan="2"></td><td>${esc(OUT[x.outcome])}${x.reasons ? ' — ' + esc(reasonFa(x)) : ''}</td></tr>`).join('') + `<tr><td colspan="4" data-counts>درخواست‌شده ${fa(n.requested)} · تغییر کرد ${fa(n.changed)} · بدون تغییر ${fa(n.unchanged)} · مستثنا ${fa(n.excluded)} · ناموفق ${fa(n.failed)}${r.j.replayed ? ' · (تکرار همان عملیات؛ اثر جدیدی ثبت نشد)' : ''}</td></tr>`;
+      toast(fa(n.changed) + ' فروشنده به‌روز شد؛ فقط سفارش‌های بعدی اثر می‌گیرند.');
     });
+  }
+
+  async function termsAdmin() {
+    const main = $('main'); const panel = document.createElement('section'); panel.className = 'panel mt'; panel.setAttribute('data-terms-admin', '');
+    panel.innerHTML = '<h2 style="font-size:22px">نسخه‌های قرارداد همکاری</h2><p class="small">پیشنهاد ← تأیید مالک (شخصی غیر از سازنده) ← انتشار. نسخهٔ منتشرشده تغییرناپذیر است؛ برای تغییر، نسخهٔ جدید بساز. متن‌ها فقط نمونهٔ آزمایشی‌اند تا متن حقوقی نهایی را مالک تأیید کند.</p><div data-tv-msg role="status" class="small"></div><div class="table-wrap"><table class="table"><thead><tr><th>نسخه</th><th>عنوان</th><th>وضعیت</th><th>شناسهٔ متن</th><th>اقدام</th></tr></thead><tbody data-tv-rows></tbody></table></div><form data-tv-form class="mt"><div class="field"><label for="tvTitle">عنوان</label><input id="tvTitle" name="title" type="text" maxlength="150"></div><div class="field"><label for="tvBody">متن کامل</label><textarea id="tvBody" name="body" rows="8"></textarea></div><div class="field"><label for="tvReason">دلیل انتشار (فقط برای انتشار)</label><input id="tvReason" name="reason" type="text" maxlength="300"></div><div class="row"><button class="btn" type="submit" data-tv-save>ذخیرهٔ پیش‌نویس جدید</button><button class="btn secondary" type="button" data-tv-reset hidden>انصراف از ویرایش</button></div></form>';
+    main.append(panel); const rows = $('[data-tv-rows]', panel), msg = $('[data-tv-msg]', panel), form = $('[data-tv-form]', panel); let editing = null;
+    const ST2 = { proposed: 'پیشنهادی', approved: 'تأیید مالک شد', published: 'منتشرشده', superseded: 'جایگزین‌شده' };
+    const say = (t) => { msg.textContent = t; };
+    async function refresh() {
+      const r = await api('GET', '/api/admin/seller-terms'); if (!r.ok) { say(errText(r)); return; }
+      rows.innerHTML = r.j.items.map((v) => `<tr data-v="${esc(v.id)}"><td>${fa(v.version)}</td><td>${esc(v.title)}</td><td>${esc(ST2[v.status] || v.status)}</td><td><bdi>${esc(v.bodyHash.slice(0, 12))}</bdi></td><td>${['proposed', 'approved'].includes(v.status) ? '<button class="btn secondary sm" data-act="edit">ویرایش</button> ' : ''}${v.status === 'proposed' ? '<button class="btn secondary sm" data-act="approve">تأیید مالک</button>' : ''}${v.status === 'approved' ? '<button class="btn sm" data-act="publish">انتشار</button>' : ''}<button class="btn secondary sm" data-act="view">نمایش متن</button></td></tr>`).join('') || '<tr><td colspan="5">هنوز نسخه‌ای ثبت نشده است.</td></tr>';
+    }
+    rows.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return; const id = b.closest('tr').dataset.v; const act = b.dataset.act;
+      const g = await api('GET', '/api/admin/seller-terms/' + id); if (!g.ok) { say(errText(g)); return; } const v = g.j.version;
+      if (act === 'view' || act === 'edit') { $('#tvTitle', form).value = v.title; $('#tvBody', form).value = v.body; if (act === 'edit') { editing = id; $('[data-tv-save]', form).textContent = 'ذخیرهٔ ویرایش (تأیید قبلی باطل می‌شود)'; $('[data-tv-reset]', form).hidden = false; } else { editing = null; $('[data-tv-save]', form).textContent = 'ذخیرهٔ پیش‌نویس جدید'; } say('متن نسخهٔ ' + fa(v.version) + ' در فرم بارگذاری شد.'); return; }
+      if (act === 'approve') { const r = await api('POST', `/api/admin/seller-terms/${id}/owner-approve`, { bodyHash: v.bodyHash }); say(r.ok ? 'تأیید مالک ثبت شد.' : errText(r)); }
+      if (act === 'publish') { const reason = $('#tvReason', form).value.trim(); if (reason.length < 5) { say('دلیل انتشار را (حداقل ۵ نویسه) در فرم بنویس.'); return; } const r = await api('POST', `/api/admin/seller-terms/${id}/publish`, { bodyHash: v.bodyHash, reason }); say(r.ok ? 'نسخه منتشر شد.' : errText(r)); }
+      await refresh();
+    });
+    $('[data-tv-reset]', form).addEventListener('click', () => { editing = null; form.reset(); $('[data-tv-save]', form).textContent = 'ذخیرهٔ پیش‌نویس جدید'; $('[data-tv-reset]', form).hidden = true; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); const body = { title: $('#tvTitle', form).value.trim(), body: $('#tvBody', form).value.trim() };
+      const r = editing ? await api('PATCH', '/api/admin/seller-terms/' + editing, body) : await api('POST', '/api/admin/seller-terms', body);
+      say(r.ok ? 'ذخیره شد.' : errText(r)); if (r.ok) { editing = null; form.reset(); $('[data-tv-save]', form).textContent = 'ذخیرهٔ پیش‌نویس جدید'; $('[data-tv-reset]', form).hidden = true; await refresh(); }
+    });
+    await refresh();
   }
 
   function notice(msg) { const m = $('main'); m?.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="note"><div><strong>وضعیت: نمایشی</strong><p>${esc(msg)}</p></div></div>`); $$('[data-preview-form] button[type=submit]').forEach((b) => { b.disabled = true; }); }
 
   demoNotes();
   ({ 'admin-sellers': sellers, 'admin-seller-applications': applications, 'admin-application-review': review, 'admin-seller-detail': detail, 'admin-seller-bulk-edit': bulk,
-     'admin-seller-defaults': () => notice('ذخیرهٔ پیش‌فرض‌ها از همین فرم هنوز پیاده‌سازی نشده است؛ مقادیر پیکربندی فعلاً فقط از طریق تنظیم‌های سروری (config) تغییر می‌کنند و درصدها همچنان «پیشنهادی/نمونه» هستند.'),
+     'admin-seller-defaults': () => { termsAdmin(); notice('ذخیرهٔ پیش‌فرض‌ها از همین فرم هنوز پیاده‌سازی نشده است؛ مقادیر پیکربندی فعلاً فقط از طریق تنظیم‌های سروری (config) تغییر می‌کنند و درصدها همچنان «پیشنهادی/نمونه» هستند.'); },
      'admin-business-settings': () => notice('ذخیرهٔ مشخصات کسب‌وکار پیاده‌سازی نشده است. هیچ نام مالک، تلفن، نشانی یا مجوزی از طرف مالک ارائه نشده و ساخته نشده است.') }[page] || (() => {}))();
 })();

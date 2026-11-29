@@ -9,6 +9,7 @@ import type { Queryable } from "../db/pool.js";
 export interface SellerRow {
   id: string; slug: string; name: string; city: string; kind: "platform" | "third_party"; status: "active" | "suspended";
   commission_bp: number | null; deposit_enabled: boolean; deposit_bp: number | null; subscription_state: string; shipping_rial: bigint;
+  version?: number; subscription_starts_at?: Date | string | null; subscription_ends_at?: Date | string | null; settlement_enabled?: boolean | number;
 }
 export type CommissionBase = "items" | "items_shipping"; export type DepositBase = "total" | "items";
 export interface PlatformDefaults { commissionBp: number | null; commissionState: "sample" | "confirmed" | null; depositBp: number | null; depositState: "sample" | "confirmed" | null;
@@ -45,4 +46,12 @@ export function effectiveDeposit(s: Pick<SellerRow, "kind" | "deposit_enabled" |
   if (s.deposit_bp !== null) return { enabled: true, bp: s.deposit_bp, source: "custom" };
   return d.depositBp === null ? { enabled: true, bp: null, source: "default_missing" } : { enabled: true, bp: d.depositBp, source: "default" };
 }
-export const termsView = (s: SellerRow, d: PlatformDefaults) => ({ commission: effectiveCommission(s, d), deposit: effectiveDeposit(s, d), subscription: s.kind === "platform" ? "exempt" : s.subscription_state });
+/** اشتراک مؤثر: «فعال» فقط داخل بازهٔ شروع/پایان؛ بیرون از آن «بدون اشتراک» یا «منقضی». */
+export function effectiveSubscription(s: SellerRow, now = Date.now()): string {
+  if (s.kind === "platform") return "exempt";
+  if (s.subscription_state !== "active") return s.subscription_state;
+  if (s.subscription_starts_at && +new Date(s.subscription_starts_at) > now) return "none";
+  if (s.subscription_ends_at && +new Date(s.subscription_ends_at) <= now) return "expired";
+  return "active";
+}
+export const termsView = (s: SellerRow, d: PlatformDefaults) => ({ commission: effectiveCommission(s, d), deposit: effectiveDeposit(s, d), subscription: effectiveSubscription(s) });

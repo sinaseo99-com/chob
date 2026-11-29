@@ -277,7 +277,7 @@ describe("کنترل دسترسی: نقش‌ها و مالکیت (دو فروش�
   });
   it("هر تغییر شرایط در لاگ ممیزی (فقط‌افزودنی) با قبل/بعد ثبت می‌شود و OTP در لاگ نیست", async () => {
     const r = await db.pool.query<{ actor_id: string; before_json: unknown; after_json: unknown; reason: string }>("SELECT actor_id, before_json, after_json, reason FROM ops_audit_log WHERE action = 'seller.terms_updated' AND reason = 'آزمون' LIMIT 1");
-    expect(r.rowCount).toBe(1); expect(JSON.stringify(r.rows[0]!.before_json)).toContain("commission_bp"); expect(JSON.stringify(r.rows[0]!.after_json)).toContain("commission_bp");
+    expect(r.rowCount).toBe(1); expect(JSON.stringify(r.rows[0]!.before_json)).toContain("commissionBp"); expect(JSON.stringify(r.rows[0]!.after_json)).toContain("commissionBp");
     await expect(db.pool.query("UPDATE ops_audit_log SET reason = 'x'")).rejects.toThrow();
     const all = JSON.stringify((await db.pool.query("SELECT entity_id, before_json, after_json, reason FROM ops_audit_log")).rows);
     expect(all).not.toContain("12345");

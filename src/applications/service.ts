@@ -38,7 +38,7 @@ async function readSections(d: Deps, q: Queryable, appId: string): Promise<Recor
     out[r.section] = r.sealed ? unseal(d.cfg, r.payload) : JSON.parse(r.payload);
   return out;
 }
-async function currentTerms(q: Queryable) { return (await q.query<Row>("SELECT id, version, status, title, body_hash FROM seller_terms_versions ORDER BY (status = 'published') DESC, version DESC LIMIT 1")).rows[0] ?? null; }
+async function currentTerms(q: Queryable) { return (await q.query<Row>("SELECT id, version, status, title, body, body_hash FROM seller_terms_versions WHERE status IN ('published','proposed','approved') ORDER BY (status = 'published') DESC, version DESC LIMIT 1")).rows[0] ?? null; }
 
 function maskSections(secs: Record<string, Row>) {
   const o: Record<string, Row> = JSON.parse(JSON.stringify(secs));
@@ -62,7 +62,7 @@ export async function appDto(d: Deps, q: Queryable, a: Row, opts: { reveal?: boo
   return {
     id: a.id, status: a.status, version: a.version, entityType: entity, publicMessage: a.public_message, submittedAt: a.submitted_at, decidedAt: a.decided_at, awaitingFinalTerms: !!a.awaiting_final_terms,
     editable: EDITABLE.includes(a.status), sections: opts.reveal ? secs : maskSections(secs), missing, documents: docs.map((x) => ({ id: x.id, type: x.doc_type, status: x.status, reason: x.review_reason, size: x.size_bytes, mime: x.mime, publicConsent: !!x.public_consent, createdAt: x.created_at })),
-    missingDocuments: missingDocs, terms: terms ? { id: terms.id, version: terms.version, status: terms.status, title: terms.title, accepted: !!acc, marketingConsent: !!acc?.marketing_consent } : null,
+    missingDocuments: missingDocs, terms: terms ? { id: terms.id, version: terms.version, status: terms.status, title: terms.title, body: terms.body, bodyHash: terms.body_hash, final: terms.status === "published", accepted: !!acc, acceptedAt: acc?.accepted_at ?? null, marketingConsent: !!acc?.marketing_consent } : null,
     canSubmit: EDITABLE.includes(a.status) && Object.keys(missing).length === 0 && missingDocs.length === 0 && termsOk,
     history: events.map((e) => ({ action: e.action, to: e.to_status, message: e.public_message, at: e.created_at })),
   };
@@ -173,15 +173,19 @@ export async function documentFile(d: Deps, p: Principal, docId: string, exp: nu
 }
 
 export async function acceptTerms(d: Deps, p: Principal, body: unknown) {
-  const b = z.object({ versionId: z.string().min(1), acceptTerms: z.literal(true), acceptPrivacy: z.literal(true), marketingConsent: z.boolean().optional() }).strict().parse(body);
+  const b = z.object({ versionId: z.string().min(1), bodyHash: z.string().regex(/^[0-9a-f]{64}$/), acceptTerms: z.literal(true), acceptPrivacy: z.literal(true), marketingConsent: z.boolean().optional() }).strict().parse(body);
   return tx(d.pool, async (q) => {
     const a = await myActive(q, p, true);
     if (!EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است.");
     const t = (await q.query<Row>("SELECT id, status, body_hash FROM seller_terms_versions WHERE id = $1", [b.versionId])).rows[0];
     if (!t) throw new HttpError(404, "terms_not_found", "نسخهٔ شرایط پیدا نشد.");
-    if (t.status !== "published") throw new HttpError(409, "terms_not_final", "این متن هنوز نسخهٔ نهایی نیست و قابل پذیرش نیست.");
+    if (t.status !== "published") throw new HttpError(409, t.status === "superseded" ? "terms_changed" : "terms_not_final", t.status === "superseded" ? "نسخهٔ جدیدتری منتشر شده؛ آن را ببین و بپذیر." : "این متن هنوز نسخهٔ نهایی نیست و قابل پذیرش نیست.");
     const cur = await currentTerms(q); if (cur && cur.id !== t.id) throw new HttpError(409, "terms_changed", "نسخهٔ جدیدتری منتشر شده؛ آن را ببین و بپذیر.");
-    await q.query("INSERT INTO seller_terms_acceptances(application_id, terms_version_id, user_id, body_hash, marketing_consent) VALUES ($1,$2,$3,$4,$5) ON DUPLICATE KEY UPDATE marketing_consent = VALUES(marketing_consent)", [a.id, t.id, p.userId, t.body_hash, b.marketingConsent ? 1 : 0]);
+    if (b.bodyHash !== t.body_hash) throw new HttpError(409, "terms_changed", "متنی که دیده‌اید با متن فعلی یکی نیست؛ دوباره ببینید و بپذیرید.");
+    // شواهد پذیرش فقط‌افزودنی است: پذیرش تکراری همان نسخه هیچ ردیف/رویداد تازه‌ای نمی‌سازد
+    const had = (await q.query<Row>("SELECT 1 AS x FROM seller_terms_acceptances WHERE application_id = $1 AND terms_version_id = $2", [a.id, t.id])).rows[0];
+    if (had) return { application: await appDto(d, q, a) };
+    await q.query("INSERT INTO seller_terms_acceptances(application_id, terms_version_id, user_id, body_hash, marketing_consent) VALUES ($1,$2,$3,$4,$5)", [a.id, t.id, p.userId, t.body_hash, b.marketingConsent ? 1 : 0]);
     await event(q, a.id, p.userId, "terms_accepted", a.status, a.status);
     return { application: await appDto(d, q, a) };
   });
@@ -254,7 +258,7 @@ export async function adminDecision(d: Deps, p: Principal, id: string, body: unk
       const secs = await readSections(d, q, a.id); const st = secs.store ?? {}, loc = secs.locations ?? {};
       sellerId = randomUUID();
       // پذیرش درخواست ≠ فعال‌سازی فروش: فروشنده suspended و بدون شرایط اختصاصی ساخته می‌شود؛ فعال‌سازی/تسویه/بیعانه عملیات جدا و صریح مدیر است
-      await q.query("INSERT INTO sellers_sellers(id, slug, name, city, kind, status) VALUES ($1,$2,$3,$4,'third_party','suspended')", [sellerId, a.store_slug, String(st.storeName), String(loc.city ?? "")]);
+      await q.query("INSERT INTO sellers_sellers(id, slug, name, city, kind, status, onboarding_required) VALUES ($1,$2,$3,$4,'third_party','suspended',1)", [sellerId, a.store_slug, String(st.storeName), String(loc.city ?? "")]);
       await q.query("INSERT INTO sellers_members(seller_id, user_id, member_role) VALUES ($1,$2,'owner')", [sellerId, a.user_id]);
     }
     await q.query("UPDATE seller_applications SET status = $1, public_message = $2, seller_id = $3, decided_at = IF($1 IN ('approved','rejected'), UTC_TIMESTAMP(6), decided_at), store_slug = IF($1 = 'rejected', NULL, store_slug), version = version + 1 WHERE id = $4", [to, b.publicMessage ?? null, sellerId, id]);

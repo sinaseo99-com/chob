@@ -20,7 +20,7 @@
   const DOCS = { personalIdentity: 'identity_document', activityLicense: 'activity_license', companyRegistration: 'company_registration', latestChanges: 'latest_changes', representativeIdentity: 'representative_identity', authorization: 'authority_letter', workplacePhoto: 'workplace_photo', productCatalog: 'catalog' };
   const STATUS = { draft: 'پیش‌نویس', submitted: 'ارسال‌شده؛ در صف بررسی', under_review: 'در حال بررسی', changes_requested: 'نیازمند اصلاح', resubmitted: 'ارسال دوباره؛ در صف بررسی', approved: 'پذیرفته‌شده', rejected: 'پذیرفته نشد', withdrawn: 'انصراف داده شد' };
   const FIELD_FA = { identity: 'هویت', store: 'فروشگاه', locations: 'نشانی‌ها', bank: 'اطلاعات تسویه', operations: 'ارسال و خدمات', account: 'حساب' };
-  const ERR = { slug_taken: 'این نامک قبلاً استفاده شده است.', stale_version: 'پرونده در جای دیگری تغییر کرده؛ صفحه را تازه کن.', application_locked: 'درخواست در حال بررسی است و فعلاً قابل ویرایش نیست.', file_type_invalid: 'فقط PDF، JPG یا PNG پذیرفته می‌شود.', file_too_large: 'حجم فایل باید حداکثر ۱۰ مگابایت باشد.', terms_not_final: 'متن نهایی شرایط هنوز منتشر نشده است.', application_incomplete: 'پرونده هنوز کامل نیست.', unauthorized: 'ابتدا وارد شو.', pii_key_missing: 'سرویس نگهداری امن اطلاعات هنوز تنظیم نشده است.', storage_unavailable: 'فضای امن ذخیرهٔ مدارک هنوز تنظیم نشده است.' };
+  const ERR = { slug_taken: 'این نامک قبلاً استفاده شده است.', stale_version: 'پرونده در جای دیگری تغییر کرده؛ صفحه را تازه کن.', application_locked: 'درخواست در حال بررسی است و فعلاً قابل ویرایش نیست.', file_type_invalid: 'فقط PDF، JPG یا PNG پذیرفته می‌شود.', file_too_large: 'حجم فایل باید حداکثر ۱۰ مگابایت باشد.', terms_not_final: 'متن نهایی شرایط هنوز منتشر نشده است.', terms_changed: 'متن شرایط تغییر کرده است؛ متن تازه را بخوان و دوباره بپذیر.', application_incomplete: 'پرونده هنوز کامل نیست.', unauthorized: 'ابتدا وارد شو.', pii_key_missing: 'سرویس نگهداری امن اطلاعات هنوز تنظیم نشده است.', storage_unavailable: 'فضای امن ذخیرهٔ مدارک هنوز تنظیم نشده است.' };
 
   const toast = (t) => { $('.toast')?.remove(); const n = document.createElement('div'); n.className = 'toast'; n.setAttribute('role', 'status'); n.textContent = t; document.body.append(n); setTimeout(() => n.remove(), 6000); };
   async function api(method, url, body) {
@@ -116,7 +116,9 @@
     if (step === 'terms') {
       const t = app?.terms; if (!t) return { ok: true };
       if (t.status !== 'published') return { ok: true, note: 'متن نهایی هنوز منتشر نشده؛ پذیرش پس از انتشار ثبت می‌شود.' };
-      return api('POST', '/api/seller/application/terms', { versionId: t.id, acceptTerms: true, acceptPrivacy: true, marketingConsent: !!$('#marketingConsent')?.checked });
+      const r = await api('POST', '/api/seller/application/terms', { versionId: t.id, bodyHash: t.bodyHash, acceptTerms: true, acceptPrivacy: true, marketingConsent: !!$('#marketingConsent')?.checked });
+      if (!r.ok && r.j?.error?.code === 'terms_changed') { await load(); renderTerms(); }
+      return r;
     }
     if (step === 'review') return api('POST', '/api/seller/application/submit', { confirmAccuracy: true, confirmReview: true });
     const section = SECTION_OF[step]; if (!section) return { ok: true };
@@ -212,9 +214,15 @@
   });
   function renderTerms() {
     const t = app?.terms; const form = $('[data-journey-form]'); if (!form) return;
-    const msg = !t ? 'متن شرایط همکاری هنوز در سیستم ثبت نشده است.' : t.status === 'published' ? (t.accepted ? 'نسخهٔ ' + t.version.toLocaleString('fa-IR') + ' را پذیرفته‌ای.' : 'نسخهٔ ' + t.version.toLocaleString('fa-IR') + ' منتشر شده است.') : 'متن نهایی هنوز منتشر نشده است؛ می‌توانی درخواست را ارسال کنی و بعد از انتشار پذیرش را کامل کنی. تیک‌ها را فقط پس از انتشار متن نهایی ثبت می‌کنیم.';
-    form.prepend(card('<h2>وضعیت متن شرایط</h2><p>' + esc(msg) + '</p>'));
-    if (t && t.status !== 'published') $$('#acceptTerms,#acceptPrivacy', form).forEach((x) => { x.required = false; });
+    $('[data-terms-card]')?.remove();
+    const msg = !t ? 'متن شرایط همکاری هنوز در سیستم ثبت نشده است.' : t.final ? (t.accepted ? 'نسخهٔ ' + t.version.toLocaleString('fa-IR') + ' را پذیرفته‌ای.' : 'نسخهٔ ' + t.version.toLocaleString('fa-IR') + ' منتشر شده است؛ متن را بخوان و بپذیر.') : 'این متن هنوز «پیش‌نویس پیشنهادی» است و نسخهٔ نهایی نیست؛ پذیرش پس از انتشار نسخهٔ نهایی ثبت می‌شود. می‌توانی درخواست را ارسال کنی و بعد از انتشار پذیرش را کامل کنی.';
+    const c = card('<h2 data-terms-title></h2><p data-terms-msg></p><div data-terms-body class="terms-body" tabindex="0" role="region" aria-label="متن کامل شرایط همکاری" style="white-space:pre-wrap;max-height:22rem;overflow:auto;border:1px solid currentColor;border-radius:8px;padding:1rem;margin:.75rem 0"></div><p class="tiny" data-terms-meta></p>');
+    c.setAttribute('data-terms-card', ''); form.prepend(c);
+    $('[data-terms-title]', c).textContent = t ? t.title + (t.final ? '' : ' (پیش‌نویس)') : 'متن شرایط همکاری';
+    $('[data-terms-msg]', c).textContent = msg;
+    if (t) { $('[data-terms-body]', c).textContent = t.body; $('[data-terms-meta]', c).textContent = 'نسخهٔ ' + t.version.toLocaleString('fa-IR') + ' · شناسهٔ متن: ' + t.bodyHash.slice(0, 12); } else $('[data-terms-body]', c).remove();
+    if (t && !t.final) $$('#acceptTerms,#acceptPrivacy', form).forEach((x) => { x.required = false; });
+    if (t && t.accepted) $$('#acceptTerms,#acceptPrivacy', form).forEach((x) => { x.checked = true; });
   }
   function renderHub() {
     const host = $('.journey-main') || $('main'); if (!host) return;

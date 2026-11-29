@@ -74,7 +74,7 @@ async function next(page: Page) { await Promise.all([page.waitForNavigation({ wa
     await next(page).catch(() => undefined); check("→ عملیات", page.url().endsWith("/operations")); await sleep(600);
     await fill(page, { preparationDays: "3", coverage: "سراسر ایران", shippingType: "ترکیبی", shippingPolicy: "تعرفه بر اساس مقصد", installation: "ارائه نمی‌شود", warranty: "گارانتی دوازده ماهه با پیگیری تلفنی", returnsContact: "نمونه", returnsMobile: mobile });
     await next(page).catch(() => undefined); check("→ شرایط", page.url().endsWith("/terms")); await sleep(600);
-    check("صفحهٔ شرایط وضعیت «متن نهایی منتشر نشده» را صادقانه نشان می‌دهد", (await page.content()).includes("متن نهایی هنوز منتشر نشده"));
+    check("صفحهٔ شرایط وضعیت «متن نهایی منتشر نشده» را صادقانه نشان می‌دهد", (await page.evaluate(() => document.body.innerText)).includes("پیش‌نویس پیشنهادی"));
     await next(page).catch(() => undefined); check("→ بازبینی", page.url().endsWith("/review")); await sleep(800);
     const txt = await page.content(); check("بازبینی: کد ملی/شبا نقاب‌دار است و مقدار کامل در HTML نیست", !txt.includes(NID) && !txt.includes(iban) && txt.includes("•••"));
     await fill(page, { confirmAccuracy: "1", confirmReview: "1" }); await next(page).catch(() => undefined);
@@ -115,6 +115,45 @@ async function next(page: Page) { await Promise.all([page.waitForNavigation({ wa
     const rv = await ap.evaluate(() => document.body.innerText);
     check("صفحهٔ بررسی: داده واقعی و حساس نقاب‌دار", rv.includes("کارگاه آزمایشی") && !rv.includes(NID) && !rv.includes(iban) && rv.includes("•••"));
     const nonAdmin = await fetch(BASE + "/admin/sellers", { redirect: "manual", headers: { cookie: "" } }); check("بدون ورود: /admin/sellers هدایت می‌شود", nonAdmin.status >= 300);
+
+    // ── قرارداد منتشرشده: نمایش متن واقعی و مسیر مثبت پذیرش، با تغییر نسخه بین دیدن و پذیرفتن ──
+    {
+      await db.pool.query("INSERT IGNORE INTO iam_users(id, mobile, display_name) VALUES (UUID(), '09125559999', 'مدیر دوم آزمون')");
+      await db.pool.query("INSERT IGNORE INTO iam_user_roles(user_id, role) SELECT id, 'admin' FROM iam_users WHERE mobile = '09125559999'");
+      await fetch(BASE + "/api/auth/otp/request", { method: "POST", headers: h, body: JSON.stringify({ mobile: "09125559999" }) });
+      const l2 = await fetch(BASE + "/api/auth/otp/verify", { method: "POST", headers: h, body: JSON.stringify({ mobile: "09125559999", code: "12345" }) });
+      const ah2 = { ...h, cookie: (l2.headers.get("set-cookie") ?? "").split(";")[0]! };
+      const publish = async (title: string, text: string) => {
+        const v = (await (await fetch(BASE + "/api/admin/seller-terms", { method: "POST", headers: ah, body: JSON.stringify({ title, body: text }) })).json() as any).version;
+        await fetch(BASE + `/api/admin/seller-terms/${v.id}/owner-approve`, { method: "POST", headers: ah2, body: JSON.stringify({ bodyHash: v.bodyHash }) });
+        const p = await fetch(BASE + `/api/admin/seller-terms/${v.id}/publish`, { method: "POST", headers: ah, body: JSON.stringify({ bodyHash: v.bodyHash, reason: "آزمون مرورگر" }) });
+        return { v, status: p.status };
+      };
+      const t2 = await publish("شرایط همکاری — نمونهٔ آزمون", "ماده ۱ — این متن فقط نمونهٔ آزمایشی است و حقوقی نیست.\nماده ۲ — <script>window.__xss=1</script> متن اسکریپت‌نما");
+      check("نسخهٔ ۲ با تأیید نفر دوم منتشر شد", t2.status === 200);
+      const ctx = await browser.createBrowserContext(); const tp = await ctx.newPage(); await tp.setViewport({ width: 1100, height: 900 });
+      let dialogs = 0; tp.on("dialog", async (d) => { dialogs++; await d.dismiss(); });
+      await tp.goto(BASE + "/seller/register/account", { waitUntil: "networkidle0" }); await sleep(800);
+      await tp.type("#mobile", "09125550002"); await tp.click("[data-send-otp]"); await sleep(500); await tp.type("#otp", "12345");
+      await next(tp); await sleep(500);
+      await tp.goto(BASE + "/seller/register/terms", { waitUntil: "networkidle0" }); await sleep(1000);
+      const vis = await tp.evaluate(() => document.querySelector("[data-terms-body]")?.textContent ?? "");
+      check("متن کامل قرارداد منتشرشده نمایش داده می‌شود", vis.includes("ماده ۱") && vis.includes("window.__xss=1"), vis.slice(0, 80));
+      check("متن قرارداد امن رندر می‌شود (اسکریپت اجرا نمی‌شود)", (await tp.evaluate(() => (window as any).__xss)) === undefined && dialogs === 0);
+      check("برچسب «نهایی» و شناسهٔ متن دیده می‌شود", (await tp.evaluate(() => document.body.innerText)).includes("منتشر شده است") && !(await tp.evaluate(() => document.body.innerText)).includes("(پیش‌نویس)"));
+      // نسخهٔ جدید بین دیدن و پذیرفتن
+      await publish("شرایط همکاری — نمونهٔ آزمون ۳", "ماده ۱ — نسخهٔ سوم آزمایشی؛ حقوقی نیست.");
+      await tp.click("#acceptTerms"); await tp.click("#acceptPrivacy"); await tp.click("form[data-journey-form] button[type=submit]"); await sleep(1500);
+      const accN = async () => Number((await db.pool.query<{ n: number }>("SELECT COUNT(*) AS n FROM seller_terms_acceptances")).rows[0]!.n);
+      check("پذیرش نسخهٔ کهنه رد شد و چیزی ثبت نشد", tp.url().endsWith("/terms") && (await accN()) === 0, tp.url());
+      check("متن تازه جایگزین شد و باید دوباره پذیرفت", (await tp.evaluate(() => document.querySelector("[data-terms-body]")?.textContent ?? "")).includes("نسخهٔ سوم آزمایشی"));
+      await tp.evaluate(() => { for (const id of ["acceptTerms", "acceptPrivacy"]) { const c = document.getElementById(id) as HTMLInputElement; if (!c.checked) c.click(); } });
+      await next(tp).catch(() => undefined); await sleep(500);
+      const acc = (await db.pool.query<{ body_hash: string; h: string }>("SELECT a.body_hash, v.body_hash AS h FROM seller_terms_acceptances a JOIN seller_terms_versions v ON v.id = a.terms_version_id WHERE v.status = 'published'")).rows;
+      check("پذیرش مثبت: ردیف شواهد با hash نسخهٔ منتشرشده ثبت شد", acc.length === 1 && acc[0]!.body_hash === acc[0]!.h, JSON.stringify(acc));
+      check("پس از پذیرش به بازبینی می‌رود", tp.url().endsWith("/review"), tp.url());
+      await ctx.close();
+    }
   } finally { await browser.close(); api.kill(); srv.kill(); await db.drop(); }
   const bad = res.filter((r) => !r.ok); console.log(`\n${res.length - bad.length}/${res.length} ✓`); process.exit(bad.length ? 1 : 0);
 })();
