@@ -56,6 +56,16 @@ export async function settlementPreview(q: Queryable, sellerId: string) {
 }
 const dto = (r: any) => ({ id: r.id, sellerId: r.seller_id, status: r.status, amount: s(r.amount_rial), requestedBy: r.requested_by, reviewedBy: r.reviewed_by, rejectReason: r.reject_reason, staleReason: r.stale_reason, payoutRef: r.payout_ref, paidAt: r.paid_at, createdAt: r.created_at, bankVerificationId: r.bank_verification_id, termsSnapshot: r.terms_snapshot, holdDaysSnapshot: r.hold_days_snapshot });
 
+/** جزئیات یک تسویه با ردیف‌های مرسوله؛ فروشنده فقط تسویهٔ خودش (وگرنه ۴۰۴). */
+export async function settlementDetail(pool: Pool, p: { isAdmin: boolean; sellerIds: string[] }, id: string) {
+  const st = (await pool.query<any>("SELECT * FROM fin_settlements WHERE id = $1", [uuid(id)])).rows[0];
+  if (!st || (!p.isAdmin && !p.sellerIds.includes(st.seller_id))) throw new HttpError(404, "not_found", "تسویه پیدا نشد.");
+  const items = (await pool.query<any>("SELECT i.group_id, i.amount_rial, i.active, g.number AS group_number, o.number AS order_number FROM fin_settlement_items i JOIN orders_groups g ON g.id = i.group_id JOIN orders_orders o ON o.id = g.order_id WHERE i.settlement_id = $1 ORDER BY g.number", [st.id])).rows
+    .map((r) => ({ groupId: r.group_id, group: r.group_number, order: r.order_number, amount: s(r.amount_rial), active: !!r.active }));
+  const seller = (await pool.query<any>("SELECT name, slug FROM sellers_sellers WHERE id = $1", [st.seller_id])).rows[0];
+  return { settlement: { ...dto(st), sellerName: seller?.name ?? "", sellerSlug: seller?.slug ?? "" }, items };
+}
+
 export async function requestSettlement(pool: Pool, p: Principal, sellerId: string, body: unknown, requestId?: string) {
   const b = z.object({ idempotencyKey: KEY }).strict().parse(body);
   const dup = (await pool.query<any>("SELECT * FROM fin_settlements WHERE seller_id = $1 AND idempotency_key = $2", [sellerId, b.idempotencyKey])).rows[0];

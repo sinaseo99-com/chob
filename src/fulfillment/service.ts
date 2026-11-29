@@ -103,10 +103,10 @@ export async function addNote(pool: Pool, p: Principal, orderId: string, body: u
 }
 export async function listNotes(pool: Pool, p: Principal, orderId: string) {
   const oid = uuid(orderId);
-  const rows = p.isAdmin ? (await pool.query<any>("SELECT n.*, u.display_name AS author FROM ord_notes n JOIN iam_users u ON u.id = n.author_id WHERE n.order_id = $1 ORDER BY n.id", [oid])).rows
-    : p.sellerIds.length ? (await pool.query<any>(`SELECT n.*, u.display_name AS author FROM ord_notes n JOIN iam_users u ON u.id = n.author_id JOIN orders_groups g ON g.id = n.group_id WHERE n.order_id = $1 AND g.seller_id IN (${p.sellerIds.map((_, i) => `$${i + 2}`).join(",")}) ORDER BY n.id`, [oid, ...p.sellerIds])).rows : [];
+  const rows = p.isAdmin ? (await pool.query<any>("SELECT n.*, u.display_name AS author, x.resolution AS resolution FROM ord_notes n JOIN iam_users u ON u.id = n.author_id LEFT JOIN ord_discrepancy_resolutions x ON x.note_id = n.id WHERE n.order_id = $1 ORDER BY n.id", [oid])).rows
+    : p.sellerIds.length ? (await pool.query<any>(`SELECT n.*, u.display_name AS author, x.resolution AS resolution FROM ord_notes n JOIN iam_users u ON u.id = n.author_id LEFT JOIN ord_discrepancy_resolutions x ON x.note_id = n.id JOIN orders_groups g ON g.id = n.group_id WHERE n.order_id = $1 AND g.seller_id IN (${p.sellerIds.map((_, i) => `$${i + 2}`).join(",")}) ORDER BY n.id`, [oid, ...p.sellerIds])).rows : [];
   if (!p.isAdmin && !p.sellerIds.length) throw new HttpError(403, "forbidden", "دسترسی ندارید.");
-  return rows.map((n: any) => ({ id: String(n.id), groupId: n.group_id, kind: n.kind, body: n.body, author: n.author, createdAt: n.created_at }));
+  return rows.map((n: any) => ({ id: String(n.id), groupId: n.group_id, kind: n.kind, body: n.body, author: n.author, createdAt: n.created_at, resolved: n.kind === "discrepancy" ? !!n.resolution : null, resolution: n.resolution ?? null }));
 }
 
 /* ───────── مرجوعی ───────── */

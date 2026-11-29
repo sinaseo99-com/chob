@@ -183,3 +183,7 @@ print('ok', len(seen), 'عکس،', len(pages), 'صفحه')
 # ایمن‌سازی خروجی (XSS) به‌عنوان آخرین مرحله
 import subprocess
 subprocess.check_call([sys.executable, os.path.join(root, 'scripts', 'harden-output.py')])
+
+# ---- وصلهٔ «پنل زنده» (سفارش/مالی از سرور) روی app.js؛ ورود دوبارهٔ کیت آن را پاک نمی‌کند
+import subprocess
+subprocess.run([sys.executable, os.path.join(root, 'scripts', 'patch-panels-live.py')], check=True)

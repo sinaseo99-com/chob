@@ -26,7 +26,7 @@ export function PanelRuntime({ route, scope, seller }: { route: string; scope: s
         ps.orders = ((await or.json()) as { orders: unknown[] }).orders;
         w.PanelServer = ps;
         if (ps.demo) { const n = document.createElement("div"); n.setAttribute("role", "note"); n.dataset.demoNotice = "1"; n.className = "alert"; n.style.margin = "12px 24px"; n.textContent = "حالت نمایشی: همهٔ داده‌ها نمونه‌اند، هیچ تغییری ذخیره نمی‌شود و به سرور واقعی وصل نیست."; (document.querySelector("main") ?? document.body).prepend(n); }
-        await load("/panels/data.js"); await load("/panels/app.js");
+        await load("/panels/data.js"); if (!ps.demo) { await load("/panels/live.js"); await (w as unknown as { PanelLive?: { load: () => Promise<void> } }).PanelLive?.load(); } await load("/panels/app.js");
       } catch { w.__khPanel = false; fail("اتصال به سرور برقرار نشد؛ دادهٔ نمونه جای دادهٔ واقعی نمایش داده نمی‌شود. صفحه را دوباره باز کن."); }
     })();
   }, [route, scope, seller]);

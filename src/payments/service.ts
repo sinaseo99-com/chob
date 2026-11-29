@@ -255,4 +255,4 @@ export async function refund(pool: Pool, p: Principal, orderId: string, body: un
   } catch (e) { if (isDuplicateKey(e)) { const r = await find(pool); if (r) return same(r); } throw e; }
 }
 
-export { settlementPreview, requestSettlement, listSettlements, reviewSettlement } from "./settlement.js";
+export { settlementPreview, settlementDetail, requestSettlement, listSettlements, reviewSettlement } from "./settlement.js";
