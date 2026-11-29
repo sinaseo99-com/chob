@@ -86,12 +86,16 @@ export async function publishDue(pool: Pool) {
   }
   return { published: n };
 }
+/** خواندن عمومی هم موعدرسیده‌ها را منتشر می‌کند (حداکثر هر ۳۰ ثانیه در هر فرایند)؛ تأخیر cron روزانه زمان‌بندی انتشار را نمی‌شکند. */
+let lastDue = 0;
+export const resetLazyDue = () => { lastDue = 0; };
+export async function publishDueLazy(pool: Pool) { const now = Date.now(); if (now - lastDue < 30_000) return; lastDue = now; try { await publishDue(pool); } catch { lastDue = 0; } }
 const PUBLIC_ART = "a.status = 'published'";
-export async function listArticlesPublic(pool: Pool, category?: string) {
+export async function listArticlesPublic(pool: Pool, category?: string) { await publishDueLazy(pool);
   const r = await pool.query<any>(`SELECT a.id, a.slug, a.title, a.excerpt, a.category, a.published_at, a.cover_media_id, u.name AS author_name FROM content_articles a LEFT JOIN content_authors u ON u.id = a.author_id WHERE ${PUBLIC_ART} ${category ? "AND a.category = $1" : ""} ORDER BY a.published_at DESC, a.id LIMIT 200`, category ? [category] : []);
   return r.rows.map((a) => ({ id: a.id, slug: a.slug, title: a.title, excerpt: a.excerpt, category: a.category, publishedAt: a.published_at, coverUrl: a.cover_media_id ? `/api/files/media/${a.cover_media_id}` : null, authorName: a.author_name }));
 }
-export async function getArticlePublic(pool: Pool, slug: string) {
+export async function getArticlePublic(pool: Pool, slug: string) { await publishDueLazy(pool);
   const r = (await pool.query<any>(`SELECT a.*, u.name AS author_name FROM content_articles a LEFT JOIN content_authors u ON u.id = a.author_id WHERE ${PUBLIC_ART} AND a.slug = $1`, [slug])).rows[0];
   if (!r) throw new HttpError(404, "not_found", "مقاله پیدا نشد.");
   const d = artDto(r); return { ...d, coverUrl: d.coverMediaId ? `/api/files/media/${d.coverMediaId}` : null, id: d.id, version: undefined };
@@ -131,7 +135,7 @@ export async function updatePage(pool: Pool, p: Principal, id: string, body: unk
 }
 export async function getPageAdmin(pool: Pool, p: Principal, id: string) { needAdmin(p); const r = (await pool.query<any>("SELECT * FROM content_pages WHERE id = $1", [ID(id)])).rows[0]; if (!r) throw new HttpError(404, "not_found", "صفحه پیدا نشد."); return pageDto(r); }
 export async function listPagesAdmin(pool: Pool, p: Principal) { needAdmin(p); return (await pool.query<any>("SELECT * FROM content_pages ORDER BY updated_at DESC, id LIMIT 500")).rows.map(pageDto); }
-export async function getPagePublic(pool: Pool, slug: string) {
+export async function getPagePublic(pool: Pool, slug: string) { await publishDueLazy(pool);
   const r = (await pool.query<any>("SELECT * FROM content_pages WHERE slug = $1 AND status = 'published'", [slug])).rows[0]; if (!r) throw new HttpError(404, "not_found", "صفحه پیدا نشد.");
   const d = pageDto(r); return { slug: d.slug, title: d.title, blocks: d.blocks, seoTitle: d.seoTitle, seoDescription: d.seoDescription, noindex: d.noindex };
 }
@@ -235,7 +239,7 @@ export async function set404Status(pool: Pool, p: Principal, body: unknown, requ
   await audit(pool, { actor: p.userId, action: "seo404.status", entity: "seo_404", entityId: b.path, after: b, requestId }); return { ok: true };
 }
 /** دادهٔ نقشهٔ سایت: فقط محتوای منتشرشده و ایندکس‌پذیر. */
-export async function sitemapData(pool: Pool) {
+export async function sitemapData(pool: Pool) { await publishDueLazy(pool);
   const a = (await pool.query<any>("SELECT slug, COALESCE(updated_at, published_at) AS lastmod FROM content_articles WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows;
   const pg = (await pool.query<any>("SELECT slug, updated_at AS lastmod FROM content_pages WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows;
   return { urls: [...a.map((r) => ({ path: `/blog/${r.slug}`, lastmod: r.lastmod })), ...pg.map((r) => ({ path: `/${r.slug}`, lastmod: r.lastmod }))] };

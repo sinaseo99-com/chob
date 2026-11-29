@@ -42,6 +42,9 @@ async function run<T>(q: { query: (sql: string, p?: unknown[]) => Promise<any> }
 export function createPool(url: string, max = 20): Pool {
   const raw = mysql.createPool({
     uri: url, connectionLimit: max, timezone: "Z", charset: "utf8mb4_unicode_ci", enableKeepAlive: true, multipleStatements: false,
+    // بی‌سرور: اتصال‌های بیکار زود بسته شوند و اتصال کند سریع خطا بدهد؛ TLS فقط با DB_SSL=1 و بررسی گواهی به‌طور پیش‌فرض روشن (DB_SSL_INSECURE=1 فقط برای آزمایش)
+    connectTimeout: 8000, maxIdle: Math.min(max, 2), idleTimeout: 20000, queueLimit: 200,
+    ...(process.env.DB_SSL === "1" ? { ssl: { rejectUnauthorized: process.env.DB_SSL_INSECURE !== "1", minVersion: "TLSv1.2" as const } } : {}),
     typeCast(field, next) {
       if (field.type === "LONGLONG") { const s = field.string(); return s === null ? null : BigInt(s); }
       if (field.type === "NEWDECIMAL") { const s = field.string(); return s === null ? null : /^-?\d+$/.test(s) ? BigInt(s) : s; }

@@ -5,6 +5,7 @@ import { freshDb } from "./helpers.js";
 import { up } from "../src/db/migrate.js";
 import { expireStaleOrders } from "../src/orders/service.js";
 import { reconcileOpenPayments } from "../src/payments/service.js";
+import { resetLazyDue } from "../src/content/service.js";
 import { buildServer } from "../src/api/server.js";
 import { seedDev, seedCatalog, SEED_MOBILES as M } from "../src/dev/seed.js";
 
@@ -95,6 +96,13 @@ describe("مقاله و زمان‌بندی", () => {
     expect((await call("POST", "/api/admin/content/publish-due", { cookie: admin })).json().published).toBe(0);
     const g = await call("GET", `/api/content/articles/${a.slug}`); expect(g.statusCode).toBe(200);
     expect((await sql("SELECT published_at FROM content_articles WHERE id = $1", [a.id]))[0].published_at).not.toBeNull();
+  });
+  it("تأخیر cron: مقالهٔ موعدرسیده با اولین خواندن عمومی منتشر می‌شود (بدون publish-due)", async () => {
+    const a = await mkArt({ status: "scheduled", publishAt: new Date(Date.now() + 3600_000).toISOString() });
+    await sql("UPDATE content_articles SET publish_at = (CURRENT_TIMESTAMP(6) - INTERVAL 1 MINUTE) WHERE id = $1", [a.id]);
+    resetLazyDue();
+    expect((await call("GET", `/api/content/articles/${a.slug}`)).statusCode).toBe(200);
+    expect((await sql("SELECT status FROM content_articles WHERE id = $1", [a.id]))[0].status).toBe("published");
   });
   it("تغییر نامک مقالهٔ منتشرشده ریدایرکت ۳۰۱ می‌سازد؛ نویسنده/تصویر ناموجود ۴۲۲", async () => {
     const a = await mkArt({ status: "published" }); const ns = a.slug + "-v2";
