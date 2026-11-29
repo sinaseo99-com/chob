@@ -1,11 +1,15 @@
+import { installationPolicy, listOverdue, extendRemaining } from "./remaining.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Deps, Principal } from "../iam/service.js";
 import { HttpError } from "../iam/service.js";
 import { createCoupon, listCoupons, setActive } from "../promo/service.js";
 import { cancelMyOrder, previewCoupon, getCart, getMyOrder, listOrders, panelOrders, placeOrder, setItem } from "./service.js";
 
-export function registerOrdersApi(app: FastifyInstance, d: Deps, g: { needUser: (req: FastifyRequest) => Principal }) {
+export function registerOrdersApi(app: FastifyInstance, d: Deps, g: { needUser: (req: FastifyRequest) => Principal; needAdmin: (req: FastifyRequest) => Principal }) {
   const id = (req: FastifyRequest) => (req.params as { id: string }).id;
+  app.get("/api/installation-policy", async () => ({ installation: await installationPolicy(d.pool) }));
+  app.get("/api/admin/orders/remaining-overdue", async (req) => ({ orders: await listOverdue(d.pool, g.needAdmin(req)) }));
+  app.post("/api/admin/orders/:id/extend-remaining", async (req) => extendRemaining(d.pool, g.needAdmin(req), id(req), req.body, req.id));
   app.get("/api/cart", async (req) => ({ cart: await getCart(d.pool, g.needUser(req)) }));
   app.put("/api/cart/items", async (req) => ({ cart: await setItem(d.pool, g.needUser(req), req.body) }));
   app.post("/api/orders", async (req, reply) => { const r = await placeOrder(d.pool, g.needUser(req), req.body, req.id); return reply.code(r.replayed ? 200 : 201).send(r); });

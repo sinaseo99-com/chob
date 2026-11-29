@@ -170,7 +170,7 @@ export function registerApi(app: FastifyInstance, d: Deps) {
     app.get("/api/dev/sms/:mobile", async (req) => { const m = normalizeMobile((req.params as { mobile: string }).mobile); const x = m ? sms.lastFor(m) : null; if (!x) throw new HttpError(404, "not_found", "پیامکی ثبت نشده است."); return { text: x.text, at: x.at }; });
   }
   registerCatalogApi(app, d, { needUser });
-  registerOrdersApi(app, d, { needUser });
+  registerOrdersApi(app, d, { needUser, needAdmin });
   registerPaymentsApi(app, d, { needUser, needAdmin });
   registerFulfillmentApi(app, d, { needUser });
   registerContentApi(app, d, { needUser, needAdmin });

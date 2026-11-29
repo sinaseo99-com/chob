@@ -6,6 +6,7 @@
  * - مقصد بانکی (شناسهٔ تأیید بانک)، نسخهٔ قرارداد و مهلت نگهداشت هنگام درخواست snapshot می‌شوند.
  * - بازپرداخت پس از پرداخت تسویه: سند تاریخی دست نمی‌خورد؛ مانده طلب منفی = «بدهی فروشنده» که از تسویه‌های بعدی کسر (نگه‌داشته) می‌شود.
  */
+import { installationSettlementSnapshot } from "../orders/remaining.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
@@ -54,7 +55,7 @@ export async function settlementPreview(q: Queryable, sellerId: string) {
     sellerPayable: s(payable), held: s(held), eligible: s(eligible), settleable: s(settleable), inFlight: s(inFlight), paidOut: s(paidOut), debt: s(payable < 0n ? -payable : 0n),
     groups: groups.map((r) => ({ id: r.id, number: r.number, orderId: r.order_id, net: s(r.net) })) };
 }
-const dto = (r: any) => ({ id: r.id, sellerId: r.seller_id, status: r.status, amount: s(r.amount_rial), requestedBy: r.requested_by, reviewedBy: r.reviewed_by, rejectReason: r.reject_reason, staleReason: r.stale_reason, payoutRef: r.payout_ref, paidAt: r.paid_at, createdAt: r.created_at, bankVerificationId: r.bank_verification_id, termsSnapshot: r.terms_snapshot, holdDaysSnapshot: r.hold_days_snapshot });
+const dto = (r: any) => ({ id: r.id, sellerId: r.seller_id, status: r.status, amount: s(r.amount_rial), requestedBy: r.requested_by, reviewedBy: r.reviewed_by, rejectReason: r.reject_reason, staleReason: r.stale_reason, payoutRef: r.payout_ref, paidAt: r.paid_at, createdAt: r.created_at, bankVerificationId: r.bank_verification_id, termsSnapshot: r.terms_snapshot, holdDaysSnapshot: r.hold_days_snapshot, installationSnapshot: r.installation_snapshot ? JSON.parse(r.installation_snapshot) : null });
 
 /** جزئیات یک تسویه با ردیف‌های مرسوله؛ فروشنده فقط تسویهٔ خودش (وگرنه ۴۰۴). */
 export async function settlementDetail(pool: Pool, p: { isAdmin: boolean; sellerIds: string[] }, id: string) {
@@ -80,7 +81,7 @@ export async function requestSettlement(pool: Pool, p: Principal, sellerId: stri
       const amount = chosen.reduce((n, x) => n + x.net, 0n);
       if (amount <= 0n) throw new HttpError(409, "nothing_settleable", "مبلغی برای تسویه آماده نیست.");
       const id = randomUUID();
-      await q.query("INSERT INTO fin_settlements(id, seller_id, amount_rial, idempotency_key, requested_by, bank_verification_id, terms_snapshot, hold_days_snapshot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [id, sellerId, amount, b.idempotencyKey, p.userId, await bankVerification(q, sellerId), await termsSnapshot(q), pv.holdDays]);
+      await q.query("INSERT INTO fin_settlements(id, seller_id, amount_rial, idempotency_key, requested_by, bank_verification_id, terms_snapshot, hold_days_snapshot, installation_snapshot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [id, sellerId, amount, b.idempotencyKey, p.userId, await bankVerification(q, sellerId), await termsSnapshot(q), pv.holdDays, await installationSettlementSnapshot(q, chosen.map((c) => c.id))]);
       for (const c of chosen) await q.query("INSERT INTO fin_settlement_items(settlement_id, group_id, amount_rial, active) VALUES ($1,$2,$3,1)", [id, c.id, c.net]);
       await audit(q, { actor: p.userId, action: "settlement.requested", entity: "settlement", entityId: id, after: { seller: sellerId, amount: s(amount), groups: chosen.length }, requestId });
       return { settlement: dto((await q.query<any>("SELECT * FROM fin_settlements WHERE id = $1", [id])).rows[0]), replayed: false };

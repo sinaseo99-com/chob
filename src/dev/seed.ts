@@ -95,7 +95,17 @@ export async function seedCatalog(pool: Pool) {
 
 /** محتوای نمونهٔ توسعه: نویسنده و راهنماهای خرید (عنوان/خلاصهٔ آن‌ها از بستهٔ طراحی). متن کامل فقط برای «sofa-guide» است؛
  *  بقیه فقط خلاصه دارند و باید از پنل ویرایش شوند. محتوای واقعی نیست و فقط در seed توسعه/آزمون اجرا می‌شود. */
+/** طبقه‌بندی نمونه فقط از دادهٔ خود محصولات: ویژگی «جنس» از ستون material و برچسب «آماده ارسال» از ready؛ برند ساخته نمی‌شود (برندی در دادهٔ محصول نیست). */
+export async function seedTaxonomy(pool: Pool) {
+  const ensure = async (table: string, slug: string, title: string, extra = "") => { const r = (await pool.query<{ id: string }>(`SELECT id FROM ${table} WHERE slug = $1`, [slug])).rows[0]; if (r) return r.id; const id = randomUUID(); await pool.query(`INSERT INTO ${table}(id, slug, title${extra ? ", " + extra.split("=")[0] : ""}) VALUES ($1,$2,$3${extra ? ", " + extra.split("=")[1] : ""})`, [id, slug, title]); return id; };
+  const attr = await ensure("catalog_attributes", "material", "جنس"), tag = await ensure("catalog_tags", "ready", "آماده ارسال");
+  for (const p of (await pool.query<{ id: string; material: string; ready: number }>("SELECT id, material, ready FROM catalog_products WHERE status = 'published'")).rows) {
+    const m = String(p.material ?? "").trim().split(/[،,]/)[0]?.trim(); if (m) await pool.query("INSERT IGNORE INTO catalog_attribute_values(product_id, attribute_id, value) VALUES ($1,$2,$3)", [p.id, attr, m.slice(0, 100)]);
+    if (p.ready) await pool.query("INSERT IGNORE INTO catalog_product_tags(product_id, tag_id) VALUES ($1,$2)", [p.id, tag]);
+  }
+}
 export async function seedContent(pool: Pool) {
+  await seedTaxonomy(pool);
   const guides = (JSON.parse(readFileSync(join(import.meta.dirname, "sample-articles.json"), "utf8")) as { id: string; title: string; category: string; excerpt: string }[]).map((g) => ({ ...g, slug: g.id }));
   const creator = (await pool.query<{ id: string }>("SELECT id FROM iam_users ORDER BY created_at, id LIMIT 1")).rows[0]!.id;
   const full = readFileSync(join(import.meta.dirname, "sample-guide-sofa.txt"), "utf8");

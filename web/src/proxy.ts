@@ -29,7 +29,9 @@ export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (!GATED.test(pathname)) {
     if (process.env.NEXT_PUBLIC_DEMO_CATALOG === "1" || req.method !== "GET") return NextResponse.next();
-    const hit = await resolveStored(pathname);
+    // مسیر درصدکدگذاری‌شده (نامک فارسی) پیش از جست‌وجو رمزگشایی و NFC می‌شود؛ مقصد ذخیره‌شده هنگام ساخت URL دوباره کدگذاری می‌شود.
+    let decoded = pathname; try { decoded = decodeURIComponent(pathname).normalize("NFC"); } catch { /* مسیر نامعتبر: همان خام */ }
+    const hit = await resolveStored(decoded);
     if (!hit) return NextResponse.next();
     const dest = /^https?:\/\//.test(hit.to) ? new URL(hit.to) : new URL(hit.to, req.url);
     return NextResponse.redirect(dest, hit.status === 302 || hit.status === 307 || hit.status === 308 ? hit.status : 301);

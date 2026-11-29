@@ -1,3 +1,4 @@
+import { publicTaxonomy } from "./taxonomy.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { tx, type Pool, type Queryable } from "../db/pool.js";
@@ -85,8 +86,14 @@ export async function publicCatalog(pool: Pool) {
   const defs = await platformDefaults(pool);
   const sellers = (await pool.query<{ slug: string; name: string; city: string; kind: string; deposit_enabled: boolean; deposit_bp: number | null; shipping_rial: bigint }>("SELECT slug, name, city, kind, deposit_enabled, deposit_bp, shipping_rial FROM sellers_sellers WHERE status = 'active' ORDER BY (kind = 'platform'), name")).rows
     .map((x) => { const dep = effectiveDeposit({ kind: x.kind === "platform" ? "platform" : "third_party", deposit_enabled: x.deposit_enabled, deposit_bp: x.deposit_bp }, defs); const last = x.name.trim().split(/\s+/).pop() ?? x.name; return { id: x.slug, name: x.name, city: x.city, own: x.kind === "platform", deposit: dep.enabled && dep.bp !== null, rate: dep.enabled && dep.bp !== null ? dep.bp / 100 : 0, shipping: x.shipping_rial.toString(), initial: [...last][0] ?? "" }; });
-  const categories = (await pool.query<{ slug: string; title: string }>("SELECT slug, title FROM catalog_categories ORDER BY position, slug")).rows;
-  return { products, sellers, categories };
+  const categories = (await pool.query<{ slug: string; title: string }>("SELECT slug, title FROM catalog_categories WHERE status = 'active' ORDER BY position, slug")).rows;
+  // طبقه‌بندی هر محصول (برند/برچسب/ویژگی) برای فیلتر سمت مشتری؛ فقط محصولات منتشرشدهٔ همین فهرست
+  const byId = new Map(products.map((x: any) => [x.uuid ?? x.id, x] as const)); void byId;
+  const tx2 = (await pool.query<any>("SELECT p.slug AS ps, b.slug AS bs, b.title AS bt FROM catalog_products p JOIN catalog_brands b ON b.id = p.brand_id WHERE p.status = 'published' AND b.status = 'active'")).rows;
+  const tg = (await pool.query<any>("SELECT p.slug AS ps, t.slug AS ts FROM catalog_product_tags x JOIN catalog_tags t ON t.id = x.tag_id JOIN catalog_products p ON p.id = x.product_id WHERE p.status = 'published' ORDER BY t.slug")).rows;
+  const av = (await pool.query<any>("SELECT p.slug AS ps, a.slug AS asl, v.value FROM catalog_attribute_values v JOIN catalog_attributes a ON a.id = v.attribute_id JOIN catalog_products p ON p.id = v.product_id WHERE p.status = 'published' AND a.filterable = 1")).rows;
+  const enriched = products.map((x: any) => { const b = tx2.find((r) => r.ps === x.id); return { ...x, brand: b?.bs ?? null, brandName: b?.bt ?? null, tags: tg.filter((r) => r.ps === x.id).map((r) => r.ts as string), attrs: Object.fromEntries(av.filter((r) => r.ps === x.id).map((r) => [r.asl, r.value])) }; });
+  return { products: enriched, sellers, categories, taxonomy: await publicTaxonomy(pool) };
 }
 
 export async function listFor(pool: Pool, p: Principal) {

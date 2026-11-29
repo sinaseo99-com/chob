@@ -1,10 +1,11 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { KitShell } from "@/kit/KitShell";
 import { kitSeo, KitLd } from "@/kit/seo";
 import { abs } from "@/lib/seo";
 import { fetchPage } from "@/lib/content-server";
 import { PageBlocks } from "@/lib/blocks";
+const safeDecode = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -15,7 +16,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 /** صفحهٔ بلوکیِ ذخیره‌شده؛ فقط منتشرشده. مسیر نامعلوم 404 واقعی می‌دهد (و بیکن مانیتور ۴۰۴ را فعال می‌کند). */
 export default async function Page({ params }: Props) {
-  const p = await fetchPage((await params).slug); if (!p) notFound();
+  const raw = (await params).slug; const p = await fetchPage(raw); if (!p) notFound();
+  if (safeDecode(raw) !== p.slug) permanentRedirect(`/${encodeURIComponent(p.slug)}`);
   const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ name: "خانه", path: "/" }, { name: p.title, path: `/${p.slug}` }].map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: abs(c.path) })) };
   return (
     <KitShell>

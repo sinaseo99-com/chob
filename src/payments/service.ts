@@ -5,6 +5,7 @@
  * - پرداخت موفق پس از بسته‌شدن سفارش یا مازاد بر بدهی: به گروه‌ها اعمال نمی‌شود و در unapplied_funds می‌ماند (بازگشت با مرجع ثبت می‌شود).
  * - کمیسیون به‌صورت تجمعی-نسبی تخصیص می‌یابد تا مجموع دقیقاً برابر کمیسیون snapshot شود (بدون خطای گرد کردن انباشته).
  */
+import { snapshotRemaining } from "../orders/remaining.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
@@ -129,6 +130,7 @@ async function applySuccess(pool: Pool, paymentId: string, ref: string | undefin
     await post(q, "payment", paymentId, `پرداخت ${pay.kind} سفارش ${o.number}`, lines);
     await q.query("UPDATE pay_payments SET status = 'succeeded', active = NULL, gateway_ref = $2, verified_at = UTC_TIMESTAMP(6), late = $3, unapplied_rial = $4, failure_code = $5 WHERE id = $1", [paymentId, ref ?? null, open && unapplied === 0n ? 0 : 1, unapplied, unapplied > 0n ? (open ? "excess_not_applied" : "order_closed") : null]);
     await syncStatuses(q, o.id);
+    await snapshotRemaining(q, o.id);
     await audit(q, { actor: null, action: "payment.succeeded", entity: "payment", entityId: paymentId, after: { order: o.number, amount: s(total), applied: s(applied), unapplied: s(unapplied) }, requestId });
     return true;
   });

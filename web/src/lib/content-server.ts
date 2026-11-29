@@ -1,3 +1,4 @@
+import { parseSlug } from "./slug";
 import "server-only";
 import { brand } from "@/lib/brand";
 import { apiFetch } from "@/lib/api-server";
@@ -29,12 +30,12 @@ export async function fetchArticles(category?: string): Promise<PubArticleItem[]
 }
 export async function fetchArticle(slug: string): Promise<PubArticle | null> {
   if (brand.demoCatalog) { const a = kitArticles.find((x) => x.id === slug); return a ? { ...sampleItem(a), body: a.excerpt, seoTitle: "", seoDescription: "", noindex: false, canonical: null } : null; }
-  if (!/^[a-z0-9][a-z0-9-]{0,118}$/.test(slug)) return null;
-  return get<PubArticle>(`/api/content/articles/${slug}`);
+  const sl = parseSlug(slug); if (!sl) return null;
+  return get<PubArticle>(`/api/content/articles/${encodeURIComponent(sl)}`);
 }
 export async function fetchPage(slug: string): Promise<PubPage | null> {
-  if (brand.demoCatalog || !/^[a-z0-9][a-z0-9-]{0,118}$/.test(slug)) return null;
-  return get<PubPage>(`/api/content/pages/${slug}`);
+  const sl = brand.demoCatalog ? null : parseSlug(slug); if (!sl) return null;
+  return get<PubPage>(`/api/content/pages/${encodeURIComponent(sl)}`);
 }
 export async function fetchSitemapPaths(): Promise<{ path: string; lastmod: string | null }[]> {
   if (brand.demoCatalog) return [];

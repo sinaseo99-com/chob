@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PanelRuntime } from "./PanelRuntime";
-import { panelLoaders, panelRoutes } from "./pages";
+import { panelLoaders as baseLoaders, panelRoutes as baseRoutes } from "./pages";
+import { extraLoaders, extraRoutes } from "./extra";
+
+const panelLoaders = { ...baseLoaders, ...extraLoaders };
+const panelRoutes: string[] = [...baseRoutes, ...extraRoutes];
 
 /** بدنهٔ صفحهٔ پنل را عیناً از بستهٔ طراحی رندر می‌کند و رفتار kit (app.js) را بعد از بارگذاری وصل می‌کند. */
 export function panelParams(area: "admin" | "panel") {

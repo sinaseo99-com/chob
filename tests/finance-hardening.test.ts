@@ -202,6 +202,140 @@ describe("بازبینی مبلغ و صلاحیت هنگام تأیید/پردا
   });
 });
 
+describe("تنظیمات نسخه‌دار: پیشنهاد، جاری و زمان‌بندی‌شده مستقل‌اند", () => {
+  const PUT = (body: object) => call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: admin, body });
+  const view = async () => (await call("GET", "/api/admin/settings", { cookie: admin })).json().settings.find((x: any) => x.key === "settlement_hold_days");
+  const head = async () => Number((await sql("SELECT version v FROM app_settings WHERE skey = 'settlement_hold_days'"))[0].v);
+  it("پیشنهاد ۳ روز مقدار جاری ۷ را نمی‌پوشاند؛ تأییدِ آینده تا موعد اثر ندارد؛ offset درست به UTC می‌رود؛ snapshot تسویه تغییر نمی‌کند", async () => {
+    let r = await PUT({ expectedVersion: await head(), value: "7", confirm: true }); expect(r.statusCode, JSON.stringify(r.json())).toBe(200);
+    expect(r.json().currentValue).toBe("7");
+    // پیشنهاد
+    r = await PUT({ expectedVersion: await head(), value: "3" }); expect(r.statusCode).toBe(200); expect(r.json().currentValue).toBe("7");
+    let v = await view(); expect(v.current.value).toBe("7"); expect(v.proposed.value).toBe("3"); expect(v.value).toBe("7"); expect(v.status).toBe("confirmed");
+    // سفارش تحویل‌شده و درخواست تسویه با snapshot مهلت ۷ روز
+    const pa = await mk("arman", { price: "200000000" }); await put(c1, pa.slug, pa.sku, 1);
+    const o = (await call("POST", "/api/orders", { cookie: c1, body: { idempotencyKey: uid(), addressId: addr.c1 } })).json().order; await payOk(c1, o.id, "full");
+    const G = await groupOf(o.id, "مبلمان آرام"); await markDelivered(G.id, 10);
+    const rq = await reqSettle(arman); expect(rq.statusCode, JSON.stringify(rq.json())).toBe(201); const st = rq.json().settlement; expect(st.holdDaysSnapshot).toBe(7);
+    const grpBefore = (await sql("SELECT total_rial t, paid_rial p FROM orders_groups WHERE id = $1", [G.id]))[0];
+    // تأیید برای آینده (با offset +03:30): مقدار جاری ۷ می‌ماند و زمان به UTC تبدیل می‌شود
+    const when = new Date(Date.now() + 2 * 86400_000); const pad = (n: number) => String(n).padStart(2, "0");
+    const local = new Date(when.getTime() + 3.5 * 3600_000); const iso = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}:${pad(local.getUTCSeconds())}+03:30`;
+    r = await PUT({ expectedVersion: await head(), value: "3", confirm: true, effectiveFrom: iso }); expect(r.statusCode, JSON.stringify(r.json())).toBe(200);
+    expect(r.json().currentValue).toBe("7"); expect(new Date(r.json().effectiveFrom).getTime()).toBe(Math.floor(when.getTime() / 1000) * 1000);
+    v = await view(); expect(v.current.value).toBe("7"); expect(v.scheduled).toHaveLength(1); expect(v.scheduled[0].value).toBe("3"); expect(v.scheduled[0].effectiveFrom).toBe(new Date(Math.floor(when.getTime() / 1000) * 1000).toISOString());
+    // تبدیل ثابت و معلوم: ۱۲:۰۰+۰۳:۳۰ = ۰۸:۳۰Z
+    r = await PUT({ expectedVersion: await head(), value: "5", confirm: true, effectiveFrom: "2031-01-01T12:00:00+03:30" }); expect(r.statusCode).toBe(200);
+    expect(new Date((await sql("SELECT effective_from e FROM app_setting_versions WHERE skey = 'settlement_hold_days' AND svalue = '5'"))[0].e).toISOString()).toBe("2031-01-01T08:30:00.000Z");
+    // رسیدن موعد نسخهٔ زمان‌بندی‌شده: مقدار جاری ۳ می‌شود
+    // (زمان را جلو می‌بریم: نسخهٔ ۷ را به ۵ روز قبل و موعد نسخهٔ ۳ را به یک دقیقه قبل می‌بریم)
+    await db.pool.query("UPDATE app_setting_versions SET effective_from = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 5 DAY) WHERE skey = 'settlement_hold_days' AND svalue IN ('7','0') AND status = 'confirmed'");
+    await db.pool.query("UPDATE app_setting_versions SET effective_from = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE skey = 'settlement_hold_days' AND svalue = '3' AND status = 'confirmed'");
+    v = await view(); expect(v.current.value).toBe("3"); expect(v.scheduled.map((x: any) => x.value)).toEqual(["5"]);
+    // سیاست جدید snapshot قبلی تسویه و ارقام سفارش را بازنویسی نمی‌کند
+    const stNow = (await sql("SELECT hold_days_snapshot h, amount_rial a FROM fin_settlements WHERE id = $1", [st.id]))[0]; expect(Number(stNow.h)).toBe(7); expect(String(stNow.a)).toBe(st.amount);
+    expect((await sql("SELECT total_rial t, paid_rial p FROM orders_groups WHERE id = $1", [G.id]))[0]).toEqual(grpBefore);
+    // نسخه‌ها هیچ‌گاه حذف نمی‌شوند
+    expect(Number((await sql("SELECT COUNT(*) n FROM app_setting_versions WHERE skey = 'settlement_hold_days'"))[0].n)).toBeGreaterThanOrEqual(6);
+    // پاک‌سازی: مقدار جاری را به ۰ برگردان تا آزمون‌های بعدی تغییر نکنند
+    await db.pool.query("DELETE FROM app_setting_versions WHERE skey = 'settlement_hold_days' AND (effective_from > UTC_TIMESTAMP(6) OR status = 'proposed')");
+    r = await PUT({ expectedVersion: await head(), value: "0", confirm: true }); expect(r.statusCode).toBe(200);
+  });
+});
+
+describe("تنظیمات متصل به رفتار واقعی: مهلت مانده، تمدید، تأخیر، نصب، اشتراک", () => {
+  const setS = async (key: string, value: string, confirm = true, effectiveFrom?: string) => {
+    const head = (await sql("SELECT version v FROM app_settings WHERE skey = $1", [key]))[0]; const r = await call("PUT", `/api/admin/settings/${key}`, { cookie: admin, body: { expectedVersion: head ? Number(head.v) : 0, value, confirm, ...(effectiveFrom ? { effectiveFrom } : {}) } });
+    return r;
+  };
+  const dep = async (ck: string, who: string) => { const p = await mk("choob", { price: "100000000" }); await put(ck, p.slug, p.sku, 1); const o = (await call("POST", "/api/orders", { cookie: ck, body: { idempotencyKey: uid(), addressId: addr[who] } })).json().order; await payOk(ck, o.id, "deposit"); return o.id as string; };
+  it("مهلت پرداخت مانده از تنظیم تأییدشده snapshot می‌شود؛ پیشنهاد و تغییر بعدی اثری روی سفارش قبلی ندارند", async () => {
+    await setSeller("choob", "deposit_enabled = 1, deposit_bp = 3000");
+    const none = await dep(c2, "c2"); expect((await getOrder(c2, none)).remaining).toBeNull(); // بدون تنظیم: مهلتی اختراع نمی‌شود
+    expect((await setS("deposit_remaining_due_days", "10", false)).statusCode).toBe(200);
+    const o1 = await dep(c2, "c2"); expect((await getOrder(c2, o1)).remaining).toBeNull(); // «پیشنهاد» اثر ندارد
+    expect((await setS("deposit_remaining_due_days", "10", true)).statusCode).toBe(200);
+    expect((await setS("deposit_remaining_grace_days", "5", false)).statusCode).toBe(200); expect((await setS("deposit_remaining_grace_days", "5", true)).statusCode).toBe(200);
+    const o2 = await dep(c2, "c2"); const r2 = (await getOrder(c2, o2)).remaining; expect(r2.state).toBe("pending"); expect(r2.action).toBe("manual_review"); expect(r2.depositForfeited).toBe(false);
+    expect(Math.round((new Date(r2.dueAt).getTime() - Date.now()) / 86400_000)).toBe(10); expect(Math.round((new Date(r2.graceUntil).getTime() - new Date(r2.dueAt).getTime()) / 86400_000)).toBe(5);
+    expect((await setS("deposit_remaining_due_days", "3", true)).statusCode).toBe(200); // سیاست جدید
+    expect((await getOrder(c2, o2)).remaining.dueAt).toBe(r2.dueAt); // سفارش قبلی دست‌نخورده
+    const o3 = await dep(c2, "c2"); expect(Math.round((new Date((await getOrder(c2, o3)).remaining.dueAt).getTime() - Date.now()) / 86400_000)).toBe(3);
+  });
+  it("تأخیر: pending → grace → overdue با job؛ بیعانه ضبط و سفارش لغو نمی‌شود؛ پرداخت مانده همچنان ممکن؛ تمدید فقط مدیر و با دلیل", async () => {
+    const { processOverdueRemaining } = await import("../src/orders/remaining.js");
+    const id = await dep(c2, "c2"); const before = await getOrder(c2, id); const day = 86400_000; const due = new Date(before.remaining.dueAt).getTime();
+    expect(await processOverdueRemaining(db.pool, { now: new Date(due - day) })).toMatchObject({ grace: 0, overdue: 0 });
+    const g1 = await processOverdueRemaining(db.pool, { now: new Date(due + day) }); expect(g1.grace).toBeGreaterThanOrEqual(1);
+    expect((await sql("SELECT remaining_state s FROM orders_orders WHERE id = $1", [id]))[0].s).toBe("grace"); // وضعیت ذخیره‌شدهٔ job (ساعت شبیه‌سازی‌شده)
+    await processOverdueRemaining(db.pool, { now: new Date(new Date(before.remaining.graceUntil).getTime() + day) });
+    const od = await getOrder(c2, id); expect((await sql("SELECT remaining_state s FROM orders_orders WHERE id = $1", [id]))[0].s).toBe("overdue"); expect(od.status).toBe("placed"); expect(od.paid).toBe(before.paid); expect(od.paymentOptions.some((x: any) => x.kind === "remaining")).toBe(true);
+    expect(await cnt("SELECT COUNT(*) n FROM fin_txns WHERE kind = 'forfeit' OR kind = 'deposit_forfeit'")).toBe(0);
+    const list = (await call("GET", "/api/admin/orders/remaining-overdue", { cookie: admin })).json().orders; expect(list.find((x: any) => x.id === id)).toMatchObject({ state: "overdue", needsReview: true });
+    expect((await call("GET", "/api/admin/orders/remaining-overdue", { cookie: c2 })).statusCode).toBe(403);
+    expect((await call("POST", `/api/admin/orders/${id}/extend-remaining`, { cookie: c2, body: { days: 3, reason: "درخواست مشتری" } })).statusCode).toBe(403);
+    expect((await call("POST", `/api/admin/orders/${id}/extend-remaining`, { cookie: admin, body: { days: 3, reason: "x" } })).statusCode).toBe(400);
+    const ex = await call("POST", `/api/admin/orders/${id}/extend-remaining`, { cookie: admin, body: { days: 3, reason: "هماهنگی با مشتری برای پرداخت" } }); expect(ex.statusCode, JSON.stringify(ex.json())).toBe(200);
+    const after = await getOrder(c2, id); expect(after.remaining.state).toBe("pending"); expect(after.remaining.extendedDays).toBe(3);
+    await payOk(c2, id, "remaining"); const done = await getOrder(c2, id); expect(done.paymentStatus).toBe("paid"); expect(done.remaining).toBeNull();
+  });
+  it("حالت notify_only: فقط رویداد ثبت می‌شود و صف بازبینی نمی‌سازد", async () => {
+    const { processOverdueRemaining } = await import("../src/orders/remaining.js");
+    expect((await setS("deposit_overdue_action", "notify_only", true)).statusCode).toBe(200);
+    const id = await dep(c2, "c2"); const r = (await getOrder(c2, id)).remaining; expect(r.action).toBe("notify_only");
+    await processOverdueRemaining(db.pool, { now: new Date(new Date(r.graceUntil).getTime() + 86400_000) });
+    const e = (await call("GET", "/api/admin/orders/remaining-overdue", { cookie: admin })).json().orders.find((x: any) => x.id === id); expect(e.needsReview).toBe(false);
+    expect(Number((await sql("SELECT COUNT(*) n FROM ops_audit_log WHERE action = 'order.remaining_overdue' AND entity_id = $1", [id]))[0].n)).toBe(1);
+    expect((await setS("deposit_overdue_action", "manual_review", true)).statusCode).toBe(200);
+  });
+  it("نصب: ارائه‌نشده رد؛ بدون شرایط آماده نیست؛ استعلامی/قیمت ثابت با snapshot سفارش و تسویه؛ تغییر بعدی سفارش را عوض نمی‌کند", async () => {
+    const place = async (installation: boolean) => { const p = await mk("arman", { price: "100000000" }); await put(c1, p.slug, p.sku, 1); return call("POST", "/api/orders", { cookie: c1, body: { idempotencyKey: uid(), addressId: addr.c1, installation } }); };
+    let r = await place(true); expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("installation_not_offered");
+    expect((await setS("installation_policy", "inquiry_required", true)).statusCode).toBe(200);
+    expect((await call("GET", "/api/installation-policy")).json().installation.policy).toBe("not_offered"); // شرایط ندارد
+    r = await place(true); expect(r.json().error.code).toBe("installation_not_ready");
+    expect((await setS("installation_terms", "نصب با هماهنگی فروشنده و در محل مشتری انجام می‌شود.", true)).statusCode).toBe(200);
+    const pol = (await call("GET", "/api/installation-policy")).json().installation; expect(pol).toMatchObject({ policy: "inquiry_required", priceRial: null, collectedByPlatform: false }); expect(pol.terms).toContain("نصب با هماهنگی");
+    r = await place(true); expect(r.statusCode, JSON.stringify(r.json())).toBe(201); const o = r.json().order; expect(o.installation).toMatchObject({ policy: "inquiry_required", priceRial: null, chargedInOrder: false });
+    expect((await setS("installation_terms", "شرایط جدید نصب و هماهنگی نهایی طبق قرارداد.", true)).statusCode).toBe(200);
+    expect((await getOrder(c1, o.id)).installation.terms).toContain("نصب با هماهنگی"); // snapshot قبلی ثابت
+    expect(BigInt(o.total)).toBe(BigInt(o.subtotal) + BigInt(o.shipping) - BigInt(o.discount)); // مبلغ سفارش با نصب تغییر نکرده
+    // تسویه: snapshot نصب
+    await payOk(c1, o.id, "full"); const G = await groupOf(o.id, "مبلمان آرام"); await markDelivered(G.id, 10);
+    const rq = await reqSettle(arman); expect(rq.statusCode, JSON.stringify(rq.json())).toBe(201); expect(rq.json().settlement.installationSnapshot).toMatchObject({ collectedByPlatform: false }); expect(rq.json().settlement.installationSnapshot.orders.inquiry_required).toBeGreaterThanOrEqual(1);
+    // قیمت ثابت: بدون قیمت آماده نیست؛ با قیمت snapshot می‌شود
+    expect((await setS("installation_policy", "fixed_price", true)).statusCode).toBe(200);
+    expect((await call("GET", "/api/installation-policy")).json().installation.policy).toBe("not_offered");
+    expect((await setS("installation_price_rial", "20000000", false)).statusCode).toBe(200); // پیشنهاد: اثر ندارد
+    expect((await call("GET", "/api/installation-policy")).json().installation.policy).toBe("not_offered");
+    expect((await setS("installation_price_rial", "20000000", true)).statusCode).toBe(200);
+    r = await place(true); expect(r.statusCode).toBe(201); expect(r.json().order.installation).toMatchObject({ policy: "fixed_price", priceRial: "20000000" });
+  });
+  it("اشتراک: فعال‌سازی به‌ظاهر موفق ممنوع تا زیرساخت ساخته شود؛ پیشنهاد اثر ندارد؛ مالی بدون تأیید فعال نمی‌شود", async () => {
+    const on = await setS("subscription_sales_enabled", "on", true); expect(on.statusCode).toBe(409); expect(on.json().error.code).toBe("infrastructure_missing");
+    const view = async (k: string) => (await call("GET", "/api/admin/settings", { cookie: admin })).json().settings.find((x: any) => x.key === k);
+    expect((await view("subscription_sales_enabled")).current).toBeNull(); expect((await view("subscription_sales_enabled")).blocked.reason).toBe("infrastructure_missing");
+    expect((await setS("subscription_sales_enabled", "on", false)).statusCode).toBe(200); expect((await view("subscription_sales_enabled")).current).toBeNull();
+    const { subscriptionSalesEnabled } = await import("../src/settings/service.js"); expect(await subscriptionSalesEnabled(db.pool)).toBe(false);
+    expect((await setS("deposit_remaining_due_days", "9", false)).statusCode).toBe(200); expect((await view("deposit_remaining_due_days")).current.value).toBe("3"); expect((await view("deposit_remaining_due_days")).proposed.value).toBe("9"); expect((await view("deposit_remaining_due_days")).financial).toBe(true);
+  });
+});
+
+describe("گزارش فروش مدیر از دادهٔ واقعی", () => {
+  it("اعداد با دیتابیس برابرند؛ بازهٔ نامعتبر رد؛ فقط مدیر", async () => {
+    expect((await call("GET", "/api/admin/reports/sales", { cookie: arman })).statusCode).toBe(403);
+    expect((await call("GET", "/api/admin/reports/sales?from=2030-01-02&to=2030-01-01", { cookie: admin })).statusCode).toBe(400);
+    expect((await call("GET", "/api/admin/reports/sales?from=2020-01-01&to=2025-01-01", { cookie: admin })).json().error.code).toBe("range_too_long");
+    const t = new Date(); const ymd = (d: Date) => d.toISOString().slice(0, 10); const to = ymd(new Date(t.getTime() + 86400_000)), from = ymd(new Date(t.getTime() - 5 * 86400_000));
+    const r = await call("GET", `/api/admin/reports/sales?from=${from}&to=${to}`, { cookie: admin }); expect(r.statusCode, JSON.stringify(r.json())).toBe(200); const j = r.json();
+    const q = (await sql("SELECT COALESCE(SUM(paid_rial),0) p, COALESCE(SUM(refunded_rial),0) f, COUNT(*) n FROM orders_orders"))[0];
+    expect(j.money.paid).toBe(String(q.p)); expect(j.money.refunded).toBe(String(q.f)); expect(j.orders.total).toBe(Number(q.n)); expect(BigInt(j.money.net)).toBe(BigInt(q.p) - BigInt(q.f));
+    const cm = (await sql("SELECT COALESCE(SUM(commission_paid_rial - commission_refunded_rial),0) c FROM orders_groups"))[0].c; expect(j.money.platformCommission).toBe(String(cm));
+    expect(j.sellers.length).toBeGreaterThan(0); expect(j.daily.reduce((n: number, d: any) => n + d.orders, 0)).toBe(Number(q.n)); expect(j.topProducts.length).toBeGreaterThan(0);
+    expect(BigInt(j.sellers.reduce((n: bigint, x: any) => n + BigInt(x.paid), 0n))).toBeLessThanOrEqual(BigInt(q.p));
+  });
+});
+
 describe("سفارش چندفروشنده و idempotency", () => {
   it("بازپرداخت کامل یک مرسوله پرداخت ماندهٔ مرسولهٔ معتبر فروشندهٔ دیگر را نمی‌بندد", async () => {
     await setSeller("choob", "deposit_enabled = 1, deposit_bp = 3000");

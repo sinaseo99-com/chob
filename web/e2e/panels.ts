@@ -1,8 +1,8 @@
 /* آزمون مرورگر واقعی پنل‌های مدیر/فروشنده برای عملیات سفارش و مالی (دکمه‌های واقعی → API → دیتابیس → بازخوانی).
    سفارش و پرداخت sandbox از طریق API ساخته می‌شود (مسیر مشتری قبلاً در e2e اصلی آزموده شده)؛ همهٔ اقدام‌های پنل از UI است. */
-import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { Diag, assertPortFree, runId, spawnLogged } from "./diag.js";
 import puppeteer, { type Page } from "puppeteer-core";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
@@ -10,15 +10,17 @@ import { seedDev, seedCatalog, seedContent, SEED_MOBILES as M } from "../../src/
 
 const PORT = 3198, API_PORT = 4000, BASE = `http://127.0.0.1:${PORT}`;
 const results: { name: string; ok: boolean; detail?: string }[] = [];
-const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); console.log(ok ? "✓" : "✗", name, ok ? "" : detail); };
+let diag: Diag | null = null;
+const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); if (diag) { diag.step = "بعد از: " + name; if (!ok) diag.dump("بررسی ناموفق: " + name).catch(() => {}); } console.log(ok ? "✓" : "✗", name, ok ? "" : detail); };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const uid = () => randomUUID().replace(/-/g, "");
 
 (async () => {
-  const db = await freshDb("panels"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool); await seedContent(db.pool);
+  const RUN = runId("panels"); console.log(`[run ${RUN}] شروع`); await assertPortFree(PORT, "next start"); await assertPortFree(API_PORT, "API");
+  const db = await freshDb(RUN.replace(/-/g, "_")); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool); await seedContent(db.pool);
   const apiEnv = { ...process.env, DATABASE_URL: db.url, API_PORT: String(API_PORT), APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", OTP_MAX_PER_MOBILE: "1000", OTP_MAX_PER_IP: "10000", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "pan-".padEnd(40, "x") };
-  const api = spawn("node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv, stdio: "ignore" });
-  const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, API_PORT: String(API_PORT) } });
+  const api = spawnLogged(RUN, "api", "node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv });
+  const srv = spawnLogged(RUN, "next", "node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { env: { ...process.env, API_PORT: String(API_PORT) } });
   const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-gpu"] });
   let fail = false;
   try {
@@ -37,11 +39,11 @@ const uid = () => randomUUID().replace(/-/g, "");
     await call("c1", "POST", `/api/sandbox-gateway/${pay.authority}/decide`, { outcome: "success" }); await call(null, "POST", "/api/payments/callback", { authority: pay.authority });
     check("آماده‌سازی: سفارش دو‌فروشنده‌ای پرداخت‌شده", (await call("c1", "GET", `/api/orders/${ord.id}`)).json.order.paymentStatus === "paid");
 
-    const page = await browser.newPage(); const errs: string[] = []; page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+    const page = await browser.newPage(); const errs: string[] = []; page.on("pageerror", (e) => errs.push(String(e).slice(0, 200))); diag = new Diag(page, RUN);
     await page.setViewport({ width: 1280, height: 900 });
     const as = async (who: keyof typeof ck) => { await page.deleteCookie(...(await page.cookies(BASE))); await page.setCookie({ name: ck[who].name, value: ck[who].value, url: BASE }); };
     const open = async (path: string, sel: string) => { await page.goto(BASE + path, { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]", { timeout: 15000 }); await page.waitForSelector(sel, { timeout: 15000 }); };
-    const until = async (fn: () => Promise<boolean>, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(150); } return false; };
+    const until = (fn: () => Promise<boolean>, ms = 5000) => diag!.until(fn, diag!.step, ms);
     const text = () => page.evaluate(() => document.body.innerText);
     const clickText = async (sel: string, label?: string) => { const ok = await page.evaluate((s, l) => { const el = [...document.querySelectorAll<HTMLElement>(s)].find((e) => !l || e.textContent!.includes(l)); if (!el) return false; el.click(); return true; }, sel, label ?? ""); if (!ok) throw new Error("دکمه پیدا نشد: " + sel + " " + (label ?? "")); };
     const fill = async (form: string, name: string, v: string) => { await page.$eval(`${form} [name=${name}]`, (e: any) => { e.value = ""; }); await page.type(`${form} [name=${name}]`, v); };
@@ -108,6 +110,23 @@ const uid = () => randomUUID().replace(/-/g, "");
     check("پرداخت sandbox ثبت شد (مرجع دیده می‌شود)", await dlgClosed() && await until(async () => (await text()).includes("SBX-PAYOUT-1")));
     await open("/admin/finance/ledger", "[data-table=ledger] tbody tr"); { const tt = await text(); check("دفتر کل اسناد واقعی (پرداخت/بازپرداخت/تسویه) را نشان می‌دهد", tt.includes("تسویه با فروشنده") && tt.includes("بازپرداخت"), tt.slice(tt.indexOf("سند"), tt.indexOf("سند") + 500)); }
     check("ارقام کاشی‌های مالی از سرور آمد (وجود «وجه نزد درگاه»)", (await text()).includes("وجه نزد درگاه"));
+    // ── کوپن فروشنده (فقط فروشگاه خودش)، گزارش‌ها و طبقه‌بندی‌ها
+    await as("arman"); await page.goto(BASE + "/panel/coupons", { waitUntil: "networkidle0" }); try { await page.waitForSelector("button[data-la=cnew]", { timeout: 8000 }); } catch (e) { await diag!.dump("صفحهٔ کوپن فروشنده دکمهٔ «کوپن جدید» را نساخت"); throw e; }
+    check("منوی فروشنده پیوند «کوپن‌های من» دارد و فیلد دامنه/فروشنده در فرم نیست", !!(await page.$("a[href='/panel/coupons']")) && (await (async () => { await page.click("button[data-la=cnew]"); await page.waitForSelector("#app-dialog form[data-la-form=coupon]"); return !(await page.$("#app-dialog [name=scope]")) && !(await page.$("#app-dialog [name=fundedBy]")); })()));
+    await fill("#app-dialog form", "code", "SELLER5"); await fill("#app-dialog form", "title", "کوپن فروشنده"); await fill("#app-dialog form", "value", "5");
+    await diag!.op(/\/api\/panel\/coupons$/, "POST", () => page.click("#app-dialog form button[type=submit]"));
+    { const cs = (await call("arman", "GET", "/api/panel/coupons")).json.coupons ?? []; const c = cs.find((x: any) => x.code === "SELLER5"); check("کوپن با دامنهٔ seller و تأمین‌کنندهٔ seller ساخته شد", !!c && c.scope === "seller" && c.fundedBy === "seller", JSON.stringify(c)); }
+    check("فروشندهٔ دیگر کوپن آرام را در فهرست خود نمی‌بیند", !((await call("choob", "GET", "/api/panel/coupons")).json.coupons ?? []).some((x: any) => x.code === "SELLER5"));
+    await as("admin"); await open("/admin/reports", "[data-live-admin]"); check("گزارش فروش از سرور (بدون برچسب وصل‌نشده)", !(await page.$("[data-unwired]")) && (await text()).includes("کمیسیون"));
+    await open("/admin/products/categories", "[data-live-admin]"); check("دسته‌بندی‌ها از سرور و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")));
+    // ── سرریز افقی صفحه‌های تازه در موبایل (عنصر مقصر چاپ می‌شود)
+    await page.setViewport({ width: 360, height: 800 });
+    for (const rt of ["/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/audit", "/admin/users", "/admin/customers", "/admin/reports", "/panel/coupons"]) {
+      await as(rt.startsWith("/panel") ? "arman" : "admin"); await open(rt, "[data-live-admin]"); await page.waitForSelector("[data-live-admin] table, [data-live-admin] .card");
+      const o = await page.evaluate(() => { const vw = document.documentElement.clientWidth; const bad = [...document.querySelectorAll<HTMLElement>("main *")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > vw + 1 || r.left < -1; }).filter((e) => !e.closest("td,th") || e.tagName === "TABLE").slice(0, 5).map((e) => e.tagName + "." + e.className + " r=" + Math.round(e.getBoundingClientRect().right) + " w=" + Math.round(e.getBoundingClientRect().width) + " ov=" + getComputedStyle(e).overflowX + " par=" + (e.parentElement?.tagName + "." + e.parentElement?.className + " pov=" + (e.parentElement ? getComputedStyle(e.parentElement).overflowX + "/" + Math.round(e.parentElement.getBoundingClientRect().width) + "/" + (e.parentElement.getAttribute("style") ?? "") : ""))); return { sw: document.documentElement.scrollWidth, vw, bad }; });
+      check(`بدون سرریز افقی ۳۶۰px ${rt}`, o.sw <= o.vw, JSON.stringify(o));
+    }
+    await page.setViewport({ width: 1280, height: 900 });
     check("خطای جاوااسکریپت صفحه نداشتیم", errs.length === 0, errs.join(" | "));
   } catch (e) { fail = true; console.log("✗ خطای اجرا", e); }
   finally { await browser.close(); api.kill(); srv.kill(); await db.drop().catch(() => {}); }

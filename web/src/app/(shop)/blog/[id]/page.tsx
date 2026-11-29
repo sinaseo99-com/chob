@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { KitShell } from "@/kit/KitShell";
 import { kitSeo, KitLd } from "@/kit/seo";
@@ -6,6 +6,8 @@ import { abs } from "@/lib/seo";
 import { brand } from "@/lib/brand";
 import { fetchArticle, CATEGORY_NAMES } from "@/lib/content-server";
 import { ArticleBody } from "@/lib/blocks";
+import { slugPath } from "@/lib/slug";
+const safeDecode = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -16,6 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** مقالهٔ ذخیره‌شده: عنوان، نویسنده، تاریخ، تصویر و متن از دیتابیس در HTML اولیه؛ فقط منتشرشده‌ها (پیش‌نویس/زمان‌بندی‌نشده 404). */
 export default async function Page({ params }: Props) {
   const slug = (await params).id; const a = await fetchArticle(slug); if (!a) notFound();
+  // نشانی غیرکانونی (حروف بزرگ، ي/ك عربی، …) ⇒ ۳۰۱ به نشانی کانونی درصدکدگذاری‌شده
+  if (safeDecode(slug) !== a.slug) permanentRedirect(slugPath("/blog", a.slug));
   const date = a.publishedAt ? new Date(a.publishedAt).toLocaleDateString("fa-IR", { dateStyle: "long", timeZone: "Asia/Tehran" }) : "";
   const ld = [
     { "@context": "https://schema.org", "@type": "Article", headline: a.title, description: a.excerpt, ...(a.coverUrl ? { image: abs(a.coverUrl) } : {}), ...(a.publishedAt ? { datePublished: a.publishedAt } : {}), ...(a.authorName ? { author: { "@type": "Person", name: a.authorName } } : {}), publisher: { "@type": "Organization", name: brand.name }, mainEntityOfPage: abs(`/blog/${a.slug}`) },

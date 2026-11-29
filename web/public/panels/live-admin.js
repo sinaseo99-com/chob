@@ -3,7 +3,14 @@
 (() => {
   'use strict';
   const PS = window.PanelServer, C = window.PANEL_CONFIG, PL = window.PanelLive;
-  if (!PS || PS.demo || !PL || !PL.h || C.seller) return;
+  if (!PS || PS.demo || !PL || !PL.h) return;
+  const SELLER = !!C.seller;
+  if (SELLER) {
+    /* فروشنده: فقط صفحهٔ «کوپن‌های من»؛ پیوند آن به منوی کناری افزوده می‌شود (صفحه‌های دیگر پنل فروشنده در live.js وصل‌اند) */
+    const nav = document.querySelector('.sidebar-nav');
+    if (nav && !nav.querySelector('a[href="/panel/coupons"]')) { const g = document.createElement('div'); g.className = 'nav-group'; const cur = C.route === 'panel/coupons'; g.innerHTML = `<a class="nav-main" href="/panel/coupons" title="کوپن‌ها"${cur ? ' aria-current="page"' : ''}><svg class="icon" aria-hidden="true"><use href="#i-wallet"></use></svg><span>کوپن‌های من</span></a>`; const m = nav.querySelector('a[href="/panel/messages"]')?.closest('.nav-group'); m ? m.before(g) : nav.append(g); }
+    if (C.route !== 'panel/coupons') return;
+  }
   const { esc, api, toast, dialog, closeDialog, field, formVals, errText, key, setErr, pill, when, ico, toRial, fa } = PL.h;
   const btn = (label, attrs = '', cls = 'secondary sm') => `<button ${/\btype=/.test(attrs) ? '' : 'type="button" '}class="btn ${cls}" ${attrs}>${label}</button>`;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -12,7 +19,7 @@
   const CAT = { buying: 'راهنمای خرید', decor: 'چیدمان و دکوراسیون', materials: 'متریال و نگهداری', stories: 'قصه کارگاه‌ها', general: 'عمومی' };
   const ST = { draft: 'پیش‌نویس', scheduled: 'زمان‌بندی‌شده', published: 'منتشرشده', archived: 'بایگانی' };
   const stTone = (s) => (s === 'published' ? 'green' : s === 'scheduled' ? 'orange' : '');
-  const tbl = (cols, rows, empty) => rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="جدول داده‌ها"><table class="data-table"><thead><tr>${cols.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><p>${empty}</p></div>`;
+  const tbl = (cols, rows, empty) => rows.length ? `<div class="table-wrap" style="overflow:auto" tabindex="0" role="region" aria-label="جدول داده‌ها"><table class="data-table"><thead><tr>${cols.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><p>${empty}</p></div>`;
   const ltr = (x) => `<span dir="ltr">${esc(x)}</span>`;
   const err = (msg) => `<p class="field-error" data-form-error role="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p>`;
   const toLocal = (v) => { if (!v) return ''; const d = new Date(String(v).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? '' : 'Z')); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -44,20 +51,33 @@
     const a = r.data; const data = { slug: a.slug, title: a.title, excerpt: a.excerpt, body: a.body, authorId: a.authorId, category: a.category, status, publishAt: null, coverMediaId: a.coverMediaId, seoTitle: a.seoTitle, seoDescription: a.seoDescription, noindex: a.noindex, canonical: a.canonical };
     const u = await api('PUT', '/api/admin/content/articles/' + id, { expectedVersion: a.version, data }); if (!u.ok) return toast(errText(u)); toast(status === 'published' ? 'مقاله منتشر شد؛ مسیر عمومی فعال است.' : 'انتشار لغو شد؛ مسیر عمومی دیگر در دسترس نیست.'); postsList();
   }
+  /* پیش‌نمایش امن: فقط متن escape‌شده؛ هیچ HTML خامی تزریق نمی‌شود */
+  const mdSafe = (t) => String(t || '').split(/\n{2,}/).map((b) => { b = b.trim(); if (!b) return ''; if (b.startsWith('## ')) return `<h3>${esc(b.slice(3))}</h3>`; if (/^- /m.test(b)) return '<ul>' + b.split('\n').filter((l) => l.startsWith('- ')).map((l) => `<li>${esc(l.slice(2))}</li>`).join('') + '</ul>'; return `<p>${esc(b).replace(/\n/g, '<br>')}</p>`; }).join('');
+  const blocksSafe = (bl) => (bl || []).map((b) => b.type === 'hero' ? `<h2>${esc(b.title)}</h2><p>${esc(b.subtitle || '')}</p>` : b.type === 'text' ? (b.heading ? `<h3>${esc(b.heading)}</h3>` : '') + mdSafe(b.body) : b.type === 'faq' ? '<dl>' + b.items.map((x) => `<dt>${esc(x.q)}</dt><dd>${esc(x.a)}</dd>`).join('') + '</dl>' : b.type === 'cta' ? `<p><strong>${esc(b.label)}</strong> — ${esc(b.text || '')}</p>` : b.type === 'products' ? `<p class="muted">فهرست محصول: ${esc((b.productSlugs || []).join('، '))}</p>` : `<p class="muted">[بلوک ${esc(b.type)}]</p>`).join('');
+  async function previewDraft(kind, id) {
+    const r = await api('GET', `/api/admin/content/${kind}/${encodeURIComponent(id)}/preview`); if (!r.ok) return toast(errText(r));
+    const x = r.data; dialog('پیش‌نمایش پیش‌نویس (فقط برای مدیر؛ ایندکس نمی‌شود)', `<article data-preview><p><span class="pill ${x.status === 'published' ? 'success' : 'warning'}">${x.status === 'published' ? 'منتشرشده' : 'غیرمنتشر (' + esc(x.status) + ')'}</span></p><h2>${esc(x.title)}</h2>${x.excerpt ? `<p class="muted">${esc(x.excerpt)}</p>` : ''}${x.kind === 'article' ? mdSafe(x.body) : blocksSafe(x.blocks)}</article><div class="dialog-actions">${btn('بستن', 'data-close-dialog')}</div>`);
+  }
+  async function hist(kind, id) {
+    const hostEl = document.querySelector(`[data-hist="${kind}"]`); if (!hostEl) return;
+    const r = await api('GET', `/api/admin/content/${kind}/${encodeURIComponent(id)}/revisions`); if (!r.ok) { hostEl.innerHTML = `<div class="alert error" role="alert">${esc(errText(r))}</div>`; return; }
+    hostEl.innerHTML = sect('تاریخچهٔ نسخه‌ها', r.data.revisions.length ? tbl([['نسخه', (x) => fa(x.version)], ['زمان', (x) => when(x.createdAt)], ['ثبت‌کننده', (x) => esc(x.by || '—')], ['وضعیت', (x) => esc(x.status)], ['<span class="sr-only">عملیات</span>', (x) => btn('بازگردانی به پیش‌نویس', `data-la="rrev" data-kind="${kind}" data-id="${id}" data-v="${x.version}"`)]], r.data.revisions) + '<p class="hint">بازگردانی، نسخهٔ جدیدی با وضعیت «پیش‌نویس» می‌سازد و هرگز مستقیم منتشر نمی‌کند.</p>' : '<p class="muted">هنوز نسخه‌ای ثبت نشده است.</p>');
+  }
   async function postForm() {
     const id = route.endsWith('/edit') ? q.get('id') : null; mount(); loading(); await loadRefs();
     let a = { slug: '', title: '', excerpt: '', body: '', authorId: null, category: 'general', status: 'draft', publishAt: null, coverMediaId: null, seoTitle: '', seoDescription: '', noindex: false, canonical: null, version: 0 };
     if (id) { const r = await api('GET', '/api/admin/content/articles/' + encodeURIComponent(id)); if (!r.ok) return fail(r); a = r.data; }
     host.innerHTML = sect(id ? 'ویرایش مقاله' : 'مقالهٔ جدید', `<form data-la-form="article" data-id="${id || ''}" data-version="${a.version}" novalidate>
-      ${field('عنوان', 'title', a.title, 'text', null, 'required minlength="2" maxlength="200"')}${field('نامک (فقط حروف کوچک لاتین، عدد و خط تیره)', 'slug', a.slug, 'text', null, 'required dir="ltr" pattern="[a-z0-9-]+" maxlength="120"')}
+      ${field('عنوان', 'title', a.title, 'text', null, 'required minlength="2" maxlength="200"')}${field('نامک (حروف لاتین کوچک یا فارسی، عدد و خط تیره؛ مثل راهنمای-خرید-مبل)', 'slug', a.slug, 'text', null, 'required maxlength="100"')}
       ${field('خلاصه', 'excerpt', a.excerpt, 'textarea', null, 'maxlength="500"')}${field('متن (بند با خط خالی، «## » عنوان، «- » فهرست)', 'body', a.body, 'textarea', null, 'rows="14"')}
-      ${field('دسته', 'category', a.category, 'select', Object.entries(CAT))}${field('نویسنده', 'authorId', a.authorId || '', 'select', [['', 'بدون نویسنده'], ...authors.map((x) => [x.id, x.name])])}
-      ${field('تصویر شاخص', 'coverMediaId', a.coverMediaId || '', 'select', [['', 'بدون تصویر'], ...mediaList.map((m) => [m.id, (m.alt || m.originalName || m.id.slice(0, 8))])])}
+      ${field('دسته', 'category', a.category, 'select', Object.entries(CAT))}${field('نویسنده', 'authorId', a.authorId || '', 'select', [['<span class="sr-only">عملیات</span>', 'بدون نویسنده'], ...authors.map((x) => [x.id, x.name])])}
+      ${field('تصویر شاخص', 'coverMediaId', a.coverMediaId || '', 'select', [['<span class="sr-only">عملیات</span>', 'بدون تصویر'], ...mediaList.map((m) => [m.id, (m.alt || m.originalName || m.id.slice(0, 8))])])}
       ${field('وضعیت', 'status', a.status, 'select', Object.entries(ST))}${field('زمان انتشار (برای وضعیت زمان‌بندی‌شده)', 'publishAt', toLocal(a.publishAt), 'datetime-local')}
       <h3>سئو</h3>${field('عنوان سئو', 'seoTitle', a.seoTitle, 'text', null, 'maxlength="160"')}${field('توضیح متا', 'seoDescription', a.seoDescription, 'textarea', null, 'maxlength="320"')}${field('کنونیکال (اختیاری)', 'canonical', a.canonical || '', 'text', null, 'dir="ltr"')}
       <label class="check"><input type="checkbox" name="noindex" ${a.noindex ? 'checked' : ''}> noindex (حذف از نقشهٔ سایت و موتورهای جست‌وجو)</label>
-      ${err('')}<div class="row mt">${btn('ذخیره', 'type="submit"', 'primary')}<a class="btn secondary" href="/admin/posts">بازگشت</a>${btn('پیش‌نمایش پیش‌نویس', 'type="button" disabled title="پیش‌نمایش امن پیش‌نویس هنوز پیاده‌سازی نشده است"')}</div>
-      <p class="hint">نسخه ${fa(a.version)}${id ? ' — ذخیرهٔ هم‌زمان توسط فرد دیگر با خطای تعارض نسخه رد می‌شود.' : ''} تغییر نامک یک ریدایرکت ۳۰۱ خودکار می‌سازد.</p></form>`);
+      ${err('')}<div class="row mt">${btn('ذخیره', 'type="submit"', 'primary')}<a class="btn secondary" href="/admin/posts">بازگشت</a>${(id ? btn('پیش‌نمایش پیش‌نویس', `type="button" data-la="prev" data-kind="articles" data-id="${id}"`) : '')}</div>
+      <p class="hint">نسخه ${fa(a.version)}${id ? ' — ذخیرهٔ هم‌زمان توسط فرد دیگر با خطای تعارض نسخه رد می‌شود.' : ''} تغییر نامک یک ریدایرکت ۳۰۱ خودکار می‌سازد.</p></form>`) + (id ? '<div data-hist="articles" data-id="' + id + '"></div>' : '');
+    if (id) hist('articles', id);
   }
   async function saveArticle(f) {
     const v = formVals(f); const data = { slug: v.slug.trim(), title: v.title, excerpt: v.excerpt, body: v.body, authorId: v.authorId || null, category: v.category, status: v.status, publishAt: v.status === 'scheduled' ? toIso(v.publishAt) : null, coverMediaId: v.coverMediaId || null, seoTitle: v.seoTitle, seoDescription: v.seoDescription, noindex: !!f.noindex.checked, canonical: v.canonical.trim() || null };
@@ -68,7 +88,7 @@
   /* ───── صفحه‌ها با بلوک ───── */
   let blocks = [];
   const BT = { hero: 'بنر', text: 'متن', image: 'تصویر', products: 'محصولات', cta: 'دکمهٔ فراخوان', faq: 'پرسش‌های متداول' };
-  const mediaSel = (name, val) => `<select name="${name}">${[['', 'بدون تصویر'], ...mediaList.map((m) => [m.id, m.alt || m.originalName || m.id.slice(0, 8)])].map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const mediaSel = (name, val) => `<select name="${name}">${[['<span class="sr-only">عملیات</span>', 'بدون تصویر'], ...mediaList.map((m) => [m.id, m.alt || m.originalName || m.id.slice(0, 8)])].map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const inp = (n, v, ph = '', extra = '') => `<input name="${n}" value="${esc(v ?? '')}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" ${extra}>`;
   const blockRow = (b, i) => {
     let body = '';
@@ -101,12 +121,12 @@
     if (id) { const r = await api('GET', '/api/admin/content/pages/' + encodeURIComponent(id)); if (!r.ok) return fail(r); p = r.data; }
     blocks = p.blocks;
     host.innerHTML = sect(id ? 'ویرایش صفحه' : 'صفحهٔ جدید', `<form data-la-form="page" data-id="${id || ''}" data-version="${p.version}" novalidate>
-      ${field('عنوان', 'title', p.title, 'text', null, 'required minlength="2" maxlength="200"')}${field('نامک', 'slug', p.slug, 'text', null, 'required dir="ltr" pattern="[a-z0-9-]+" maxlength="80"')}
+      ${field('عنوان', 'title', p.title, 'text', null, 'required minlength="2" maxlength="200"')}${field('نامک', 'slug', p.slug, 'text', null, 'required maxlength="100"')}
       ${field('وضعیت', 'status', p.status, 'select', Object.entries(ST))}${field('زمان انتشار (برای زمان‌بندی)', 'publishAt', toLocal(p.publishAt), 'datetime-local')}
       <h3>بلوک‌های صفحه</h3><div data-blocks></div><div class="row wrap">${Object.entries(BT).map(([t, l]) => btn('+ ' + l, `data-la="badd" data-t="${t}"`)).join('')}</div>
       <h3>سئو</h3>${field('عنوان سئو', 'seoTitle', p.seoTitle, 'text', null, 'maxlength="160"')}${field('توضیح متا', 'seoDescription', p.seoDescription, 'textarea', null, 'maxlength="320"')}<label class="check"><input type="checkbox" name="noindex" ${p.noindex ? 'checked' : ''}> noindex</label>
-      ${err('')}<div class="row mt">${btn('ذخیره', 'type="submit"', 'primary')}<a class="btn secondary" href="/admin/pages">بازگشت</a></div><p class="hint">نسخه ${fa(p.version)}</p></form>`);
-    drawBlocks();
+      ${err('')}<div class="row mt">${btn('ذخیره', 'type="submit"', 'primary')}<a class="btn secondary" href="/admin/pages">بازگشت</a>${id ? btn('پیش‌نمایش پیش‌نویس', `type="button" data-la="prev" data-kind="pages" data-id="${id}"`) : ''}</div><p class="hint">نسخه ${fa(p.version)}</p></form>`) + (id ? '<div data-hist="pages" data-id="' + id + '"></div>' : '');
+    drawBlocks(); if (id) hist('pages', id);
   }
   async function savePage(f) {
     const v = formVals(f); const data = { slug: v.slug.trim(), title: v.title, blocks: readBlocks(), status: v.status, publishAt: v.status === 'scheduled' ? toIso(v.publishAt) : null, seoTitle: v.seoTitle, seoDescription: v.seoDescription, noindex: !!f.noindex.checked };
@@ -160,17 +180,18 @@
   /* ───── کوپن‌ها ───── */
   async function coupons() {
     mount(btn('کوپن جدید', 'data-la="cnew"', 'primary')); loading(); const r = await api('GET', '/api/panel/coupons'); if (!r.ok) return fail(r);
-    const sellerName = (id) => (PS.sellers.find((s) => s.id === id) || {}).name || '—';
+    const sellerName = (id) => ((PS.sellers || []).find((s) => s.id === id) || {}).name || '—';
     host.innerHTML = sect('کوپن‌ها (ارزیابی فقط در سرور)', tbl([['کد', (c) => ltr(c.code)], ['عنوان', (c) => esc(c.title)], ['نوع', (c) => (c.kind === 'percent' ? fa(Number(c.value) / 100) + '٪' : PL.money(c.value))], ['دامنه', (c) => (c.scope === 'platform' ? 'کل سایت' : esc(sellerName(c.sellerId)))], ['تأمین‌کننده', (c) => (c.fundedBy === 'platform' ? 'پلتفرم' : 'فروشنده')], ['استفاده', (c) => fa(c.used) + (c.usageLimit ? ' / ' + fa(c.usageLimit) : '')], ['بازه', (c) => (c.startsAt ? when(c.startsAt) : '—') + ' تا ' + (c.endsAt ? when(c.endsAt) : '—')],
       ['وضعیت', (c) => `<span class="pill ${c.active ? 'green' : ''}">${c.active ? 'فعال' : 'غیرفعال'}</span> ` + btn(c.active ? 'غیرفعال‌سازی' : 'فعال‌سازی', `data-la="cact" data-id="${c.id}" data-a="${c.active ? 0 : 1}"`)]], r.data.coupons, 'کوپنی ثبت نشده است.'));
   }
-  const couponDialog = () => dialog('کوپن جدید', `<form data-la-form="coupon" novalidate>${field('کد (لاتین/عدد)', 'code', '', 'text', null, 'required dir="ltr" maxlength="30"')}${field('عنوان', 'title', '', 'text', null, 'required maxlength="120"')}${field('نوع', 'kind', 'percent', 'select', [['percent', 'درصدی'], ['fixed', 'مبلغ ثابت']])}${field('مقدار (درصد، یا تومان برای مبلغ ثابت)', 'value', '', 'text', null, 'required inputmode="decimal"')}${field('سقف تخفیف (تومان، اختیاری)', 'maxDiscount', '', 'text')}${field('حداقل سبد (تومان، اختیاری)', 'minSubtotal', '', 'text')}${field('دامنه', 'scope', 'platform', 'select', [['platform', 'کل سایت (از کمیسیون پلتفرم)'], ['seller', 'یک فروشنده']])}${field('فروشنده (برای دامنهٔ فروشنده)', 'sellerId', '', 'select', [['', '—'], ...PS.sellers.map((s) => [s.id, s.name])])}${field('تأمین‌کنندهٔ تخفیف', 'fundedBy', 'seller', 'select', [['seller', 'سهم فروشنده'], ['platform', 'کمیسیون پلتفرم']])}${field('سقف کل استفاده (اختیاری)', 'usageLimit', '', 'text')}${field('سقف هر کاربر', 'perUserLimit', '1', 'text')}${field('شروع', 'startsAt', '', 'datetime-local')}${field('پایان', 'endsAt', '', 'datetime-local')}${err('')}${btn('ثبت کوپن', 'type="submit"', 'primary')}</form>`);
+  const couponDialog = () => dialog('کوپن جدید', `<form data-la-form="coupon" novalidate>${field('کد (لاتین/عدد)', 'code', '', 'text', null, 'required dir="ltr" maxlength="30"')}${field('عنوان', 'title', '', 'text', null, 'required maxlength="120"')}${field('نوع', 'kind', 'percent', 'select', [['percent', 'درصدی'], ['fixed', 'مبلغ ثابت']])}${field('مقدار (درصد، یا تومان برای مبلغ ثابت)', 'value', '', 'text', null, 'required inputmode="decimal"')}${field('سقف تخفیف (تومان، اختیاری)', 'maxDiscount', '', 'text')}${field('حداقل سبد (تومان، اختیاری)', 'minSubtotal', '', 'text')}${SELLER ? '<p class="hint">این کوپن فقط برای فروشگاه خودت معتبر است و تخفیفش از سهم خودت کسر می‌شود.</p>' : field('دامنه', 'scope', 'platform', 'select', [['platform', 'کل سایت (از کمیسیون پلتفرم)'], ['seller', 'یک فروشنده']]) + field('فروشنده (برای دامنهٔ فروشنده)', 'sellerId', '', 'select', [['<span class="sr-only">عملیات</span>', '—'], ...PS.sellers.map((s) => [s.id, s.name])]) + field('تأمین‌کنندهٔ تخفیف', 'fundedBy', 'seller', 'select', [['seller', 'سهم فروشنده'], ['platform', 'کمیسیون پلتفرم']])}${field('سقف کل استفاده (اختیاری)', 'usageLimit', '', 'text')}${field('سقف هر کاربر', 'perUserLimit', '1', 'text')}${field('شروع', 'startsAt', '', 'datetime-local')}${field('پایان', 'endsAt', '', 'datetime-local')}${err('')}${btn('ثبت کوپن', 'type="submit"', 'primary')}</form>`);
   async function saveCoupon(f) {
-    const v = formVals(f); const body = { code: v.code, title: v.title, kind: v.kind, scope: v.scope, perUserLimit: Number(v.perUserLimit || 1) };
+    const v = formVals(f); const body = { code: v.code, title: v.title, kind: v.kind, scope: SELLER ? 'seller' : v.scope, perUserLimit: Number(v.perUserLimit || 1) };
     if (v.kind === 'percent') { const m = /^(\d{1,3})(?:[.٫](\d{1,2}))?$/.exec(v.value.trim().replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))); if (!m) return setErr(f, 'درصد نامعتبر است.'); body.value = String(Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0') || 0)); }
     else { const r = toRial(v.value); if (!r) return setErr(f, 'مبلغ نامعتبر است.'); body.value = r; }
     for (const k of ['maxDiscount', 'minSubtotal']) if (v[k].trim()) { const r = toRial(v[k]); if (!r) return setErr(f, 'مبلغ نامعتبر است.'); body[k] = r; }
-    if (v.scope === 'seller') { if (!v.sellerId) return setErr(f, 'فروشنده را انتخاب کن.'); body.sellerId = v.sellerId; } body.fundedBy = v.scope === 'platform' ? 'platform' : v.fundedBy;
+    if (SELLER) { body.fundedBy = 'seller'; const mine = (PS.sellers || []).find((x) => x.slug === PS.mySeller); if (mine) body.sellerId = mine.id; }
+    else { if (v.scope === 'seller') { if (!v.sellerId) return setErr(f, 'فروشنده را انتخاب کن.'); body.sellerId = v.sellerId; } body.fundedBy = v.scope === 'platform' ? 'platform' : v.fundedBy; }
     if (v.usageLimit.trim()) body.usageLimit = Number(v.usageLimit); if (v.startsAt) body.startsAt = toIso(v.startsAt); if (v.endsAt) body.endsAt = toIso(v.endsAt);
     const r = await api('POST', '/api/panel/coupons', body); if (!r.ok) return setErr(f, errText(r)); closeDialog(); toast('کوپن ثبت شد.'); coupons();
   }
@@ -182,19 +203,75 @@
     if (!r.ok) { box.innerHTML = `<div class="alert error" role="alert">${esc(errText(r))}</div>`; return; }
     const SL = { confirmed: 'تأییدشده', proposed: 'پیشنهادی', unset: 'تنظیم‌نشده' };
     box.innerHTML = sect('سیاست‌های مالی و عملیاتی (نسخه‌دار)', `<p class="hint">فقط مقدار «تأییدشده» اعمال می‌شود؛ مقدار پیشنهادی ذخیره می‌شود اما اثری ندارد. هر تغییر نسخهٔ جدید می‌سازد و فقط از زمان اعمال به بعد معتبر است. درصد کمیسیون و بیعانهٔ هر فروشنده از صفحهٔ همان فروشنده تنظیم می‌شود و تا تأیید صریح «پیشنهادی» می‌ماند.</p>`
-      + r.data.settings.map((s) => { const fm = SET_ENUM[s.key] ? `<select name="value" aria-label="${esc(s.label)}">${SET_ENUM[s.key].map(([v, t]) => `<option value="${v}" ${s.value === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<input name="value" value="${esc(s.value ?? '')}" ${s.key === 'installation_terms' ? 'maxlength="400"' : 'inputmode="numeric"'} aria-label="${esc(s.label)}">`;
-        return `<form data-la-form="setting" data-key="${s.key}" data-version="${s.version}" class="card" style="padding:12px;margin-bottom:10px"><strong>${esc(s.label)}</strong> <span class="pill ${s.status === 'confirmed' ? 'green' : ''}">${SL[s.status] || s.status}</span> <small>نسخه ${fa(s.version)}${s.effectiveFrom ? ' · از ' + when(s.effectiveFrom) : ''}</small><div class="row wrap mt">${fm}<label>اعمال از <input type="datetime-local" name="effectiveFrom" value="${toLocal(s.effectiveFrom)}"></label>${btn('ذخیرهٔ پیشنهادی', 'type="submit" data-confirm="0"')}${btn('تأیید و اعمال', 'type="submit" data-confirm="1"', 'primary sm')}</div>${err('')}</form>`; }).join(''));
+      + r.data.settings.map((s) => { const fm = SET_ENUM[s.key] ? `<select name="value" aria-label="${esc(s.label)}">${SET_ENUM[s.key].map(([v, t]) => `<option value="${v}" ${((s.proposed || s.current || {}).value) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<input name="value" value="${esc((s.proposed || s.current || {}).value ?? '')}" ${s.key === 'installation_terms' ? 'maxlength="400"' : 'inputmode="numeric"'} aria-label="${esc(s.label)}">`;
+        return `<form data-la-form="setting" data-key="${s.key}" data-version="${s.version}" class="card" style="padding:12px;margin-bottom:10px"><strong>${esc(s.label)}</strong> <span class="pill ${s.current ? 'green' : ''}">${s.current ? 'جاری: ' + esc(s.current.value) : 'جاری: تنظیم‌نشده'}</span>${s.proposed ? ` <span class="pill">پیشنهادی (بی‌اثر): ${esc(s.proposed.value)}</span>` : ''}${(s.scheduled || []).map((x) => ` <span class="pill blue">زمان‌بندی‌شده: ${esc(x.value)} از ${when(x.effectiveFrom)}</span>`).join('')} <small>نسخهٔ سر ${fa(s.version)}</small>${s.blocked ? `<p class="alert error" role="note">فعال‌سازی ممکن نیست: زیرساخت لازم هنوز ساخته نشده است (${esc((s.blocked.missing || []).join('، '))}).</p>` : ''}<div class="row wrap mt">${fm}<label>اعمال از <input type="datetime-local" name="effectiveFrom" value="${toLocal(s.effectiveFrom)}"></label>${btn('ذخیرهٔ پیشنهادی', 'type="submit" data-confirm="0"')}${btn('تأیید و اعمال', 'type="submit" data-confirm="1"', 'primary sm')}</div>${err('')}</form>`; }).join(''));
   }
   async function saveSetting(f, confirm) {
     const v = formVals(f); const body = { expectedVersion: Number(f.dataset.version), value: v.value, confirm }; if (v.effectiveFrom) body.effectiveFrom = toIso(v.effectiveFrom);
     const r = await api('PUT', '/api/admin/settings/' + f.dataset.key, body); if (!r.ok) return setErr(f, errText(r)); toast(confirm ? 'تأیید و ثبت شد.' : 'پیشنهاد ذخیره شد (اعمال نمی‌شود).'); $$('[data-live-admin="settings"]').forEach((x) => x.remove()); settings();
   }
 
+
+  /* ───── طبقه‌بندی: دسته/زیردسته، برند، برچسب، ویژگی ───── */
+  const TAXK = { categories: 'دسته و زیردسته', brands: 'برند', tags: 'برچسب', attributes: 'ویژگی' };
+  const taxForm = (kind, it) => { const v = it || {}; const base = field('نامک (لاتین)', 'slug', v.slug || '', 'text', null, 'required dir="ltr" maxlength="60"') + field('عنوان', 'title', v.title || '', 'text', null, 'required maxlength="100"');
+    const more = kind === 'categories' ? field('والد (خالی = دستهٔ اصلی)', 'parentSlug', v.parentSlug || '', 'text', null, 'dir="ltr" placeholder="نامک دستهٔ والد"') + field('وضعیت', 'status', v.status || 'active', 'select', [['active', 'فعال'], ['hidden', 'مخفی']])
+      : kind === 'brands' ? field('وضعیت', 'status', v.status || 'active', 'select', [['active', 'فعال'], ['hidden', 'مخفی']]) : kind === 'attributes' ? field('قابل فیلتر', 'filterable', v.filterable === false ? '0' : '1', 'select', [['1', 'بله'], ['0', 'خیر']]) : '';
+    return `<form data-la-form="tax" data-kind="${kind}" ${it ? `data-id="${it.id}"` : ''} novalidate class="form-grid">${base}${more}${err('')}<div>${btn(it ? 'ذخیرهٔ تغییر' : 'افزودن', 'type="submit"', 'primary sm')}</div></form>`; };
+  async function taxPage(kinds) {
+    mount(); loading(); const r = await api('GET', '/api/admin/catalog/taxonomy'); if (!r.ok) return fail(r);
+    host.innerHTML = kinds.map((k) => sect(TAXK[k] + ' (' + fa(r.data[k].length) + ')', `<p class="hint">${k === 'categories' ? 'حداکثر دو سطح: دستهٔ اصلی و زیردسته. دستهٔ مخفی از فروشگاه عمومی بیرون می‌رود.' : k === 'attributes' ? 'مقدار هر ویژگی را در صفحهٔ ویرایش محصول وارد کن؛ ویژگی‌های «قابل فیلتر» در فیلتر فروشگاه می‌آیند.' : 'فقط موارد دارای محصول منتشرشده در فیلتر عمومی دیده می‌شوند.'}</p>` + taxForm(k, null)
+      + tbl([['نامک', (c) => ltr(c.slug)], ['عنوان', (c) => esc(c.title)], ...(k === 'categories' ? [['والد', (c) => (c.parentSlug ? ltr(c.parentSlug) : '—')], ['وضعیت', (c) => (c.status === 'active' ? 'فعال' : 'مخفی')]] : k === 'brands' ? [['وضعیت', (c) => (c.status === 'active' ? 'فعال' : 'مخفی')]] : k === 'attributes' ? [['فیلتر', (c) => (c.filterable ? 'بله' : 'خیر')]] : []), ['محصول', (c) => fa(c.products)],
+        ['<span class="sr-only">عملیات</span>', (c) => `<details><summary>ویرایش</summary>${taxForm(k, c)}</details> ` + btn('حذف', `data-la="taxdel" data-kind="${k}" data-id="${c.id}"`)]], r.data[k], 'موردی ثبت نشده است.'))).join('');
+  }
+  async function taxSubmit(f) {
+    const kind = f.dataset.kind, v = formVals(f); const body = { slug: v.slug, title: v.title };
+    if (kind === 'categories') { body.parentSlug = v.parentSlug ? v.parentSlug : null; body.status = v.status; } if (kind === 'brands') body.status = v.status; if (kind === 'attributes') body.filterable = v.filterable === '1';
+    const r = f.dataset.id ? await api('PUT', `/api/admin/catalog/${kind}/${f.dataset.id}`, body) : await api('POST', `/api/admin/catalog/${kind}`, body);
+    if (!r.ok) return setErr(f, errText(r)); toast('ذخیره شد.'); route === 'admin/products/categories' ? taxPage(['categories', 'brands']) : taxPage([kind === 'tags' ? 'tags' : 'attributes']);
+  }
+  /* تخصیص برند/برچسب/ویژگی به محصول (کارت افزوده در صفحهٔ ویرایش محصول مدیر) */
+  async function productTax() {
+    const slug = new URLSearchParams(location.search).get('id'); if (!slug) return; const [t, cur] = await Promise.all([api('GET', '/api/admin/catalog/taxonomy'), api('GET', `/api/admin/catalog/products/${encodeURIComponent(slug)}/taxonomy`)]); if (!t.ok || !cur.ok) return;
+    const box = document.createElement('div'); box.dataset.liveAdmin = 'product-tax'; main.append(box); const c = cur.data;
+    box.innerHTML = sect('برند، برچسب و ویژگی‌ها (فیلتر فروشگاه)', `<form data-la-form="ptax" data-slug="${esc(slug)}" novalidate>${field('برند', 'brand', c.brand || '', 'select', [['<span class="sr-only">عملیات</span>', '— بدون برند —'], ...t.data.brands.map((b) => [b.slug, b.title])])}<fieldset><legend>برچسب‌ها</legend>${t.data.tags.length ? t.data.tags.map((x) => `<label class="check"><input type="checkbox" name="tag" value="${esc(x.slug)}" ${c.tags.includes(x.slug) ? 'checked' : ''}> ${esc(x.title)}</label>`).join(' ') : '<small>برچسبی تعریف نشده است.</small>'}</fieldset>${t.data.attributes.map((a) => field(a.title, 'attr:' + a.slug, c.attributes[a.slug] || '', 'text', null, 'maxlength="100"')).join('')}${err('')}${btn('ذخیرهٔ طبقه‌بندی', 'type="submit"', 'primary')}</form>`);
+  }
+  async function ptaxSubmit(f) {
+    const fd = new FormData(f); const attrs = {}; for (const [k, v] of fd.entries()) if (k.startsWith('attr:') && String(v).trim()) attrs[k.slice(5)] = String(v).trim();
+    const r = await api('PUT', `/api/admin/catalog/products/${encodeURIComponent(f.dataset.slug)}/taxonomy`, { brand: fd.get('brand') || null, tags: fd.getAll('tag'), attributes: attrs }); if (!r.ok) return setErr(f, errText(r)); toast('طبقه‌بندی محصول ذخیره شد.');
+  }
+
+  /* ───── گزارش فروش (دادهٔ واقعی سفارش/پرداخت) ───── */
+  async function reports() {
+    mount(); loading(); const q = new URLSearchParams(location.search); const qs = new URLSearchParams(); if (q.get('from')) qs.set('from', q.get('from')); if (q.get('to')) qs.set('to', q.get('to'));
+    const r = await api('GET', '/api/admin/reports/sales' + (qs.toString() ? '?' + qs : '')); if (!r.ok) return fail(r); const d = r.data, M = d.money;
+    host.innerHTML = sect('بازهٔ گزارش', `<form data-la-form="rpt" class="row wrap" novalidate><label>از <input type="date" name="from" value="${esc(d.from)}"></label><label>تا <input type="date" name="to" value="${esc(d.to)}"></label>${btn('نمایش', 'type="submit"', 'primary sm')}${err('')}</form><p class="hint">زمان‌بندی بر پایهٔ ${esc(d.timezone)}. ${esc(d.note)}</p>`)
+      + sect('خلاصه', `<div class="g3"><div class="card" style="padding:12px"><small>سفارش‌ها</small><strong data-rpt="orders"> ${fa(d.orders.total)}</strong><br><small>ثبت‌شده ${fa(d.orders.placed)} · لغو ${fa(d.orders.cancelled)} · پرداخت کامل ${fa(d.orders.paidFull)} · فقط بیعانه ${fa(d.orders.depositOnly)}</small></div><div class="card" style="padding:12px"><small>دریافتی (ریال)</small><strong data-rpt="paid"> ${PL.money(M.paid)}</strong><br><small>بازگشت وجه ${PL.money(M.refunded)} · خالص ${PL.money(M.net)}</small></div><div class="card" style="padding:12px"><small>کمیسیون پلتفرم (خالص)</small><strong data-rpt="commission"> ${PL.money(M.platformCommission)}</strong></div></div>`)
+      + sect('به تفکیک فروشنده', tbl([['فروشنده', (x) => esc(x.name)], ['مرسوله', (x) => fa(x.groups)], ['دریافتی', (x) => PL.money(x.paid)], ['بازگشت', (x) => PL.money(x.refunded)], ['کمیسیون', (x) => PL.money(x.commission)]], d.sellers, 'در این بازه سفارشی نیست.'))
+      + sect('پرفروش‌ترین محصولات (مرسولهٔ کاملاً پرداخت‌شده)', tbl([['محصول', (x) => esc(x.title)], ['تعداد', (x) => fa(x.qty)], ['فروش', (x) => PL.money(x.revenue)]], d.topProducts, 'فروش کامل‌شده‌ای نیست.'))
+      + sect('روزانه', tbl([['روز', (x) => esc(x.date)], ['سفارش', (x) => fa(x.orders)], ['دریافتی', (x) => PL.money(x.paid)]], d.daily, 'داده‌ای نیست.'));
+  }
+  function rptSubmit(f) { const v = formVals(f); const u = new URL(location.href); u.searchParams.set('from', v.from); u.searchParams.set('to', v.to); history.replaceState(null, '', u); reports(); }
+
+  /* ───── مانده‌های سررسیدشده (مهلت/تأخیر/تمدید) ───── */
+  async function overdue() {
+    const r = await api('GET', '/api/admin/orders/remaining-overdue'); const box = document.createElement('div'); box.dataset.liveAdmin = 'overdue'; main.append(box);
+    if (!r.ok) { box.innerHTML = `<div class="alert error" role="alert">${esc(errText(r))}</div>`; return; }
+    const ST = { grace: 'در مهلت تأخیر', overdue: 'سررسیدگذشته' }, os = r.data.orders;
+    box.innerHTML = sect('پرداخت مانده: سررسید و تأخیر', `<p class="hint">بیعانه با تأخیر مانده ضبط نمی‌شود و سفارش خودکار لغو نمی‌شود؛ حالت «بازبینی دستی» سفارش را در این صف می‌گذارد و «فقط اطلاع‌رسانی» فقط رویداد ثبت می‌کند. تمدید دستی با دلیل ثبت و ممیزی می‌شود.</p>`
+      + (os.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="مانده‌های سررسیدشده"><table><caption class="sr-only">مانده‌های سررسیدشده</caption><thead><tr><th>سفارش</th><th>مانده (ریال)</th><th>سررسید</th><th>پایان مهلت تأخیر</th><th>وضعیت</th><th>تمدید</th></tr></thead><tbody>${os.map((o) => `<tr><td>${esc(o.number)}</td><td class="num">${money(o.due)}</td><td>${when(o.dueAt)}</td><td>${when(o.graceUntil)}</td><td>${ST[o.state] || o.state}${o.needsReview ? ' · نیازمند بازبینی' : ''}</td><td><form data-la-form="extend" data-id="${o.id}" class="row wrap">${'<input name="days" type="number" min="1" max="365" required aria-label="روز تمدید" style="width:5em">'}<input name="reason" required minlength="5" maxlength="300" placeholder="دلیل" aria-label="دلیل تمدید">${btn('تمدید', 'type="submit"', 'sm')}${err('')}</form></td></tr>`).join('')}</tbody></table></div>` : '<p class="small">مانده‌ای در تأخیر نیست.</p>'));
+  }
+  async function extendSubmit(f) {
+    const v = formVals(f); const r = await api('POST', '/api/admin/orders/' + f.dataset.id + '/extend-remaining', { days: Number(v.days), reason: v.reason });
+    if (!r.ok) return setErr(f, errText(r)); toast('تمدید ثبت شد.'); $$('[data-live-admin="overdue"]').forEach((x) => x.remove()); overdue();
+  }
+
   /* ───── آمادگی انتشار از وضعیت واقعی ───── */
   async function readiness() {
     mount(); loading(); const r = await api('GET', '/api/admin/readiness'); if (!r.ok) return fail(r);
+    const STEPL = { configured: 'پیکربندی', connection: 'اتصال', readWrite: 'خواندن/نوشتن' }, STEPS = { ok: 'موفق', failed: 'ناموفق', not_run: 'آزموده نشده', unsupported: 'پشتیبانی‌نشده' };
     const T = { ok: ['آماده', 'green'], sandbox: ['sandbox (غیرواقعی)', 'orange'], blocked: ['مسدود', 'red'], unset: ['تنظیم‌نشده', 'orange'], info: ['اطلاعات', ''] };
-    host.innerHTML = '<div class="notice info" role="note">این صفحه وضعیت را از سرور و محیط می‌خواند؛ تیک دستی وجود ندارد. «sandbox» یعنی هنوز هیچ سرویس واقعی (پرداخت/پیامک) وصل نیست.</div>' + sect('وضعیت اتصال‌ها و تنظیمات', tbl([['مورد', (c) => esc(c.label)], ['وضعیت', (c) => `<span class="pill ${T[c.status][1]}">${T[c.status][0]}</span>`], ['جزئیات', (c) => esc(c.detail)], ['متغیر محیطی لازم', (c) => (c.env ? ltr(c.env) : '—')]], r.data.checks, '')) + `<p class="hint">زمان بررسی: ${when(r.data.generatedAt)}</p>`;
+    host.innerHTML = '<div class="notice info" role="note">این صفحه وضعیت را از سرور و محیط می‌خواند؛ تیک دستی وجود ندارد. «sandbox» یعنی هنوز هیچ سرویس واقعی (پرداخت/پیامک) وصل نیست.</div>' + sect('وضعیت اتصال‌ها و تنظیمات', tbl([['مورد', (c) => esc(c.label)], ['وضعیت', (c) => `<span class="pill ${T[c.status][1]}">${T[c.status][0]}</span>`], ['جزئیات', (c) => esc(c.detail)], ['مراحل جداگانه', (c) => c.steps ? Object.entries(c.steps).map(([k, v]) => `${STEPL[k]}: <strong>${STEPS[v.state] || esc(v.state)}</strong>`).join('<br>') + (c.testedAt ? `<br><small>آخرین آزمون: ${when(c.testedAt)}</small>` : '') : '—'], ['متغیر محیطی لازم', (c) => (c.env ? ltr(c.env) : '—')]], r.data.checks, '')) + `<p class="hint">زمان بررسی: ${when(r.data.generatedAt)}</p><p>${btn('اجرای آزمون ذخیره‌ساز (نوشتن و خواندن فایل آزمایشی)', 'data-la="stest"')}</p><p class="hint">Blob عمومی فضای خصوصی حساب نمی‌شود. آزمون یک فایل آزمایشی می‌نویسد، می‌خواند و پاک می‌کند.</p>`;
   }
 
   /* ───── رویدادها ───── */
@@ -205,6 +282,10 @@
       const k = f.dataset.laForm;
       if (k === 'article') await saveArticle(f); else if (k === 'page') await savePage(f); else if (k === 'coupon') await saveCoupon(f);
       else if (k === 'setting') await saveSetting(f, e.submitter?.dataset.confirm === '1');
+      else if (k === 'extend') await extendSubmit(f);
+      else if (k === 'tax') await taxSubmit(f);
+      else if (k === 'rpt') rptSubmit(f);
+      else if (k === 'ptax') await ptaxSubmit(f);
       else if (k === 'redirect') { const v = formVals(f); const r = await api('POST', '/api/admin/seo/redirects', { from: v.from.trim(), to: v.to.trim(), status: Number(v.status) }); if (!r.ok) setErr(f, errText(r)); else { toast('ریدایرکت ثبت شد.'); redirects(); } }
       else if (k === 'alt') { const r = await api('PUT', '/api/admin/media/' + f.dataset.id, { alt: formVals(f).alt }); toast(r.ok ? 'متن جایگزین ذخیره شد.' : errText(r)); }
       else if (k === 'media') { const file = f.file.files[0]; if (!file) return setErr(f, 'فایلی انتخاب نشده است.'); if (file.size > 2 * 1024 * 1024) return setErr(f, 'حجم تصویر باید حداکثر ۲ مگابایت باشد.'); const r = await api('POST', '/api/admin/media', { contentBase64: await b64(file), alt: formVals(f).alt, name: file.name }); if (!r.ok) setErr(f, errText(r)); else { toast('تصویر بارگذاری شد.'); media(); } }
@@ -222,16 +303,48 @@
     else if (d.la === 'cmsg') { const r = await api('POST', `/api/admin/contact-messages/${d.id}/handle`, { status: d.s }); toast(r.ok ? 'وضعیت پیام ثبت شد.' : errText(r)); if (r.ok) comments(); }
     else if (d.la === 'ract') { const r = await api('POST', `/api/admin/seo/redirects/${d.id}/active`, { active: d.a === '1' }); toast(r.ok ? 'ثبت شد.' : errText(r)); if (r.ok) redirects(); }
     else if (d.la === 'n404') { const r = await api('POST', '/api/admin/seo/404/status', { path: d.p, status: d.s }); toast(r.ok ? 'ثبت شد.' : errText(r)); if (r.ok) notFound(); }
+    else if (d.la === 'stest') { t.disabled = true; const r = await api('POST', '/api/admin/readiness/storage-test'); toast(r.ok ? 'آزمون ذخیره‌ساز اجرا شد.' : errText(r)); readiness(); }
+    else if (d.la === 'taxdel') { const r = await api('DELETE', `/api/admin/catalog/${d.kind}/${d.id}`); toast(r.ok ? 'حذف شد.' : errText(r)); if (r.ok) (route === 'admin/products/categories' ? taxPage(['categories', 'brands']) : taxPage([d.kind])); }
     else if (d.la === 'madd') { $('[data-menu-rows]').insertAdjacentHTML('beforeend', menuRow()); }
     else if (d.la === 'mdel') t.closest('[data-menu-row]').remove();
     else if (d.la === 'cnew') couponDialog();
+    else if (d.la === 'prev') previewDraft(d.kind, d.id);
+    else if (d.la === 'rrev') { const r = await api('POST', `/api/admin/content/${d.kind}/${d.id}/revisions/${d.v}/restore`); toast(r.ok ? 'به‌عنوان پیش‌نویس جدید بازگردانده شد.' : errText(r)); if (r.ok) location.reload(); }
     else if (d.la === 'cact') { const r = await api('POST', `/api/panel/coupons/${d.id}/active`, { active: d.a === '1' }); toast(r.ok ? 'ثبت شد.' : errText(r)); if (r.ok) coupons(); }
   }, true);
 
+  /* ───── ممیزی، کاربران، مشتریان، سلامت (فقط‌خواندنی، از دادهٔ واقعی) ───── */
+  const ROLE = { admin: 'مدیر', customer: 'مشتری' };
+  async function auditPage() {
+    mount(); loading(); const q2 = new URLSearchParams(location.search); const qs = new URLSearchParams(); for (const k of ['entity', 'action', 'beforeId']) if (q2.get(k)) qs.set(k, q2.get(k)); qs.set('limit', '50');
+    const r = await api('GET', '/api/admin/audit?' + qs); if (!r.ok) return fail(r);
+    const f = sect('فیلتر', `<form class="row wrap" method="get"><label>موجودیت <input name="entity" value="${esc(q2.get('entity') || '')}" dir="ltr"></label><label>کنش (پیشوند) <input name="action" value="${esc(q2.get('action') || '')}" dir="ltr"></label>${btn('اعمال', 'type="submit"', 'primary')}</form>`);
+    const more = r.data.nextBeforeId ? `<p><a class="btn secondary" href="?${new URLSearchParams({ ...Object.fromEntries(qs), beforeId: r.data.nextBeforeId })}">قدیمی‌تر</a></p>` : '';
+    host.innerHTML = f + sect('گزارش ممیزی (فقط‌افزودنی)', tbl([['زمان', (x) => when(x.at)], ['کنش', (x) => ltr(x.action)], ['موجودیت', (x) => ltr(x.entity) + (x.entityId ? ' ' + ltr(String(x.entityId).slice(0, 8)) : '')], ['عامل', (x) => esc(x.actorType) + (x.actorId ? ' ' + ltr(String(x.actorId).slice(0, 8)) : '')], ['شناسهٔ درخواست', (x) => ltr(x.requestId || '—')]], r.data.items, 'رکوردی نیست.') + more);
+  }
+  async function usersPage() {
+    mount(); loading(); const r = await api('GET', '/api/admin/users'); if (!r.ok) return fail(r);
+    host.innerHTML = sect('کاربران (شمارهٔ موبایل ماسک‌شده است)', tbl([['نام', (x) => esc(x.name)], ['موبایل', (x) => ltr(x.mobile)], ['نقش‌ها', (x) => esc(x.roles.map((k) => ROLE[k] || k).join('، ') || '—')], ['وضعیت', (x) => esc(x.status)], ['عضویت', (x) => when(x.createdAt)], ['آخرین ورود', (x) => (x.lastLoginAt ? when(x.lastLoginAt) : '—')]], r.data.users, 'کاربری نیست.') + '<p class="hint">تخصیص نقش و ویرایش کاربر از این صفحه انجام نمی‌شود؛ نقش «فروشنده» از عضویت فروشگاه می‌آید.</p>');
+  }
+  async function customersPage() {
+    mount(); loading(); const r = await api('GET', '/api/admin/customers'); if (!r.ok) return fail(r);
+    host.innerHTML = sect('مشتریان', tbl([['نام', (x) => `<a href="/admin/customers/detail?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a>`], ['موبایل', (x) => ltr(x.mobile)], ['سفارش‌ها', (x) => fa(x.orders)], ['جمع پرداخت‌شده', (x) => PL.money(x.paidTotalRial)], ['وضعیت', (x) => esc(x.status)]], r.data.customers, 'مشتری‌ای نیست.'));
+  }
+  async function customerPage() {
+    mount(); loading(); const id = q.get('id'); if (!id) { host.innerHTML = '<div class="alert error" role="alert">مشتری مشخص نشده است.</div>'; return; }
+    const r = await api('GET', '/api/admin/customers/' + encodeURIComponent(id)); if (!r.ok) return fail(r); const c = r.data;
+    host.innerHTML = sect('مشتری', `<dl class="stat-strip"><span>نام</span><strong>${esc(c.name)}</strong></dl><dl class="stat-strip"><span>موبایل</span><strong>${ltr(c.mobile)}</strong></dl><dl class="stat-strip"><span>عضویت</span><strong>${when(c.createdAt)}</strong></dl>`) + sect('سفارش‌ها', tbl([['شمارهٔ سفارش', (x) => `<a href="/admin/orders/detail?id=${encodeURIComponent(x.id)}">${fa(x.seq)}</a>`], ['وضعیت', (x) => esc(x.status)], ['پرداخت', (x) => esc(x.paymentStatus)], ['مبلغ', (x) => PL.money(x.totalRial)], ['زمان', (x) => when(x.createdAt)]], c.orders, 'سفارشی ثبت نشده است.'));
+  }
+  async function healthPage() {
+    mount(); loading(); const [h, c] = await Promise.all([api('GET', '/api/admin/health'), api('GET', '/api/admin/readiness')]); if (!h.ok) return fail(h); const a = { ok: h.data.api.ok, data: h.data.api }, b = { ok: h.data.db.ok };
+    const row = (n, ok, d) => `<tr><td>${esc(n)}</td><td><span class="pill ${ok ? 'success' : 'danger'}">${ok ? 'سالم' : 'مشکل'}</span></td><td>${esc(d || '')}</td></tr>`;
+    host.innerHTML = sect('سلامت سامانه (زنده از سرور)', `<div class="table-wrap"><table class="data-table"><thead><tr><th>مورد</th><th>وضعیت</th><th>توضیح</th></tr></thead><tbody>${row('API', a.ok, 'محیط: ' + (a.data.env || ''))}${row('پایگاه‌داده', b.ok, b.ok ? 'پاسخ می‌دهد' : 'پاسخ نمی‌دهد')}</tbody></table></div>`) + sect('آمادگی انتشار', c.ok ? `<p>${esc(String((c.data.checks || []).filter((x) => x.status === 'ok').length))} از ${esc(String((c.data.checks || []).length))} مورد آماده است. <a href="/admin/readiness">جزئیات</a></p>` : `<p role="alert">${esc(errText(c))}</p>`);
+  }
+
   /* ───── مسیریابی صفحه‌ها ───── */
-  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'admin/readiness': readiness };
+  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'panel/coupons': coupons, 'admin/readiness': readiness, 'admin/audit': auditPage, 'admin/users': usersPage, 'admin/customers': customersPage, 'admin/customers/detail': customerPage, 'admin/tools/health': healthPage, 'admin/reports': reports, 'admin/products/categories': () => taxPage(['categories', 'brands']), 'admin/products/tags': () => taxPage(['tags']), 'admin/products/attributes': () => taxPage(['attributes']) };
   /* صفحه‌هایی که بخش زنده‌شان بر صفحهٔ کیت افزوده می‌شود (نه جایگزین) یا از قبل در live.js وصل‌اند */
-  const ADDON = { 'admin/settings': settings };
+  const ADDON = { 'admin/settings': settings, 'admin/orders': overdue, 'admin/products/edit': productTax };
   const WIRED_ELSEWHERE = /^(admin|panel)$|^(admin|panel)\/orders(\/detail)?$|^admin\/finance\/|^panel\/(finance|settlements)|^(admin|panel)\/products(\/(new|edit))?$|^panel\/inventory$|^admin\/sellers(\/detail)?$/;
   $$('.tabs').forEach((t) => { if (!t.hasAttribute('tabindex')) t.tabIndex = 0; });
   if (LIVE[route]) LIVE[route]();

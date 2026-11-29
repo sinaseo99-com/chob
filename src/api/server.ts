@@ -1,3 +1,4 @@
+import { processOverdueRemaining } from "../orders/remaining.js";
 import Fastify from "fastify";
 import { randomBytes, randomUUID } from "node:crypto";
 import { loadConfig, isDevLike, type AppConfig } from "../shared/config.js";
@@ -47,13 +48,14 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
     // ابتدا پرداخت‌های باز تطبیق داده می‌شوند (تا سفارشِ در حال پرداخت اشتباهاً منقضی نشود) و سپس رزروهای سررسیدشده
     const payments = await reconcileOpenPayments(pool, cfg, { limit: 100 }).catch(() => ({ error: true }));
     const content = await publishDue(pool).catch(() => ({ error: true }));
-    return { ok: true, payments, content, ...(await expireStaleOrders(pool, { limit: 200 })) };
+    const remaining = await processOverdueRemaining(pool).catch(() => ({ error: true }));
+    return { ok: true, payments, content, remaining, ...(await expireStaleOrders(pool, { limit: 200 })) };
   };
   app.get("/api/internal/jobs/expire-orders", cronHandler as never);
   registerApi(app, { pool, cfg, secret, sms });
   const every = opts.expiryIntervalMs ?? (cfg.APP_ENV === "test" ? 0 : 60_000);
   let timer: NodeJS.Timeout | undefined;
-  if (every > 0) { timer = setInterval(() => { reconcileOpenPayments(pool, cfg).then(() => expireStaleOrders(pool)).then(() => publishDue(pool)).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
+  if (every > 0) { timer = setInterval(() => { reconcileOpenPayments(pool, cfg).then(() => expireStaleOrders(pool)).then(() => publishDue(pool)).then(() => processOverdueRemaining(pool)).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
   app.addHook("onClose", async () => { if (timer) clearInterval(timer); await pool.end(); });
   return app;
 }

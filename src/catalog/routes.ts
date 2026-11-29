@@ -2,12 +2,24 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { HttpError, type Deps, type Principal } from "../iam/service.js";
 import { platformDefaults, termsView, type SellerRow } from "../sellers/terms.js";
+import { adminTaxonomy, assignToProduct, createItem, deleteItem, filterProducts, Kinds, productTaxonomy, publicTaxonomy, updateItem, type Kind } from "./taxonomy.js";
 import { adjustStock, createProduct, getOne, listFor, publicCatalog, setStatus, setStockGuarded, updateProduct } from "./service.js";
 
 interface Guards { needUser(req: FastifyRequest): Principal }
 
 /** مسیرهای کاتالوگ: عمومی (فقط منتشرشده) و پنل (محدود به نقش و مالکیت). مالکیت هر محصول در سرویس بررسی می‌شود، نه در رابط. */
 export function registerCatalogApi(app: FastifyInstance, d: Deps, g: Guards) {
+  // ── طبقه‌بندی و فیلتر عمومی ──
+  app.get("/api/catalog/taxonomy", async (_req, reply) => { reply.header("cache-control", "no-store"); return publicTaxonomy(d.pool); });
+  app.get("/api/catalog/products", async (req, reply) => { reply.header("cache-control", "no-store"); return filterProducts(d.pool, req.query); });
+  const kindOf = (req: FastifyRequest): Kind => { const k = (req.params as { kind: string }).kind; if (!(k in Kinds)) throw new HttpError(404, "not_found", "پیدا نشد."); return k as Kind; };
+  const uid = (req: FastifyRequest) => { const x = z.string().uuid().safeParse((req.params as { id: string }).id); if (!x.success) throw new HttpError(404, "not_found", "پیدا نشد."); return x.data; };
+  app.get("/api/admin/catalog/taxonomy", async (req) => adminTaxonomy(d.pool, g.needUser(req)));
+  app.post("/api/admin/catalog/:kind", async (req, reply) => reply.code(201).send(await createItem(d.pool, g.needUser(req), kindOf(req), req.body, req.id)));
+  app.put("/api/admin/catalog/:kind/:id", async (req) => updateItem(d.pool, g.needUser(req), kindOf(req), uid(req), req.body, req.id));
+  app.delete("/api/admin/catalog/:kind/:id", async (req) => deleteItem(d.pool, g.needUser(req), kindOf(req), uid(req), req.id));
+  app.get("/api/admin/catalog/products/:slug/taxonomy", async (req) => { const p = g.needUser(req); if (!p.isAdmin) throw new HttpError(403, "forbidden", "دسترسی ندارید."); return productTaxonomy(d.pool, String((req.params as { slug: string }).slug)); });
+  app.put("/api/admin/catalog/products/:slug/taxonomy", async (req) => assignToProduct(d.pool, g.needUser(req), String((req.params as { slug: string }).slug), req.body, req.id));
   app.get("/api/catalog", async (_req, reply) => { reply.header("cache-control", "no-store"); return publicCatalog(d.pool); });
 
   app.get("/api/panel/bootstrap", async (req) => {

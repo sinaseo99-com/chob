@@ -7,8 +7,12 @@ import { z } from "zod";
 import { isDuplicateKey, parseJson, tx, type Pool, type Queryable } from "../db/pool.js";
 import { audit, HttpError, type Deps, type Principal } from "../iam/service.js";
 import { makeStore } from "../storage/adapter.js";
+import { recordRevision } from "./revisions.js";
+import { normalizeSlug, parseSlug, SLUG_RE, SLUG_MIN, SLUG_MAX } from "./slug.js";
 
-const SLUG = z.string().trim().min(2).max(100).regex(/^[a-z0-9؀-ۿ]+(?:-[a-z0-9؀-ۿ]+)*$/u, "نامک نامعتبر است");
+const SLUG = z.string().max(300).transform((v) => normalizeSlug(v)).pipe(z.string().min(SLUG_MIN).max(SLUG_MAX).regex(SLUG_RE, "نامک نامعتبر است"));
+/** نامک پارامتر مسیر عمومی: نامعتبر ⇒ ۴۰۴ (نه اجرای پرس‌وجو) */
+export const slugParam = (v: string) => { const s = parseSlug(v); if (!s) throw new HttpError(404, "not_found", "پیدا نشد."); return s; };
 const ID = (v: string) => { const x = z.string().uuid().safeParse(v); if (!x.success) throw new HttpError(404, "not_found", "پیدا نشد."); return x.data; };
 const needAdmin = (p: Principal) => { if (!p.isAdmin) throw new HttpError(403, "forbidden", "دسترسی ندارید."); return p; };
 const SAFE_HREF = z.string().trim().min(1).max(500).refine((h) => /^\/(?!\/)/.test(h) || /^https:\/\/[^\s]+$/.test(h), "پیوند باید مسیر داخلی یا https باشد");
@@ -49,6 +53,7 @@ export async function createArticle(pool: Pool, p: Principal, body: unknown, req
       await checkRefs(q, b);
       await q.query("INSERT INTO content_articles(id, slug, title, excerpt, body, author_id, category, status, publish_at, published_at, seo_title, seo_description, noindex, canonical, cover_media_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
         [id, b.slug, b.title, b.excerpt, b.body, b.authorId, b.category, b.status, pubAt, pubd, b.seoTitle, b.seoDescription, b.noindex ? 1 : 0, b.canonical, b.coverMediaId, p.userId]);
+      await recordRevision(q, "article", id, p.userId);
       await audit(q, { actor: p.userId, action: "article.created", entity: "article", entityId: id, after: { slug: b.slug, status: b.status }, requestId });
     });
   } catch (e) { if (e instanceof HttpError) throw e; dup(e, "این نامک قبلاً استفاده شده است."); }
@@ -65,6 +70,7 @@ export async function updateArticle(pool: Pool, p: Principal, id: string, body: 
       await q.query("UPDATE content_articles SET slug=$2, title=$3, excerpt=$4, body=$5, author_id=$6, category=$7, status=$8, publish_at=$9, published_at=$10, seo_title=$11, seo_description=$12, noindex=$13, canonical=$14, cover_media_id=$15, version=version+1 WHERE id=$1",
         [id, b.slug, b.title, b.excerpt, b.body, b.authorId, b.category, b.status, b.publishAt ? sqlDate(b.publishAt) : null, pubd, b.seoTitle, b.seoDescription, b.noindex ? 1 : 0, b.canonical, b.coverMediaId]);
       if (cur.slug !== b.slug && b.status === "published") await q.query("INSERT IGNORE INTO seo_redirects(id, from_path, to_path, status_code, created_by) VALUES ($1,$2,$3,301,$4)", [randomUUID(), `/blog/${cur.slug}`, `/blog/${b.slug}`, p.userId]);
+      await recordRevision(q, "article", id, p.userId);
       await audit(q, { actor: p.userId, action: "article.updated", entity: "article", entityId: id, before: { slug: cur.slug, status: cur.status, version: cur.version }, after: { slug: b.slug, status: b.status }, requestId });
     });
   } catch (e) { if (e instanceof HttpError) throw e; dup(e, "این نامک قبلاً استفاده شده است."); }
@@ -118,7 +124,7 @@ const RESERVED = new Set(["admin", "panel", "account", "api", "cart", "checkout"
 export async function createPage(pool: Pool, p: Principal, body: unknown, requestId?: string) {
   needAdmin(p); const b = PageIn.parse(body); if (RESERVED.has(b.slug)) throw new HttpError(422, "slug_reserved", "این نامک رزرو است.");
   const id = randomUUID();
-  try { await tx(pool, async (q) => { await q.query("INSERT INTO content_pages(id, slug, title, blocks, status, publish_at, seo_title, seo_description, noindex, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [id, b.slug, b.title, JSON.stringify(b.blocks), b.status, b.publishAt ? sqlDate(b.publishAt) : null, b.seoTitle, b.seoDescription, b.noindex ? 1 : 0, p.userId]); await audit(q, { actor: p.userId, action: "page.created", entity: "page", entityId: id, after: { slug: b.slug, status: b.status }, requestId }); }); } catch (e) { dup(e, "این نامک قبلاً استفاده شده است."); }
+  try { await tx(pool, async (q) => { await q.query("INSERT INTO content_pages(id, slug, title, blocks, status, publish_at, seo_title, seo_description, noindex, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [id, b.slug, b.title, JSON.stringify(b.blocks), b.status, b.publishAt ? sqlDate(b.publishAt) : null, b.seoTitle, b.seoDescription, b.noindex ? 1 : 0, p.userId]); await recordRevision(q, "page", id, p.userId); await audit(q, { actor: p.userId, action: "page.created", entity: "page", entityId: id, after: { slug: b.slug, status: b.status }, requestId }); }); } catch (e) { dup(e, "این نامک قبلاً استفاده شده است."); }
   return getPageAdmin(pool, p, id);
 }
 export async function updatePage(pool: Pool, p: Principal, id: string, body: unknown, requestId?: string) {
@@ -128,6 +134,7 @@ export async function updatePage(pool: Pool, p: Principal, id: string, body: unk
       const cur = (await q.query<any>("SELECT * FROM content_pages WHERE id = $1 FOR UPDATE", [id])).rows[0]; if (!cur) throw new HttpError(404, "not_found", "صفحه پیدا نشد.");
       if (Number(cur.version) !== expectedVersion) throw new HttpError(409, "version_conflict", "این صفحه در این فاصله تغییر کرده است؛ صفحه را تازه کن.", { currentVersion: Number(cur.version) });
       await q.query("UPDATE content_pages SET slug=$2, title=$3, blocks=$4, status=$5, publish_at=$6, seo_title=$7, seo_description=$8, noindex=$9, version=version+1 WHERE id=$1", [id, b.slug, b.title, JSON.stringify(b.blocks), b.status, b.publishAt ? sqlDate(b.publishAt) : null, b.seoTitle, b.seoDescription, b.noindex ? 1 : 0]);
+      await recordRevision(q, "page", id, p.userId);
       await audit(q, { actor: p.userId, action: "page.updated", entity: "page", entityId: id, before: { slug: cur.slug, status: cur.status, version: cur.version }, after: { slug: b.slug, status: b.status }, requestId });
     });
   } catch (e) { if (e instanceof HttpError) throw e; dup(e, "این نامک قبلاً استفاده شده است."); }
@@ -192,7 +199,7 @@ export async function setMenu(pool: Pool, p: Principal, location: string, body: 
 }
 
 // ───── ریدایرکت و پایش ۴۰۴ ─────
-const PATH = z.string().trim().min(1).max(300).regex(/^\/[^\s?#]*$/, "مسیر باید با / شروع شود و بدون پرس‌وجو باشد");
+const PATH = z.string().trim().min(1).max(300).regex(/^\/[^\s?#]*$/, "مسیر باید با / شروع شود و بدون پرس‌وجو باشد").transform((v) => v.normalize("NFC"));
 const norm = (s: string) => (s.length > 1 ? s.replace(/\/+$/, "") : s);
 export const RedirectIn = z.object({ from: PATH, to: SAFE_HREF, status: z.union([z.literal(301), z.literal(302), z.literal(307), z.literal(308)]).default(301) }).strict();
 export async function createRedirect(pool: Pool, p: Principal, body: unknown, requestId?: string) {

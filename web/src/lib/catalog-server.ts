@@ -5,7 +5,8 @@ import { kitAuthor, kitProducts, kitSellers, type KitArticle, type KitProduct, t
 
 /** منبع واحد کاتالوگ فروشگاه: همان API/دیتابیسی که پنل‌ها روی آن می‌نویسند. هیچ کاتالوگ ایستا برای محصول/فروشنده باقی نیست. */
 export type PubProduct = KitProduct & { description?: string; seoTitle?: string; seoDescription?: string; extra?: Record<string, string | boolean>; variants?: { name: string; sku: string; price: string | null; stock: number }[] };
-export interface Catalog { products: PubProduct[]; sellers: KitSeller[]; categories: { slug: string; title: string }[] }
+export interface Taxonomy { categories: { slug: string; title: string; parentSlug: string | null }[]; brands: { slug: string; title: string }[]; tags: { slug: string; title: string }[]; attributes: { slug: string; title: string; values: { value: string; count: number }[] }[] }
+export interface Catalog { products: PubProduct[]; sellers: KitSeller[]; categories: { slug: string; title: string }[]; taxonomy?: Taxonomy }
 
 /** دادهٔ نمونهٔ کیت (نه واقعی). فقط وقتی تنظیم صریح NEXT_PUBLIC_DEMO_CATALOG=1 روشن باشد استفاده می‌شود؛ هرگز جایگزین خطای API نمی‌شود. */
 const sampleCatalog = (): Catalog => {
@@ -28,5 +29,5 @@ export async function fetchCatalog(): Promise<Catalog> {
 }
 /** همان قالب window.KH بستهٔ طراحی؛ مقاله‌ها از API محتوا می‌آیند (نه نمونهٔ کیت). */
 export function catalogJs(c: Catalog, articles: KitArticle[] = []): string {
-  return "window.KH=" + JSON.stringify({ products: c.products, sellers: c.sellers, articles, author: kitAuthor }).replace(/</g, "\\u003c") + ";\n";
+  return "window.KH=" + JSON.stringify({ products: c.products, sellers: c.sellers, articles, author: kitAuthor, taxonomy: c.taxonomy ?? { categories: [], brands: [], tags: [], attributes: [] } }).replace(/</g, "\\u003c") + ";\n";
 }

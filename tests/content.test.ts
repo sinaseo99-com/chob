@@ -11,8 +11,8 @@ import { seedDev, seedCatalog, SEED_MOBILES as M } from "../src/dev/seed.js";
 
 const ORIGIN = "http://127.0.0.1:3000";
 let db: Awaited<ReturnType<typeof freshDb>>; let app: ReturnType<typeof buildServer>;
-type R = { statusCode: number; json(): any };
-const call = (method: "GET" | "POST" | "PUT" | "PATCH", url: string, o: { body?: unknown; cookie?: string } = {}): Promise<R> =>
+type R = { statusCode: number; body: string; headers: Record<string, unknown>; json(): any };
+const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, o: { body?: unknown; cookie?: string } = {}): Promise<R> =>
   app.inject({ method, url, payload: o.body as object | undefined, headers: { origin: ORIGIN, ...(o.cookie ? { cookie: o.cookie } : {}) } }) as unknown as Promise<R>;
 async function login(mobile: string) {
   await call("POST", "/api/auth/otp/request", { body: { mobile } });
@@ -244,7 +244,161 @@ describe("آمادگی انتشار (وضعیت واقعی)", () => {
     const cust = await call("GET", "/api/admin/readiness", { cookie: c1 }); expect(cust.statusCode).toBe(403);
     const r = await call("GET", "/api/admin/readiness", { cookie: admin }); expect(r.statusCode).toBe(200);
     const by = Object.fromEntries((r.json().checks as { key: string; status: string }[]).map((c) => [c.key, c.status]));
-    expect(by.db).toBe("ok"); expect(by.sms).toBe("sandbox"); expect(by.gateway).toBe("sandbox"); expect(by.own_seller).toBe("ok"); expect(by.business).toBe("unset");
+    expect(by.db).toBe("ok"); expect(by.sms).toBe("sandbox"); expect(by.gateway).toBe("sandbox"); expect(by.own_seller).toBe("ok"); expect(by.business).toBe("unset"); expect(by.storage_private).toBeTruthy(); expect(by.storage_public).toBeTruthy();
     expect(JSON.stringify(r.json())).not.toMatch(/mysql:\/\/|AUTH_SECRET=|PII_KEY=/);
   });
 });
+
+describe("نامک فارسی و لاتین (یک قاعده برای API، دریافت‌کنندهٔ وب و مسیر عمومی)", () => {
+  it("نامک فارسی ساخته می‌شود، با نشانی درصدکدگذاری‌شده خوانده می‌شود، نرمال می‌شود و در نقشهٔ سایت می‌آید", async () => {
+    const slug = "راهنمای-خرید-مبل-" + Math.random().toString(36).slice(2, 6);
+    const a = await mkArt({ slug, status: "published" }); expect(a.slug).toBe(slug);
+    expect((await call("GET", `/api/content/articles/${encodeURIComponent(slug)}`)).json().title).toBe("راهنمای خرید مبل");
+    // ي/ك عربی و حروف بزرگ لاتین به شکل کانونی نرمال می‌شوند؛ نامک هم‌شکل دوم ساخته نمی‌شود
+    const arabic = slug.replace(/ی/g, "ي"); expect(arabic).not.toBe(slug);
+    expect((await call("GET", `/api/content/articles/${encodeURIComponent(arabic)}`)).statusCode).toBe(200);
+    expect((await call("POST", "/api/admin/content/articles", { cookie: admin, body: art({ slug: arabic }) })).statusCode).toBe(409);
+    const page = await call("POST", "/api/admin/content/pages", { cookie: admin, body: { slug: "درباره-ما-" + Math.random().toString(36).slice(2, 6), title: "درباره ما", blocks: [{ type: "text", body: "متن" }], status: "published" } });
+    expect(page.statusCode, JSON.stringify(page.json())).toBe(201);
+    const sm = (await call("GET", "/api/seo/sitemap")).json().urls.map((u: any) => u.path);
+    expect(sm).toContain(`/blog/${slug}`); expect(sm).toContain(`/${page.json().slug}`);
+    expect((await call("GET", `/api/content/pages/${encodeURIComponent(page.json().slug)}`)).json().title).toBe("درباره ما");
+  });
+  it("تغییر نامک فارسی ریدایرکت می‌سازد و resolve با نشانی فارسی کار می‌کند", async () => {
+    const s1 = "مبل-کلاسیک-" + Math.random().toString(36).slice(2, 6), s2 = s1 + "-جدید";
+    const a = await mkArt({ slug: s1, status: "published" });
+    expect((await call("PUT", `/api/admin/content/articles/${a.id}`, { cookie: admin, body: { expectedVersion: a.version, data: art({ slug: s2, status: "published" }) } })).statusCode).toBe(200);
+    expect((await call("GET", `/api/seo/resolve?path=${encodeURIComponent("/blog/" + s1)}`)).json()).toEqual({ to: `/blog/${s2}`, status: 301 });
+  });
+  it("ورودی نامعتبر همچنان رد می‌شود (API ۴۰۰، مسیر عمومی ۴۰۴)", async () => {
+    for (const bad of ["a", "-x-", "x--y", "has space", "x/y", "x?y", "x#y", "UPPER.dot", "<script>", "مبل_زیر", "مبلً-اعراب", "x".repeat(101), "عربی٣"]) {
+      const r = await call("POST", "/api/admin/content/articles", { cookie: admin, body: art({ slug: bad }) });
+      expect(r.statusCode, "رد نشد: " + bad).toBe(400);
+    }
+    for (const bad of ["x%2Fy", "a b", "..%2F.."]) expect((await call("GET", `/api/content/articles/${bad}`)).statusCode, bad).toBe(404);
+  });
+  it("قاعدهٔ نامک وب و API یکسان است", async () => {
+    const { readFileSync } = await import("node:fs"); const web = readFileSync(join(import.meta.dirname, "../web/src/lib/slug.ts"), "utf8"); const api = await import("../src/content/slug.js");
+    const m = (src: string, n: string) => new RegExp(`export const ${n} = (.+);`).exec(src)![1];
+    expect(m(web, "SLUG_CHARS")).toBe(m(readFileSync(join(import.meta.dirname, "../src/content/slug.ts"), "utf8"), "SLUG_CHARS"));
+    expect(web).toContain("normalizeSlug"); expect(api.parseSlug("  مبل-ي  ")).toBe("مبل-ی"); expect(api.parseSlug("Sofa-Classic")).toBe("sofa-classic");
+  });
+});
+
+describe("آمادگی انتشار: ذخیرهٔ عمومی/خصوصی جدا، آزمون‌های جدا، هویت تجاری از تنظیمات واقعی", () => {
+  const checks = async () => Object.fromEntries(((await call("GET", "/api/admin/readiness", { cookie: admin })).json().checks as any[]).map((c) => [c.key, c]));
+  it("بدون آزمون، اتصال و خواندن/نوشتن «آزموده نشده» است؛ پس از آزمون صریح، هر مرحله وضعیت جدا دارد و فایل آزمایشی پاک می‌شود", async () => {
+    let c = await checks(); expect(c.storage_private.steps.connection.state).toBe("not_run"); expect(c.storage_public.steps.readWrite.state).toBe("not_run"); expect(c.storage_private.status).toBe("info");
+    expect((await call("POST", "/api/admin/readiness/storage-test", { cookie: c1 })).statusCode).toBe(403);
+    const t = await call("POST", "/api/admin/readiness/storage-test", { cookie: admin }); expect(t.statusCode, JSON.stringify(t.json())).toBe(200);
+    for (const a of t.json().areas) { expect(a.configured.state).toBe("ok"); expect(a.connection.state).toBe("ok"); expect(a.readWrite.state).toBe("ok"); expect(a.testedAt).toBeTruthy(); }
+    c = await checks(); expect(c.storage_private.steps.readWrite.state).toBe("ok"); expect(c.storage_private.status).toBe("sandbox"); // دیسک موقت: کار می‌کند ولی پایدار نیست
+    expect(JSON.stringify(t.json())).not.toMatch(/mysql:\/\/|SECRET|TOKEN=/);
+  });
+  it("Blob عمومی فضای خصوصی نیست؛ اتصال خراب و ناهمخوانی محتوا هرکدام جدا گزارش می‌شوند", async () => {
+    const { testArea, configuredStep } = await import("../src/storage/probe.js"); const mem = new Map<string, Buffer>();
+    const blob = { kind: "vercel-blob", durable: true, put: async () => {}, get: async () => { const e = new Error("x"); e.name = "BlobNotFoundError"; throw e; }, del: async () => {} } as any;
+    expect(configuredStep(blob, "private").state).toBe("unsupported"); expect(configuredStep(blob, "public").state).toBe("ok");
+    const priv = await testArea(blob, "private", true); expect(priv.configured.state).toBe("unsupported"); expect(priv.readWrite.state).toBe("unsupported");
+    const down = { kind: "s3", durable: true, put: async () => { throw new Error("no"); }, get: async () => { const e: any = new Error("net"); e.code = "storage_unavailable"; throw e; }, del: async () => {} } as any;
+    const d = await testArea(down, "public", true); expect(d.configured.state).toBe("ok"); expect(d.connection.state).toBe("failed"); expect(d.readWrite.state).toBe("not_run");
+    const bad = { kind: "s3", durable: true, put: async (_a: any, k: string, b: Buffer) => { mem.set(k, Buffer.from("zzz")); void b; }, get: async (_a: any, k: string) => { const v = mem.get(k); if (!v) { const e: any = new Error(); e.status = 404; throw e; } return v; }, del: async (_a: any, k: string) => { mem.delete(k); } } as any;
+    const m = await testArea(bad, "private", true); expect(m.connection.state).toBe("ok"); expect(m.readWrite.state).toBe("failed");
+    const none = { kind: "none", durable: false } as any; expect((await testArea(none, "public", true)).configured.state).toBe("unsupported");
+  });
+  it("هویت تجاری از تنظیمات تأییدشده خوانده می‌شود: ناقص ⇒ تنظیم‌نشده با فهرست موارد ناقص؛ کامل و مؤثر ⇒ آماده", async () => {
+    let c = await checks(); expect(c.business.status).toBe("unset"); expect(c.business.detail).toContain("0 از 5");
+    const put = (k: string, v: string, confirm: boolean, extra: object = {}) => call("PUT", `/api/admin/settings/${k}`, { cookie: admin, body: { expectedVersion: 0, value: v, confirm, ...extra } });
+    expect((await put("business_legal_name", "شرکت آزمون", false)).statusCode).toBe(200); // پیشنهاد: اثر ندارد
+    c = await checks(); expect(c.business.detail).toContain("0 از 5");
+    expect((await put("business_legal_name", "x", true)).statusCode).toBe(400); // خیلی کوتاه
+    expect((await put("business_legal_name", "شرکت آزمونی", true)).statusCode).toBe(409); // نسخهٔ سر عوض شده (پیشنهاد قبلی)
+    const vv = async (k: string, v: string, extra: object = {}) => { const h = Number(((await call("GET", "/api/admin/settings", { cookie: admin })).json().settings.find((x: any) => x.key === k)).version); return call("PUT", `/api/admin/settings/${k}`, { cookie: admin, body: { expectedVersion: h, value: v, confirm: true, ...extra } }); };
+    expect((await vv("business_legal_name", "شرکت آزمونی")).statusCode).toBe(200);
+    c = await checks(); expect(c.business.status).toBe("unset"); expect(c.business.detail).toContain("1 از 5");
+    const future = new Date(Date.now() + 86400_000).toISOString();
+    for (const [k, v] of [["business_registration_no", "123"], ["business_national_id", "456"], ["business_address", "نشانی آزمایشی"]] as const) expect((await vv(k, v)).statusCode).toBe(200);
+    expect((await vv("business_phone", "02100000000", { effectiveFrom: future })).statusCode).toBe(200); // زمان‌بندی‌شدهٔ آینده: هنوز مؤثر نیست
+    c = await checks(); expect(c.business.status).toBe("unset"); expect(c.business.detail).toContain("4 از 5"); expect(c.business.detail).toContain("تلفن");
+    await db.pool.query("UPDATE app_setting_versions SET effective_from = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 MINUTE) WHERE skey = 'business_phone'");
+    c = await checks(); expect(c.business.status).toBe("ok");
+  });
+});
+
+describe("طبقه‌بندی: دسته/زیردسته، برند، برچسب، ویژگی و فیلتر واقعی", () => {
+  const A = (m: "GET" | "POST" | "PUT" | "DELETE", u: string, body?: unknown, ck = admin) => call(m, u, { cookie: ck, body });
+  it("CRUD فقط مدیر؛ نامک یکتا؛ حذف مورد در حال استفاده ۴۰۹؛ عمق دو سطح", async () => {
+    expect((await A("POST", "/api/admin/catalog/brands", { slug: "bx", title: "برند" }, c1)).statusCode).toBe(403);
+    const parent = (await A("POST", "/api/admin/catalog/categories", { slug: "living", title: "اتاق نشیمن" })).json(); expect(parent.id).toBeTruthy();
+    const kid = await A("POST", "/api/admin/catalog/categories", { slug: "living-sofa", title: "مبل راحتی", parentSlug: "living" }); expect(kid.statusCode).toBe(201);
+    expect((await A("POST", "/api/admin/catalog/categories", { slug: "deep", title: "عمیق", parentSlug: "living-sofa" })).statusCode).toBe(422);
+    expect((await A("POST", "/api/admin/catalog/categories", { slug: "living", title: "تکراری" })).statusCode).toBe(409);
+    expect((await A("POST", "/api/admin/catalog/categories", { slug: "ب", title: "فارسی" })).statusCode).toBe(400);
+    const br = (await A("POST", "/api/admin/catalog/brands", { slug: "nava", title: "نوا" })).json(); const tg = (await A("POST", "/api/admin/catalog/tags", { slug: "wood", title: "چوب" })).json();
+    await A("POST", "/api/admin/catalog/tags", { slug: "sale", title: "حراج" }); const at = (await A("POST", "/api/admin/catalog/attributes", { slug: "seats", title: "تعداد نفر" })).json();
+    const t = (await A("GET", "/api/admin/catalog/taxonomy")).json(); expect(t.categories.find((c: any) => c.slug === "living-sofa").parentSlug).toBe("living"); expect(t.brands.map((b: any) => b.slug)).toContain("nava");
+    const pr = await mk("arman", { price: "100000000", category: "living-sofa" }); const pr2 = await mk("arman", { price: "200000000" }); const pr3 = await mk("choob", { price: "300000000" });
+    expect((await A("PUT", `/api/admin/catalog/products/${pr.slug}/taxonomy`, { brand: "nope", tags: [], attributes: {} })).statusCode).toBe(422);
+    expect((await A("PUT", `/api/admin/catalog/products/${pr.slug}/taxonomy`, { brand: "nava", tags: ["wood", "sale"], attributes: { seats: "۳" } })).statusCode).toBe(200);
+    expect((await A("PUT", `/api/admin/catalog/products/${pr2.slug}/taxonomy`, { brand: "nava", tags: ["wood"], attributes: { seats: "۲" } }, arman)).statusCode).toBe(403);
+    expect((await A("PUT", `/api/admin/catalog/products/${pr2.slug}/taxonomy`, { brand: null, tags: ["wood"], attributes: { seats: "۲" } })).statusCode).toBe(200);
+    expect((await A("PUT", `/api/admin/catalog/products/${pr3.slug}/taxonomy`, { brand: "nava", tags: [], attributes: {} })).statusCode).toBe(200);
+    expect((await A("DELETE", `/api/admin/catalog/brands/${br.id}`)).json().error.code).toBe("in_use"); expect((await A("DELETE", `/api/admin/catalog/categories/${parent.id}`)).json().error.code).toBe("in_use");
+    // فیلتر واقعی سروری (عمومی)
+    const f = async (q: string) => ((await call("GET", `/api/catalog/products?${q}`)).json().products as any[]).map((x) => x.id).filter((id) => [pr.slug, pr2.slug, pr3.slug].includes(id)).sort();
+    expect(await f("brand=nava")).toEqual([pr.slug, pr3.slug].sort()); expect(await f("tag=wood")).toEqual([pr.slug, pr2.slug].sort()); expect(await f("tag=wood&tag=sale")).toEqual([pr.slug]);
+    expect(await f("attr=seats:۲")).toEqual([pr2.slug]); expect(await f("attr=seats:۲&attr=seats:۳")).toEqual([pr.slug, pr2.slug].sort()); expect(await f("category=living")).toEqual([pr.slug]); // دستهٔ والد شامل زیردسته
+    expect(await f("brand=nava&tag=wood&attr=seats:۳")).toEqual([pr.slug]); expect(await f("brand=none")).toEqual([]);
+    expect((await call("GET", "/api/catalog/products?attr=bad")).statusCode).toBe(400); expect((await call("GET", "/api/catalog/products?brand=UP%20PER")).statusCode).toBe(400);
+    // کاتالوگ عمومی: برند/برچسب/ویژگی روی محصول و فهرست فیلتر فقط موارد دارای محصول
+    const cat = (await call("GET", "/api/catalog")).json(); const cp = cat.products.find((x: any) => x.id === pr.slug); expect(cp).toMatchObject({ brand: "nava", brandName: "نوا", tags: ["sale", "wood"], attrs: { seats: "۳" } });
+    expect(cat.taxonomy.brands.map((b: any) => b.slug)).toContain("nava"); expect(cat.taxonomy.attributes.find((a: any) => a.slug === "seats").values.map((v: any) => v.value).sort()).toEqual(["۲", "۳"]);
+    // بعد از جداسازی، حذف ممکن است
+    for (const s of [pr, pr2, pr3]) await A("PUT", `/api/admin/catalog/products/${s.slug}/taxonomy`, { brand: null, tags: [], attributes: {} });
+    expect((await A("DELETE", `/api/admin/catalog/brands/${br.id}`)).statusCode).toBe(200); expect((await A("DELETE", `/api/admin/catalog/tags/${tg.id}`)).statusCode).toBe(200); expect((await A("DELETE", `/api/admin/catalog/attributes/${at.id}`)).statusCode).toBe(200);
+    expect((await call("GET", "/api/catalog")).json().taxonomy.brands.map((b: any) => b.slug)).not.toContain("nava");
+    // دستهٔ مخفی از کاتالوگ عمومی بیرون است
+    await A("PUT", `/api/admin/catalog/categories/${kid.json().id}`, { slug: "living-sofa", title: "مبل راحتی", parentSlug: "living", status: "hidden" }); expect((await call("GET", "/api/catalog")).json().categories.map((c: any) => c.slug)).not.toContain("living-sofa");
+  });
+});
+
+describe("تاریخچهٔ نسخه و پیش‌نمایش امن", () => {
+  it("هر ذخیره نسخه می‌سازد؛ بازگردانی نسخهٔ جدید «پیش‌نویس» می‌سازد و منتشرشده را تغییر نمی‌دهد؛ پیش‌نمایش فقط مدیر، noindex و بدون کش", async () => {
+    const a = await mkArt({ body: "نسخهٔ اول" });
+    const u = await call("PUT", `/api/admin/content/articles/${a.id}`, { cookie: admin, body: { expectedVersion: a.version, data: art({ slug: a.slug, status: "published", body: "نسخهٔ دوم منتشرشده" }) } });
+    expect(u.statusCode).toBe(200);
+    const l0 = await call("GET", `/api/admin/content/articles/${a.id}/revisions`, { cookie: admin }); expect(l0.statusCode, l0.body).toBe(200); const l = l0.json().revisions;
+    expect(l.map((r: any) => r.version)).toEqual([a.version + 1, a.version]);
+    expect((await call("GET", `/api/admin/content/articles/${a.id}/revisions`, { cookie: c1 })).statusCode).toBe(403);
+    const old = (await call("GET", `/api/admin/content/articles/${a.id}/revisions/${a.version}`, { cookie: admin })).json(); expect(old.snapshot.body).toBe("نسخهٔ اول");
+    const rs = await call("POST", `/api/admin/content/articles/${a.id}/revisions/${a.version}/restore`, { cookie: admin });
+    expect(rs.statusCode, JSON.stringify(rs.json())).toBe(200); expect(rs.json().body).toBe("نسخهٔ اول"); expect(rs.json().status).toBe("draft"); expect(rs.json().version).toBe(a.version + 2);
+    expect((await call("GET", `/api/admin/content/articles/${a.id}/revisions`, { cookie: admin })).json().revisions).toHaveLength(3);
+    expect((await call("GET", `/api/admin/content/articles/${a.id}/revisions/99`, { cookie: admin })).statusCode).toBe(404);
+    const pv = await call("GET", `/api/admin/content/articles/${a.id}/preview`, { cookie: admin });
+    expect(pv.statusCode).toBe(200); expect(pv.headers["cache-control"]).toBe("no-store"); expect(String(pv.headers["x-robots-tag"])).toContain("noindex"); expect(pv.json()).toMatchObject({ preview: true, noindex: true, status: "draft", body: "نسخهٔ اول" });
+    expect((await call("GET", `/api/admin/content/articles/${a.id}/preview`, { cookie: c1 })).statusCode).toBe(403);
+    expect((await call("GET", `/api/admin/content/articles/${a.id}/preview`)).statusCode).toBe(401);
+    // صفحه با بلوک
+    const pg = await call("POST", "/api/admin/content/pages", { cookie: admin, body: { slug: "rev-" + Math.random().toString(36).slice(2, 7), title: "درباره", blocks: [{ type: "text", heading: "الف", body: "متن اول" }] } });
+    expect(pg.statusCode, JSON.stringify(pg.json())).toBe(201);
+    expect((await call("GET", `/api/admin/content/pages/${pg.json().id}/revisions`, { cookie: admin })).json().revisions).toHaveLength(1);
+    expect((await call("GET", `/api/admin/content/pages/${pg.json().id}/preview`, { cookie: admin })).json().blocks[0].body).toBe("متن اول");
+  });
+});
+
+describe("فهرست‌های مدیر: ممیزی، کاربران، مشتریان", () => {
+  it("فقط مدیر؛ موبایل ماسک؛ ممیزی صفحه‌بندی و فیلتر دارد؛ مشتری با سفارش‌هایش", async () => {
+    for (const u of ["/api/admin/audit", "/api/admin/users", "/api/admin/customers"]) { expect((await call("GET", u, { cookie: c1 })).statusCode).toBe(403); expect((await call("GET", u)).statusCode).toBe(401); }
+    await mkArt();
+    const au = (await call("GET", "/api/admin/audit?action=article.&limit=1", { cookie: admin })).json(); expect(au.items).toHaveLength(1); expect(au.items[0].action).toMatch(/^article\./);
+    const nx = (await call("GET", `/api/admin/audit?action=article.&limit=1&beforeId=${au.nextBeforeId}`, { cookie: admin })).json(); expect(Number(nx.items[0]?.id ?? 0)).toBeLessThan(Number(au.items[0].id));
+    const us = (await call("GET", "/api/admin/users", { cookie: admin })).json().users; expect(us.length).toBeGreaterThan(1);
+    for (const u of us) expect(u.mobile).toMatch(/^09\d\d\*\*\*\d{4}$/);
+    const cu = (await call("GET", "/api/admin/customers", { cookie: admin })).json().customers; expect(cu.length).toBeGreaterThan(0);
+    const d = await call("GET", `/api/admin/customers/${cu[0].id}`, { cookie: admin }); expect(d.statusCode).toBe(200); expect(Array.isArray(d.json().orders)).toBe(true);
+    expect((await call("GET", "/api/admin/customers/not-a-uuid", { cookie: admin })).statusCode).toBe(404);
+  });
+});
+
+

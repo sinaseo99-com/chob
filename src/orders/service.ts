@@ -5,6 +5,7 @@
  * - تکرار: (user, idempotencyKey) یکتا ⇒ همان سفارش؛ cart_id یکتا ⇒ از یک سبد فقط یک سفارش (حتی با کلید متفاوت).
  * - مالکیت: مشتری فقط سبد/سفارش خودش؛ فروشنده فقط مرسوله‌های خودش؛ مورد دیگران ۴۰۴ می‌شود نه ۴۰۳.
  */
+import { snapshotInstallation, remainingDto, installationDto } from "./remaining.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
@@ -134,7 +135,7 @@ const groupDto = (g: any, items: any[], withTerms: boolean, ships?: Map<string, 
 const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {
   const { o, groups, items } = x; const gs = forSeller ? groups.filter((g: any) => forSeller.includes(g.seller_id)) : groups;
   return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, expiresAt: o.status === "placed" && o.payment_status === "unpaid" ? o.expires_at : null, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
-    installationRequested: !!o.installation_requested, discount: s(o.discount_rial), couponCode: o.coupon_code, paid: s(o.paid_rial), refunded: s(o.refunded_rial), due: s(BigInt(o.total_rial) - BigInt(o.paid_rial)),
+    installationRequested: !!o.installation_requested, installation: installationDto(o), remaining: remainingDto(o), discount: s(o.discount_rial), couponCode: o.coupon_code, paid: s(o.paid_rial), refunded: s(o.refunded_rial), due: s(BigInt(o.total_rial) - BigInt(o.paid_rial)),
     paymentOptions: o.status === "placed" && !x.payments.some((pm: any) => pm.status === "pending" || pm.status === "unknown") ? paymentOptions(groups, BigInt(o.paid_rial), BigInt(o.refunded_rial)).map((v) => ({ kind: v.kind, amount: s(v.amount) })) : [],
     payments: forSeller ? undefined : x.payments.map((pm: any) => ({ id: pm.id, kind: pm.kind, amount: s(pm.amount_rial), status: pm.status, authority: pm.status === "pending" || pm.status === "unknown" ? pm.authority : undefined, late: !!pm.late, unapplied: s(pm.unapplied_rial), expiresAt: pm.expires_at, createdAt: pm.created_at })),
     address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true, x.ships)) };
@@ -176,6 +177,7 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
       const seq = BigInt((await q.query<{ seq: bigint }>("SELECT seq FROM orders_orders WHERE id = $1", [orderId])).rows[0]!.seq);
       const number = "KH-" + (10000n + seq).toString();
       await q.query("UPDATE orders_orders SET number = $2 WHERE id = $1", [orderId, number]);
+      await snapshotInstallation(q, orderId, !!b.installation);
       let gi = 0;
       for (const x of priced) {
         gi++; const gid = randomUUID(), l0 = x.ls[0]!;
