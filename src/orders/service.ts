@@ -140,7 +140,7 @@ const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSell
     address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true, x.ships)) };
 };
 // مشتری کمیسیون پلتفرم را نمی‌بیند؛ فروشنده/مدیر می‌بینند
-const customerOrderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>) => { const d = orderDto(x); return { ...d, groups: d.groups.map(({ commission: _c, ...g }: any) => g) }; };
+const customerOrderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>) => { const d = orderDto(x); return { ...d, groups: d.groups.map(({ commission: _c, commissionPaid: _cp, commissionRefunded: _cr, expectedNet: _en, sellerNet: _sn, ...g }: any) => g) }; };
 
 const findByKey = async (q: Queryable, userId: string, key: string) => (await q.query<{ id: string }>("SELECT id FROM orders_orders WHERE user_id = $1 AND idempotency_key = $2", [userId, key])).rows[0]?.id;
 

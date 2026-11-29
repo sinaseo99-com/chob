@@ -116,5 +116,8 @@ describe("گزارش مالی پنل: دفتر و خلاصه با محدودهٔ
       expect(g.due).toBe("0"); expect(BigInt(g.sellerNet)).toBe(BigInt(g.paid) - BigInt(g.commissionPaid) + BigInt(g.commissionRefunded) - BigInt(g.refunded));
       expect(BigInt(g.expectedNet)).toBe(BigInt(g.total) - BigInt(g.commission.rial));
     }
+    // مشتری هرگز کمیسیون/سهم فروشنده را نمی‌بیند (نه در جزئیات و نه در فهرست)
+    const mine = JSON.stringify([(await call("GET", `/api/orders/${order.id}`, { cookie: c1 })).json(), (await call("GET", "/api/orders", { cookie: c1 })).json()]);
+    for (const k of ["commission", "sellerNet", "expectedNet"]) expect(mine).not.toContain(k);
   });
 });
