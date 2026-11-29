@@ -604,7 +604,7 @@ async function loginCookie(mobile: string): Promise<string> {
       await ready("/panel/orders"); await wait(300);
       const panelRows = await rowsOf(); check("پنل فروشنده: مرسولهٔ سفارش جدید دیده می‌شود (سفارش واقعی، نه نمونه)", panelRows.some((r) => r.includes(ord.number)) && !panelRows.some((r) => r.includes("S-1001")), panelRows.join("|").slice(0, 160));
       await ready("/panel/orders/detail?id=" + encodeURIComponent(ord.number)); await wait(300);
-      const pd = await text(); check("پنل فروشنده: جزئیات فقط مرسولهٔ خودش + یادداشت خواندنی بودن", pd.includes("صندلی تنوع‌دار آزمون") && !pd.includes("میز آزمون سبد") && (await page.$("[data-server-order-note]")) !== null);
+      const pd = await text(); check("پنل فروشنده: جزئیات فقط مرسولهٔ خودش + یادداشت خواندنی بودن", pd.includes("صندلی تنوع‌دار آزمون") && !pd.includes("میز آزمون سبد") && pd.includes("یادداشت‌ها و مغایرت‌ها"));
       await page.deleteCookie(...(await page.cookies(BASE)));
       const ac = sessions.admin.split("="); await page.setCookie({ name: ac[0]!, value: ac[1]!, url: BASE, httpOnly: true, sameSite: "Lax" });
       await ready("/admin/orders"); await wait(300); check("پنل مدیر: سفارش جدید در فهرست است", (await rowsOf()).some((r) => r.includes(ord.number)));

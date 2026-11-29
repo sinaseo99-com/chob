@@ -12,7 +12,7 @@
   const CAT = { buying: 'راهنمای خرید', decor: 'چیدمان و دکوراسیون', materials: 'متریال و نگهداری', stories: 'قصه کارگاه‌ها', general: 'عمومی' };
   const ST = { draft: 'پیش‌نویس', scheduled: 'زمان‌بندی‌شده', published: 'منتشرشده', archived: 'بایگانی' };
   const stTone = (s) => (s === 'published' ? 'green' : s === 'scheduled' ? 'orange' : '');
-  const tbl = (cols, rows, empty) => rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr>${cols.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><p>${empty}</p></div>`;
+  const tbl = (cols, rows, empty) => rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="جدول داده‌ها"><table class="data-table"><thead><tr>${cols.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><p>${empty}</p></div>`;
   const ltr = (x) => `<span dir="ltr">${esc(x)}</span>`;
   const err = (msg) => `<p class="field-error" data-form-error role="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p>`;
   const toLocal = (v) => { if (!v) return ''; const d = new Date(String(v).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? '' : 'Z')); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -182,7 +182,7 @@
     if (!r.ok) { box.innerHTML = `<div class="alert error" role="alert">${esc(errText(r))}</div>`; return; }
     const SL = { confirmed: 'تأییدشده', proposed: 'پیشنهادی', unset: 'تنظیم‌نشده' };
     box.innerHTML = sect('سیاست‌های مالی و عملیاتی (نسخه‌دار)', `<p class="hint">فقط مقدار «تأییدشده» اعمال می‌شود؛ مقدار پیشنهادی ذخیره می‌شود اما اثری ندارد. هر تغییر نسخهٔ جدید می‌سازد و فقط از زمان اعمال به بعد معتبر است. درصد کمیسیون و بیعانهٔ هر فروشنده از صفحهٔ همان فروشنده تنظیم می‌شود و تا تأیید صریح «پیشنهادی» می‌ماند.</p>`
-      + r.data.settings.map((s) => { const fm = SET_ENUM[s.key] ? `<select name="value">${SET_ENUM[s.key].map(([v, t]) => `<option value="${v}" ${s.value === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<input name="value" value="${esc(s.value ?? '')}" ${s.key === 'installation_terms' ? 'maxlength="400"' : 'inputmode="numeric"'} aria-label="${esc(s.label)}">`;
+      + r.data.settings.map((s) => { const fm = SET_ENUM[s.key] ? `<select name="value" aria-label="${esc(s.label)}">${SET_ENUM[s.key].map(([v, t]) => `<option value="${v}" ${s.value === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<input name="value" value="${esc(s.value ?? '')}" ${s.key === 'installation_terms' ? 'maxlength="400"' : 'inputmode="numeric"'} aria-label="${esc(s.label)}">`;
         return `<form data-la-form="setting" data-key="${s.key}" data-version="${s.version}" class="card" style="padding:12px;margin-bottom:10px"><strong>${esc(s.label)}</strong> <span class="pill ${s.status === 'confirmed' ? 'green' : ''}">${SL[s.status] || s.status}</span> <small>نسخه ${fa(s.version)}${s.effectiveFrom ? ' · از ' + when(s.effectiveFrom) : ''}</small><div class="row wrap mt">${fm}<label>اعمال از <input type="datetime-local" name="effectiveFrom" value="${toLocal(s.effectiveFrom)}"></label>${btn('ذخیرهٔ پیشنهادی', 'type="submit" data-confirm="0"')}${btn('تأیید و اعمال', 'type="submit" data-confirm="1"', 'primary sm')}</div>${err('')}</form>`; }).join(''));
   }
   async function saveSetting(f, confirm) {
@@ -233,6 +233,7 @@
   /* صفحه‌هایی که بخش زنده‌شان بر صفحهٔ کیت افزوده می‌شود (نه جایگزین) یا از قبل در live.js وصل‌اند */
   const ADDON = { 'admin/settings': settings };
   const WIRED_ELSEWHERE = /^(admin|panel)$|^(admin|panel)\/orders(\/detail)?$|^admin\/finance\/|^panel\/(finance|settlements)|^(admin|panel)\/products(\/(new|edit))?$|^panel\/inventory$|^admin\/sellers(\/detail)?$/;
+  $$('.tabs').forEach((t) => { if (!t.hasAttribute('tabindex')) t.tabIndex = 0; });
   if (LIVE[route]) LIVE[route]();
   else if (ADDON[route]) ADDON[route]();
   else if (!WIRED_ELSEWHERE.test(route)) {
