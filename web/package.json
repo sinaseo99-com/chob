@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3100",
     "build": "next build",
+    "build:embedded": "EMBEDDED_API=1 next build --webpack",
     "start": "next start -H 127.0.0.1 -p 3100",
     "typecheck": "tsc --noEmit",
     "e2e": "tsx e2e/run.ts",

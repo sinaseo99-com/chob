@@ -8,7 +8,7 @@ import { platformDefaults } from "../sellers/terms.js";
 import { timingSafeEqual } from "node:crypto";
 import { createSmsSender, type SmsSender } from "../iam/sms.js";
 
-export interface ServerOptions { env?: Record<string, string>; sms?: SmsSender; /** فاصلهٔ job انقضای رزرو (ms)؛ ۰ = خاموش. پیش‌فرض: ۶۰ ثانیه، و در محیط test خاموش. */ expiryIntervalMs?: number }
+export interface ServerOptions { env?: Record<string, string>; sms?: SmsSender; /** فاصلهٔ job انقضای رزرو (ms)؛ ۰ = خاموش. پیش‌فرض: ۶۰ ثانیه، و در محیط test خاموش. */ expiryIntervalMs?: number; /** حداکثر اتصال استخر (serverless: کم) */ poolMax?: number }
 
 export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
   const cfg: AppConfig = loadConfig({ ...process.env, ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}), ...(opts.env ?? {}) });
@@ -16,7 +16,7 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
   const secret = cfg.AUTH_SECRET ?? (isDevLike(cfg) ? randomBytes(32).toString("hex") : "");
   // آداپتر پیامک پیش از ساخت اتصال‌ها انتخاب می‌شود تا خطا راه‌اندازی را بدون نشت منبع متوقف کند
   const sms = opts.sms ?? createSmsSender(cfg.SMS_ADAPTER);
-  const pool = createPool(cfg.DATABASE_URL, 10);
+  const pool = createPool(cfg.DATABASE_URL, opts.poolMax ?? 10);
   const app = Fastify({
     logger: cfg.APP_ENV === "test" ? false : { redact: ["req.headers.cookie", "req.headers.authorization"] },
     genReqId: () => randomUUID(), trustProxy: cfg.TRUST_PROXY === "1", bodyLimit: 64 * 1024,
