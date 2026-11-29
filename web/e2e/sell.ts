@@ -154,6 +154,59 @@ async function next(page: Page) { await Promise.all([page.waitForNavigation({ wa
       check("پس از پذیرش به بازبینی می‌رود", tp.url().endsWith("/review"), tp.url());
       await ctx.close();
     }
+
+    // ── پس از پذیرش: مشخصات فروشگاه (مالک)، پروندهٔ فروشنده/آمادگی و ویرایش از خود UI با بارگذاری دوباره، پیش‌فرض‌ها و کسب‌وکار ──
+    {
+      await db.pool.query("UPDATE seller_applications SET status = 'under_review' WHERE id = $1", [id]);
+      ver = (await (await fetch(BASE + `/api/admin/seller-applications/${id}`, { headers: ah })).json() as any).application.version;
+      check("پذیرش درخواست → فروشندهٔ معلق ساخته شد", (await dec("approve")) === 200);
+      const sel = (await db.pool.query<{ id: string; slug: string; status: string }>("SELECT s.id, s.slug, s.status FROM sellers_sellers s JOIN seller_applications a ON a.seller_id = s.id WHERE a.id = $1", [id])).rows[0]!;
+      check("پذیرش ≠ اجازهٔ فروش: وضعیت معلق است", sel.status === "suspended");
+      // مالک: صفحهٔ مشخصات فروشگاه
+      const octx = await browser.createBrowserContext(); const op = await octx.newPage(); await op.setViewport({ width: 1100, height: 900 });
+      await op.goto(BASE + "/seller/register/account", { waitUntil: "networkidle0" }); await sleep(800);
+      await op.type("#mobile", "09125550001"); await op.click("[data-send-otp]"); await sleep(500); await op.type("#otp", "12345"); await next(op); await sleep(500);
+      await op.goto(BASE + "/panel/onboarding", { waitUntil: "networkidle0" }); await sleep(1500);
+      check("مالک کارت «مشخصات فروشگاه» را می‌بیند", !!(await op.$("[data-store-profile]")), JSON.stringify(await op.evaluate(async () => { const r = await fetch("/api/seller/application"); const j = await r.json(); return { s: r.status, st: j.application?.status, sid: j.application?.sellerId, cards: [...document.querySelectorAll(".summary-card")].map((c) => (c as HTMLElement).innerText.slice(0, 50)) }; })));
+      const png = "/tmp/kh-e2e-logo.png"; writeFileSync(png, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]));
+      await ((await op.$("#storeLogo")) as any).uploadFile(png); await sleep(1200);
+      check("لوگو ذخیره و از نشانی عمومی قابل دریافت است", (await fetch(BASE + `/api/files/seller-logo/${sel.id}`)).headers.get("content-type") === "image/png");
+      const af = "form[data-addr=returns]";
+      await op.type(`${af} [name=province]`, "تهران"); await op.type(`${af} [name=city]`, "تهران"); await op.type(`${af} [name=address]`, "نشانی مرجوعی آزمایشی شمارهٔ ۵"); await op.type(`${af} [name=postalCode]`, "1234567890");
+      await op.click(`${af} button[type=submit]`); await sleep(1000);
+      await op.reload({ waitUntil: "networkidle0" }); await sleep(1500);
+      check("نشانی مرجوعی با بارگذاری دوباره حفظ می‌شود", (await op.$eval(`${af} [name=address]`, (e) => (e as HTMLTextAreaElement).value)).includes("مرجوعی آزمایشی"));
+      await octx.close();
+      // مدیر: صفحهٔ فروشنده (با شناسهٔ slug قدیمی) و آمادگی
+      await ap.goto(BASE + `/admin/sellers/detail?id=${sel.slug}`, { waitUntil: "networkidle0" }); await sleep(2000);
+      const dtxt = await ap.evaluate(() => document.body.innerText);
+      check("آمادگی فعال‌سازی: دلیل دقیق پیش‌نیاز ناقص", dtxt.includes("هویت تأیید نشده") && dtxt.includes("مدرک «مدرک هویتی» پذیرفته نشده"), dtxt.slice(0, 120));
+      await ap.select("[data-verify-form] [name=method]", "official_inquiry"); await ap.click("[data-verify-form] button[type=submit]"); await sleep(800);
+      check("استعلام رسمی بدون مرجع رد می‌شود", (await ap.$eval("[data-verify-form] .form-summary", (e) => e.textContent || "")).length > 0);
+      await ap.select("[data-verify-form] [name=method]", "manual"); await ap.click("[data-verify-form] button[type=submit]"); await sleep(1500);
+      check("تأیید دستی هویت ثبت و برچسب «بررسی دستی» دیده می‌شود", (await ap.evaluate(() => document.body.innerText)).includes("بررسی دستی مدیر"));
+      // ویرایش شرایط از خود UI + بارگذاری دوباره
+      const cm = "[name=termCommissionMode]"; await ap.select(cm, "custom"); await ap.$eval("[name=termCommission]", (e) => { (e as HTMLInputElement).value = "7.5"; });
+      await ap.$eval("#termReason", (e) => { (e as HTMLInputElement).value = "آزمون مرورگر شرایط"; }); await ap.click("[data-term-form] button[type=submit]"); await sleep(1200);
+      await ap.reload({ waitUntil: "networkidle0" }); await sleep(2000);
+      check("شرایط ویرایش‌شده از UI پس از بارگذاری دوباره ماندگار است (۷٫۵٪)", (await ap.$eval("[name=termCommission]", (e) => (e as HTMLInputElement).value)) === "7.5");
+      const rowC = (await db.pool.query<{ c: number }>("SELECT commission_bp c FROM sellers_sellers WHERE id = $1", [sel.id])).rows[0]!.c; check("در پایگاه داده ۷۵۰ bp ثبت شد", rowC === 750);
+      // فعال‌سازی از UI بدون پیش‌نیاز ⇒ رد با علت
+      await ap.$eval("[data-form=seller-detail] [name=status]", (e) => { (e as HTMLSelectElement).value = "active"; (e as HTMLSelectElement).dispatchEvent(new Event("change")); }); await ap.click("[data-form=seller-detail] button[type=submit]"); await sleep(1200);
+      check("فعال‌سازی ناقص از UI رد می‌شود و وضعیت معلق می‌ماند", (await db.pool.query<{ s: string }>("SELECT status s FROM sellers_sellers WHERE id = $1", [sel.id])).rows[0]!.s === "suspended");
+      // پیش‌فرض‌ها
+      await ap.goto(BASE + "/admin/settings/seller-terms", { waitUntil: "networkidle0" }); await sleep(1800);
+      await ap.$eval("#defaultCommission", (e) => { (e as HTMLInputElement).value = "12"; }); await ap.$eval("#defaultReason", (e) => { (e as HTMLTextAreaElement).value = "مقدار آزمایشی مرورگر"; });
+      await ap.click("[data-preview-form] button[type=submit]"); await sleep(1200);
+      await ap.reload({ waitUntil: "networkidle0" }); await sleep(1800);
+      check("پیش‌فرض کمیسیون ذخیره و پس از بارگذاری دوباره ۱۲ است؛ وضعیت «نمونه»", (await ap.$eval("#defaultCommission", (e) => (e as HTMLInputElement).value)) === "12" && (await ap.evaluate(() => document.body.innerText)).includes("نمونه/پیشنهادی"));
+      // مشخصات کسب‌وکار
+      await ap.goto(BASE + "/admin/settings/business", { waitUntil: "networkidle0" }); await sleep(1800);
+      await ap.$eval("#brandName", (e) => { (e as HTMLInputElement).value = "خانه‌آرا (آزمون)"; }); await ap.$eval("#bpReason", (e) => { (e as HTMLInputElement).value = "ثبت آزمایشی نام"; });
+      await ap.click("[data-preview-form] button[type=submit]"); await sleep(1200);
+      await ap.reload({ waitUntil: "networkidle0" }); await sleep(1500);
+      check("مشخصات کسب‌وکار ذخیره می‌شود؛ مقدار ساختگی برای تلفن/نشانی نمی‌سازد", (await ap.$eval("#brandName", (e) => (e as HTMLInputElement).value)) === "خانه‌آرا (آزمون)" && (await ap.$eval("#supportPhone", (e) => (e as HTMLInputElement).value)) === "");
+    }
   } finally { await browser.close(); api.kill(); srv.kill(); await db.drop(); }
   const bad = res.filter((r) => !r.ok); console.log(`\n${res.length - bad.length}/${res.length} ✓`); process.exit(bad.length ? 1 : 0);
 })();

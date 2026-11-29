@@ -1,10 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { makeStore } from "../storage/adapter.js";
 import { z } from "zod";
 import { tx, type Queryable } from "../db/pool.js";
-import { isDevLike } from "../shared/config.js";
+import { invalidateDependent } from "../sellers/activation.js";
 import { audit, HttpError, type Deps, type Principal } from "../iam/service.js";
 import { hmac } from "../iam/crypto.js";
 import { seal, unseal } from "./seal.js";
@@ -16,11 +14,7 @@ const EDITABLE = ["draft", "changes_requested"];
 const STEP_OF: Record<SectionName, number> = { account: 1, identity: 2, store: 3, locations: 4, bank: 5, operations: 7 };
 
 /* ───── ذخیرهٔ خصوصی مدارک (آداپتر دیسک؛ تولید باید storage پایدار با دسترسی خصوصی باشد) ───── */
-const storageDir = (d: Deps) => {
-  if (d.cfg.STORAGE_DIR) return d.cfg.STORAGE_DIR;
-  if (isDevLike(d.cfg)) return join(tmpdir(), "khanehara-private-docs");
-  throw new HttpError(503, "storage_unavailable", "فضای ذخیرهٔ خصوصی مدارک تنظیم نشده است.");
-};
+const storeOf = (d: Deps) => makeStore(d.cfg);
 function sniff(buf: Buffer): { mime: string; ext: string } | null {
   if (buf.subarray(0, 5).toString("latin1") === "%PDF-") return { mime: "application/pdf", ext: "pdf" };
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: "image/jpeg", ext: "jpg" };
@@ -49,7 +43,7 @@ function maskSections(secs: Record<string, Row>) {
 
 export async function appDto(d: Deps, q: Queryable, a: Row, opts: { reveal?: boolean } = {}) {
   const secs = await readSections(d, q, a.id);
-  const docs = (await q.query<Row>("SELECT id, doc_type, status, review_reason, size_bytes, mime, public_consent, created_at FROM seller_application_documents WHERE application_id = $1 ORDER BY created_at", [a.id])).rows;
+  const docs = (await q.query<Row>("SELECT id, doc_type, status, review_reason, size_bytes, mime, public_consent, created_at FROM seller_application_documents WHERE application_id = $1 AND status <> 'superseded' ORDER BY created_at", [a.id])).rows;
   const terms = await currentTerms(q);
   const acc = terms ? (await q.query<Row>("SELECT marketing_consent, accepted_at FROM seller_terms_acceptances WHERE application_id = $1 AND terms_version_id = $2", [a.id, terms.id])).rows[0] : null;
   const events = (await q.query<Row>("SELECT action, from_status, to_status, public_message, created_at FROM seller_application_events WHERE application_id = $1 ORDER BY id", [a.id])).rows;
@@ -60,7 +54,7 @@ export async function appDto(d: Deps, q: Queryable, a: Row, opts: { reveal?: boo
   const missingDocs = REQUIRED_DOCS(entity).filter((t) => !docTypesHave.has(t));
   const termsOk = terms ? (terms.status === "published" ? !!acc : true) : true;
   return {
-    id: a.id, status: a.status, version: a.version, entityType: entity, publicMessage: a.public_message, submittedAt: a.submitted_at, decidedAt: a.decided_at, awaitingFinalTerms: !!a.awaiting_final_terms,
+    id: a.id, status: a.status, version: a.version, sellerId: a.seller_id ?? null, entityType: entity, publicMessage: a.public_message, submittedAt: a.submitted_at, decidedAt: a.decided_at, awaitingFinalTerms: !!a.awaiting_final_terms,
     editable: EDITABLE.includes(a.status), sections: opts.reveal ? secs : maskSections(secs), missing, documents: docs.map((x) => ({ id: x.id, type: x.doc_type, status: x.status, reason: x.review_reason, size: x.size_bytes, mime: x.mime, publicConsent: !!x.public_consent, createdAt: x.created_at })),
     missingDocuments: missingDocs, terms: terms ? { id: terms.id, version: terms.version, status: terms.status, title: terms.title, body: terms.body, bodyHash: terms.body_hash, final: terms.status === "published", accepted: !!acc, acceptedAt: acc?.accepted_at ?? null, marketingConsent: !!acc?.marketing_consent } : null,
     canSubmit: EDITABLE.includes(a.status) && Object.keys(missing).length === 0 && missingDocs.length === 0 && termsOk,
@@ -77,6 +71,12 @@ async function myActive(q: Queryable, p: Principal, forUpdate = false): Promise<
   if (!a) throw new HttpError(404, "application_not_found", "درخواست فعالی پیدا نشد.");
   return a;
 }
+/** پس از پذیرش: مالک فروشنده، پرونده‌اش را فقط برای اصلاح هویت/بانک/مدارک می‌گشاید؛ تأییدهای وابسته باطل می‌شود. */
+async function myApproved(q: Queryable, p: Principal, sellerId: string, forUpdate = false): Promise<Row> {
+  const a = (await q.query<Row>(`SELECT * FROM seller_applications WHERE user_id = $1 AND seller_id = $2 AND status = 'approved' LIMIT 1${forUpdate ? " FOR UPDATE" : ""}`, [p.userId, sellerId])).rows[0];
+  if (!a) throw new HttpError(404, "application_not_found", "پروندهٔ پذیرفته‌شده پیدا نشد.");
+  return a;
+}
 const event = (q: Queryable, id: string, actor: string | null, action: string, from: string | null, to: string | null, pub?: string | null, note?: string | null) =>
   q.query("INSERT INTO seller_application_events(application_id, actor_id, action, from_status, to_status, public_message, internal_note) VALUES ($1,$2,$3,$4,$5,$6,$7)", [id, actor, action, from, to, pub ?? null, note ?? null]);
 
@@ -85,26 +85,31 @@ export async function startApplication(d: Deps, p: Principal) {
   const existing = await tx(d.pool, async (q) => {
     const a = (await q.query<Row>("SELECT * FROM seller_applications WHERE user_id = $1 AND status IN ('draft','submitted','under_review','changes_requested','resubmitted') LIMIT 1 FOR UPDATE", [p.userId])).rows[0];
     if (a) return a;
+    // فروشندهٔ پذیرفته‌شده با ورود دوباره، پیش‌نویس تازه نمی‌سازد (فروشگاه دوم هنوز مسیر جدا ندارد)
+    const ok = (await q.query<Row>("SELECT * FROM seller_applications WHERE user_id = $1 AND status = 'approved' ORDER BY created_at DESC LIMIT 1", [p.userId])).rows[0];
+    if (ok) return ok;
     const id = randomUUID(); await q.query("INSERT INTO seller_applications(id, user_id) VALUES ($1,$2)", [id, p.userId]);
     await event(q, id, p.userId, "created", null, "draft"); return (await q.query<Row>("SELECT * FROM seller_applications WHERE id = $1", [id])).rows[0]!;
   });
   return { application: await appDto(d, d.pool, existing) };
 }
 
-export async function saveSection(d: Deps, p: Principal, section: string, body: unknown) {
+export async function saveSection(d: Deps, p: Principal, section: string, body: unknown, scope?: { sellerId: string }) {
+  if (scope && !["identity", "bank"].includes(section)) throw new HttpError(404, "section_not_found", "این بخش پس از پذیرش از این مسیر قابل ویرایش نیست.");
   if (!(section in SECTION_DRAFT)) throw new HttpError(404, "section_not_found", "این مرحله وجود ندارد.");
   const b = z.object({ data: z.record(z.string(), z.unknown()), expectedVersion: z.number().int().optional() }).strict().parse(body);
   const parsed = SECTION_DRAFT[section as SectionName].parse(b.data) as Row;
   return tx(d.pool, async (q) => {
-    const a = await myActive(q, p, true);
-    if (!EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است و فعلاً قابل ویرایش نیست.");
+    const a = scope ? await myApproved(q, p, scope.sellerId, true) : await myActive(q, p, true);
+    if (!scope && !EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است و فعلاً قابل ویرایش نیست.");
+    if (scope && section === "identity" && parsed.entityType && a.entity_type && parsed.entityType !== a.entity_type) throw new HttpError(409, "entity_type_locked", "نوع شخصیت پس از پذیرش قابل تغییر نیست.");
     if (b.expectedVersion !== undefined && b.expectedVersion !== a.version) throw new HttpError(409, "stale_version", "پرونده در جای دیگری تغییر کرده است؛ صفحه را تازه کن.");
-    if (section === "store" && parsed.storeSlug) {
+    if (!scope && section === "store" && parsed.storeSlug) {
       const dup = (await q.query<Row>("SELECT 1 AS x FROM seller_applications WHERE store_slug = $1 AND id <> $2 UNION SELECT 1 FROM sellers_sellers WHERE slug = $1", [parsed.storeSlug, a.id])).rows[0];
       if (dup) throw new HttpError(409, "slug_taken", "این نامک قبلاً استفاده شده است.");
       await q.query("UPDATE seller_applications SET store_slug = $1 WHERE id = $2", [parsed.storeSlug, a.id]);
     }
-    if (section === "identity" && parsed.entityType) {
+    if (!scope && section === "identity" && parsed.entityType) {
       if (a.entity_type && a.entity_type !== parsed.entityType) { // تغییر نوع شخصیت: دادهٔ ناسازگار نماند
         await q.query("DELETE FROM seller_application_sections WHERE application_id = $1 AND section IN ('identity','bank')", [a.id]);
         await q.query("DELETE FROM seller_application_documents WHERE application_id = $1 AND doc_type IN ('identity_document','company_registration','authority_letter','bank_ownership')", [a.id]);
@@ -119,29 +124,32 @@ export async function saveSection(d: Deps, p: Principal, section: string, body: 
     await q.query("UPDATE seller_applications SET version = version + 1 WHERE id = $1", [a.id]);
     // بدون ثبت مقدار حساس در لاگ؛ فقط نام بخش
     await audit(q, { actor: p.userId, action: "seller_application.section_saved", entity: "seller_application", entityId: a.id, after: { section, fields: Object.keys(parsed) } });
+    if (scope) await invalidateDependent(q, p.userId, scope.sellerId, section as "identity" | "bank", "section_edited");
     return { application: await appDto(d, q, (await q.query<Row>("SELECT * FROM seller_applications WHERE id = $1", [a.id])).rows[0]!) };
   });
 }
 
-export async function uploadDocument(d: Deps, p: Principal, body: unknown) {
+export async function uploadDocument(d: Deps, p: Principal, body: unknown, scope?: { sellerId: string }) {
   const b = z.object({ docType: z.enum(DOC_TYPES), contentBase64: z.string().min(8).max(14_500_000), publicConsent: z.boolean().optional() }).strict().parse(body);
   const buf = Buffer.from(b.contentBase64, "base64");
   if (buf.length < 1 || buf.length > 10 * 1024 * 1024) throw new HttpError(413, "file_too_large", "حجم فایل باید حداکثر ۱۰ مگابایت باشد.");
   const kind = sniff(buf); if (!kind) throw new HttpError(415, "file_type_invalid", "فقط PDF، JPG یا PNG پذیرفته می‌شود.");
-  const dir = storageDir(d); await mkdir(dir, { recursive: true });
+  const store = storeOf(d);
   const key = randomUUID() + "." + kind.ext;
-  await writeFile(join(dir, key), buf, { mode: 0o600 });
+  await store.put("private", key, buf, kind.mime);
   try {
     return await tx(d.pool, async (q) => {
-      const a = await myActive(q, p, true);
-      if (!EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است.");
+      const a = scope ? await myApproved(q, p, scope.sellerId, true) : await myActive(q, p, true);
+      if (!scope && !EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است.");
       if (Number((await q.query<Row>("SELECT COUNT(*) AS n FROM seller_application_documents WHERE application_id = $1", [a.id])).rows[0]!.n) >= 20) throw new HttpError(409, "too_many_documents", "حداکثر ۲۰ مدرک.");
       await q.query("INSERT INTO seller_application_documents(id, application_id, doc_type, object_key, sha256, size_bytes, mime, public_consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [randomUUID(), a.id, b.docType, key, createHash("sha256").update(buf).digest("hex"), buf.length, kind.mime, b.docType === "workplace_photo" && b.publicConsent ? 1 : 0]);
+      if (scope) await q.query("UPDATE seller_application_documents SET status = 'superseded' WHERE application_id = $1 AND doc_type = $2 AND object_key <> $3 AND status <> 'superseded'", [a.id, b.docType, key]);
       await q.query("UPDATE seller_applications SET version = version + 1 WHERE id = $1", [a.id]);
       await audit(q, { actor: p.userId, action: "seller_application.document_uploaded", entity: "seller_application", entityId: a.id, after: { docType: b.docType, size: buf.length } });
+      if (scope && REQUIRED_DOCS(a.entity_type).includes(b.docType)) await invalidateDependent(q, p.userId, scope.sellerId, b.docType === "bank_ownership" ? "bank" : "document", "document_replaced:" + b.docType);
       return { application: await appDto(d, q, (await q.query<Row>("SELECT * FROM seller_applications WHERE id = $1", [a.id])).rows[0]!) };
     });
-  } catch (e) { await rm(join(dir, key), { force: true }); throw e; }
+  } catch (e) { await store.del("private", key); throw e; }
 }
 
 export async function deleteDocument(d: Deps, p: Principal, docId: string) {
@@ -151,7 +159,7 @@ export async function deleteDocument(d: Deps, p: Principal, docId: string) {
     const doc = (await q.query<Row>("SELECT id, object_key FROM seller_application_documents WHERE id = $1 AND application_id = $2", [docId, a.id])).rows[0];
     if (!doc) throw new HttpError(404, "not_found", "پیدا نشد.");
     await q.query("DELETE FROM seller_application_documents WHERE id = $1", [docId]);
-    await rm(join(storageDir(d), doc.object_key), { force: true }).catch(() => undefined);
+    await storeOf(d).del("private", doc.object_key).catch(() => undefined);
     await q.query("UPDATE seller_applications SET version = version + 1 WHERE id = $1", [a.id]);
     return { application: await appDto(d, q, (await q.query<Row>("SELECT * FROM seller_applications WHERE id = $1", [a.id])).rows[0]!) };
   });
@@ -169,14 +177,14 @@ export async function documentFile(d: Deps, p: Principal, docId: string, exp: nu
   if (!Number.isFinite(exp) || exp < Date.now() || hmac(d.secret, "seller-doc", `${docId}.${exp}.${p.userId}`) !== sig) throw new HttpError(403, "link_invalid", "پیوند منقضی یا نامعتبر است.");
   const doc = (await d.pool.query<Row>("SELECT dd.object_key, dd.mime, a.user_id FROM seller_application_documents dd JOIN seller_applications a ON a.id = dd.application_id WHERE dd.id = $1", [docId])).rows[0];
   if (!doc || (doc.user_id !== p.userId && !p.isAdmin)) throw new HttpError(404, "not_found", "پیدا نشد.");
-  return { mime: doc.mime as string, data: await readFile(join(storageDir(d), doc.object_key)) };
+  return { mime: doc.mime as string, data: await storeOf(d).get("private", doc.object_key) };
 }
 
-export async function acceptTerms(d: Deps, p: Principal, body: unknown) {
+export async function acceptTerms(d: Deps, p: Principal, body: unknown, scope?: { sellerId: string }) {
   const b = z.object({ versionId: z.string().min(1), bodyHash: z.string().regex(/^[0-9a-f]{64}$/), acceptTerms: z.literal(true), acceptPrivacy: z.literal(true), marketingConsent: z.boolean().optional() }).strict().parse(body);
   return tx(d.pool, async (q) => {
-    const a = await myActive(q, p, true);
-    if (!EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است.");
+    const a = scope ? await myApproved(q, p, scope.sellerId, true) : await myActive(q, p, true);
+    if (!scope && !EDITABLE.includes(a.status)) throw new HttpError(409, "application_locked", "درخواست در حال بررسی است.");
     const t = (await q.query<Row>("SELECT id, status, body_hash FROM seller_terms_versions WHERE id = $1", [b.versionId])).rows[0];
     if (!t) throw new HttpError(404, "terms_not_found", "نسخهٔ شرایط پیدا نشد.");
     if (t.status !== "published") throw new HttpError(409, t.status === "superseded" ? "terms_changed" : "terms_not_final", t.status === "superseded" ? "نسخهٔ جدیدتری منتشر شده؛ آن را ببین و بپذیر." : "این متن هنوز نسخهٔ نهایی نیست و قابل پذیرش نیست.");
@@ -218,7 +226,9 @@ export async function withdrawApplication(d: Deps, p: Principal) {
 const needAdmin = (p: Principal) => { if (!p.isAdmin) throw new HttpError(403, "forbidden", "دسترسی ندارید."); };
 export async function adminList(d: Deps, p: Principal, query: Record<string, string | undefined>) {
   needAdmin(p);
-  const page = Math.max(1, Number(query.page) || 1), size = Math.min(100, Math.max(1, Number(query.size) || 20));
+  const num = (min: number, max: number, def: number) => z.preprocess((v) => (v === undefined || v === "" ? def : typeof v === "string" && /^\d{1,6}$/.test(v) ? Number(v) : NaN), z.number().int().min(min).max(max));
+  const qq = z.object({ q: z.string().max(100).optional(), status: z.enum(["submitted", "under_review", "changes_requested", "resubmitted", "approved", "rejected", "withdrawn"]).optional(), page: num(1, 100000, 1), size: num(1, 100, 20) }).strict().parse(query);
+  const page = qq.page, size = qq.size;
   const where: string[] = ["a.status <> 'draft'"], params: unknown[] = [];
   if (query.status) { params.push(query.status); where.push(`a.status = $${params.length}`); }
   if (query.q) { params.push(`%${String(query.q).replace(/[%_\\]/g, "")}%`); where.push(`(u.mobile LIKE $${params.length} OR a.store_slug LIKE $${params.length})`); }

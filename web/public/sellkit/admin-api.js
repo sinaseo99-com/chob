@@ -110,33 +110,60 @@
     const s = r.j.seller; const b = $('.profile-banner', main);
     if (b) b.innerHTML = `<div class="seller-logo">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2><p>${KIND[s.kind] || ''} · ${esc(s.city)} · شناسه <bdi>${esc(s.slug)}</bdi></p><div class="row wrap mt"><span class="tag ${s.status === 'active' ? 'green' : 'amber'}">${SS[s.status] || esc(s.status)}</span></div></div>`;
     $$('[data-profile-panel]').forEach((p) => { if (p.dataset.profilePanel !== 'terms' && p.dataset.profilePanel !== 'activity') p.innerHTML = '<div class="panel"><p>این بخش از پروندهٔ درخواست همکاری خوانده می‌شود؛ برای دیدن مدارک و اطلاعات هویتی به «درخواست‌های همکاری» برو (نمایش کامل فقط با دلیل و ممیزی).</p><a class="btn secondary sm mt" href="/admin/sellers/applications">درخواست‌ها</a></div>'; });
-    const act = $('[data-profile-panel=activity]'); if (act) act.innerHTML = '<div class="panel"><p>سابقهٔ تغییرها در ممیزی سروری ثبت می‌شود (ops_audit_log)؛ نمایش آن در این صفحه هنوز پیاده‌سازی نشده است.</p></div>';
-    const tp = $('[data-profile-panel=terms]'); const sub0 = s.subscription || s.terms?.subscription || 'none';
+    const act = $('[data-profile-panel=activity]');
+    let ver = s.version; const tp = $('[data-profile-panel=terms]'); const sub0 = s.subscription || s.terms?.subscription || 'none';
     if (tp) {
       const pf = document.createElement('form'); pf.className = 'panel'; pf.setAttribute('data-form', 'seller-detail'); pf.noValidate = true;
       const lock = s.kind === 'platform';
-      pf.innerHTML = `<h2 style="font-size:22px">مشخصات فروشنده</h2><div class="form-summary" role="alert"></div><div class="field-grid mt"><div class="field"><label for="pfName">نام فروشگاه</label><input id="pfName" name="name" value="${esc(s.name)}"></div><div class="field"><label for="pfCity">شهر</label><input id="pfCity" name="city" value="${esc(s.city)}"></div><div class="field"><label for="pfStatus">وضعیت</label><select id="pfStatus" name="status" ${lock ? 'disabled' : ''}><option value="active">فعال</option><option value="suspended">تعلیق‌شده</option></select></div><div class="field"><label for="pfSub">اشتراک</label><select id="pfSub" name="subscription" ${lock ? 'disabled' : ''}><option value="none">بدون اشتراک</option><option value="active">فعال</option><option value="expired">منقضی</option></select></div></div><div class="form-actions"><button class="btn" type="submit">ذخیرهٔ مشخصات</button></div>`;
-      tp.prepend(pf); $('[name=status]', pf).value = s.status; $('[name=subscription]', pf).value = ['none', 'active', 'expired'].includes(sub0) ? sub0 : 'none';
+      pf.innerHTML = `<h2 style="font-size:22px">مشخصات فروشنده</h2><div class="form-summary" role="alert"></div><div class="field-grid mt"><div class="field"><label for="pfName">نام فروشگاه</label><input id="pfName" name="name" value="${esc(s.name)}"></div><div class="field"><label for="pfCity">شهر</label><input id="pfCity" name="city" value="${esc(s.city)}"></div><div class="field"><label for="pfStatus">وضعیت</label><select id="pfStatus" name="status" ${lock ? 'disabled' : ''}><option value="active">فعال</option><option value="suspended">تعلیق‌شده</option></select></div><div class="field"><label for="pfSub">اشتراک</label><select id="pfSub" name="subscription" ${lock ? 'disabled' : ''}><option value="none">بدون اشتراک</option><option value="active">فعال</option><option value="expired">منقضی</option></select></div><div class="field"><label for="pfSubStart">شروع اشتراک</label><input id="pfSubStart" name="subStart" type="datetime-local" ${lock ? 'disabled' : ''}></div><div class="field"><label for="pfSubEnd">پایان اشتراک</label><input id="pfSubEnd" name="subEnd" type="datetime-local" ${lock ? 'disabled' : ''}></div><div class="field"><label for="pfReason">دلیل تغییر</label><input id="pfReason" name="reason" maxlength="300" placeholder="برای تغییر وضعیت/اشتراک الزامی نیست اما در ممیزی ثبت می‌شود"></div></div><div class="form-actions"><button class="btn" type="submit">ذخیرهٔ مشخصات</button></div>`;
+      tp.prepend(pf); const loc = (v) => { if (!v) return ''; const d = new Date(v); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }; $('[name=subStart]', pf).value = loc(s.subscriptionStartsAt); $('[name=subEnd]', pf).value = loc(s.subscriptionEndsAt); $('[name=status]', pf).value = s.status; $('[name=subscription]', pf).value = ['none', 'active', 'expired'].includes(sub0) ? sub0 : 'none';
       pf.addEventListener('submit', async (e) => {
         e.preventDefault(); const sm = $('.form-summary', pf); const name = $('[name=name]', pf).value.trim(), city = $('[name=city]', pf).value.trim();
-        const body = { name, city, ...(lock ? {} : { status: $('[name=status]', pf).value, subscription: $('[name=subscription]', pf).value }) };
+        const iso2 = (v) => v ? new Date(v).toISOString() : null; const subState = $('[name=subscription]', pf).value; const rs = $('[name=reason]', pf).value.trim();
+        const body = { name, city, expectedVersion: ver, ...(rs ? { reason: rs } : {}), ...(lock ? {} : { status: $('[name=status]', pf).value, subscription: subState === 'active' ? { state: 'active', startsAt: iso2($('[name=subStart]', pf).value), endsAt: iso2($('[name=subEnd]', pf).value) } : { state: subState } }) };
         const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/profile`, body);
-        if (x.ok) { sm.textContent = ''; toast('مشخصات ذخیره شد.'); } else { sm.textContent = errText(x); (x.j?.error?.fields || []).forEach((f) => $(`[name=${f}]`, pf)?.setAttribute('aria-invalid', 'true')); toast(errText(x)); }
+        if (x.ok) { sm.textContent = ''; ver = x.j.seller.version; toast('مشخصات ذخیره شد.'); loadReadiness(); } else { sm.textContent = errText(x); (x.j?.error?.fields || []).forEach((f) => $(`[name=${f}]`, pf)?.setAttribute('aria-invalid', 'true')); toast(errText(x)); }
       });
     }
+
+    const FAC = { application_not_approved: 'درخواست همکاری پذیرفته نشده', application_rejected: 'درخواست رد شده', identity_not_verified: 'هویت تأیید نشده', identity_rejected: 'هویت رد شده', bank_not_verified: 'حساب بانکی تأیید نشده', bank_rejected: 'حساب بانکی رد شده', terms_not_published: 'قرارداد منتشر نشده', terms_not_accepted: 'قرارداد پذیرفته نشده', seller_not_active: 'فروشنده فعال نیست' };
+    const reasonFa = (c) => c.startsWith('document_not_accepted:') ? 'مدرک «' + (DOCFA[c.split(':')[1]] || c.split(':')[1]) + '» پذیرفته نشده' : FAC[c] || c;
+    const DST = { uploaded: 'بارگذاری‌شده', accepted: 'پذیرفته‌شده', needs_fix: 'نیازمند اصلاح' };
+    let rd = null; const sec = document.createElement('section'); sec.className = 'panel mt'; sec.setAttribute('data-readiness', ''); main.append(sec);
+    async function loadReadiness() {
+      const x = await api('GET', `/api/admin/sellers/${encodeURIComponent(s.id)}/readiness`); if (!x.ok) { sec.innerHTML = `<p>${esc(errText(x))}</p>`; return; } rd = x.j;
+      const g = rd.gate; const list = (a) => a.length ? '<ul>' + a.map((c) => `<li>${esc(reasonFa(c))}</li>`).join('') + '</ul>' : '<p class="tiny">همهٔ پیش‌نیازها کامل است.</p>';
+      const exempt = g.exempt ? `<p class="tiny">${g.exempt === 'platform' ? 'فروشگاه خودمان از دروازهٔ فعال‌سازی معاف است.' : 'فروشندهٔ پیش از دروازه؛ پروندهٔ هویتی ندارد و معاف است.'}</p>` : '';
+      sec.innerHTML = `<h2 style="font-size:22px">آمادگی فعال‌سازی</h2>${exempt}<div class="admin-two"><div><h3>فروش ${g.sales.ok ? '<span class="tag green">آماده</span>' : '<span class="tag amber">ناقص</span>'}</h3>${list(g.sales.reasons)}</div><div><h3>تسویه ${g.settlement.ok ? '<span class="tag green">آماده</span>' : '<span class="tag amber">ناقص</span>'} · ${rd.seller.settlementEnabled ? 'فعال' : 'غیرفعال'}</h3>${list(g.settlement.reasons)}</div></div>
+      <h3 class="mt">مدارک</h3><div class="field"><label for="docReason">دلیل درخواست اصلاح (برای دکمهٔ «درخواست اصلاح»)</label><input id="docReason" data-doc-reason maxlength="300"></div>${rd.documents.length ? '<ul>' + rd.documents.map((d) => `<li data-doc="${esc(d.id)}">${esc(DOCFA[d.type] || d.type)} — ${esc(DST[d.status] || d.status)}${d.reason ? ' (' + esc(d.reason) + ')' : ''} <button class="btn secondary sm" data-doc-act="accept">پذیرش</button> <button class="btn secondary sm" data-doc-act="request_fix">درخواست اصلاح</button></li>`).join('') + '</ul>' : '<p class="tiny">مدرکی ثبت نشده است.</p>'}
+      <h3 class="mt">تأییدهای هویت و بانک</h3>${rd.verifications.length ? '<ul>' + rd.verifications.map((v) => `<li>${v.kind === 'identity' ? 'هویت' : 'بانک'} — ${esc(v.label)} — ${v.status === 'approved' ? 'تأیید' : 'رد'}${v.reference ? ' · مرجع ' + esc(v.reference) : ''}${v.reason ? ' · ' + esc(v.reason) : ''}${v.current ? '' : ' <span class="tag amber">باطل‌شده</span>'}</li>`).join('') + '</ul>' : '<p class="tiny">هنوز تأییدی ثبت نشده است.</p>'}
+      <form data-verify-form class="mt"><div class="field-grid"><div class="field"><label for="vKind">مورد</label><select id="vKind" name="kind"><option value="identity">هویت</option><option value="bank">حساب بانکی</option></select></div><div class="field"><label for="vMethod">روش</label><select id="vMethod" name="method"><option value="manual">بررسی دستی مدیر</option><option value="official_inquiry">استعلام رسمی (ثبت نتیجه توسط مدیر)</option></select></div><div class="field"><label for="vStatus">نتیجه</label><select id="vStatus" name="status"><option value="approved">تأیید</option><option value="rejected">رد</option></select></div><div class="field"><label for="vRef">مرجع/شمارهٔ پیگیری استعلام</label><input id="vRef" name="reference" maxlength="100"></div><div class="field"><label for="vReason">دلیل (برای رد)</label><input id="vReason" name="reason" maxlength="300"></div></div><p class="tiny">سیستم خودش استعلام رسمی انجام نمی‌دهد؛ فقط نتیجه‌ای را که مدیر با مرجع واقعی وارد می‌کند ثبت می‌کند.</p><div class="form-summary" role="alert"></div><button class="btn" type="submit">ثبت تأیید</button></form>
+      <h3 class="mt">تسویه</h3><p class="small">اجازهٔ تسویه جدا از اجازهٔ فروش است و به بانک تأییدشده نیاز دارد.</p><button class="btn secondary" type="button" data-settle="${rd.seller.settlementEnabled ? '0' : '1'}" ${rd.seller.kind === 'platform' ? 'disabled' : ''}>${rd.seller.settlementEnabled ? 'غیرفعال‌کردن تسویه' : 'فعال‌کردن تسویه'}</button>`;
+      if (act) act.innerHTML = '<div class="panel"><h3>سابقهٔ تغییرها</h3>' + (rd.history.length ? '<ol class="stack" data-history>' + rd.history.map((h) => `<li><strong>${esc(h.action)}</strong> · <bdi>${esc(new Date(h.at).toLocaleString('fa-IR'))}</bdi>${h.reason ? ' · ' + esc(h.reason) : ''}</li>`).join('') + '</ol>' : '<p class="tiny">هنوز تغییری ثبت نشده است.</p>') + '</div>';
+    }
+    sec.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-doc-act]'); if (b) { const li = b.closest('[data-doc]'); let reason; if (b.dataset.docAct === 'request_fix') { reason = ($('[data-doc-reason]', sec)?.value || '').trim(); if (!reason) { toast('ابتدا دلیل اصلاح مدرک را در کادر بنویس.'); return; } } const x = await api('POST', `/api/admin/seller-applications/${rd.application.id}/documents/${li.dataset.doc}/review`, { decision: b.dataset.docAct, ...(reason ? { reason } : {}) }); toast(x.ok ? 'بازبینی مدرک ثبت شد.' : errText(x)); loadReadiness(); return; }
+      const st = e.target.closest('[data-settle]'); if (st) { const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/profile`, { settlementEnabled: st.dataset.settle === '1', expectedVersion: ver, reason: 'تغییر اجازهٔ تسویه' }); if (x.ok) ver = x.j.seller.version; toast(x.ok ? 'وضعیت تسویه به‌روز شد.' : errText(x) + (x.j?.error?.reasons ? ': ' + x.j.error.reasons.map(reasonFa).join('، ') : '')); loadReadiness(); }
+    });
+    sec.addEventListener('submit', async (e) => {
+      const f = e.target.closest('[data-verify-form]'); if (!f) return; e.preventDefault(); const v = (n) => $(`[name=${n}]`, f).value.trim();
+      const x = await api('POST', `/api/admin/sellers/${encodeURIComponent(s.id)}/verifications`, { kind: v('kind'), method: v('method'), status: v('status'), ...(v('reference') ? { reference: v('reference') } : {}), ...(v('reason') ? { reason: v('reason') } : {}) });
+      if (!x.ok) { $('.form-summary', f).textContent = errText(x); return; } toast('تأیید ثبت شد.'); await loadReadiness(); const r2 = await api('GET', '/api/admin/sellers/' + encodeURIComponent(s.id)); if (r2.ok) ver = r2.j.seller.version;
+    });
+    loadReadiness();
     const form = strip($('[data-term-form]', main)); if (!form) return; $('[data-preview-single]', form)?.remove();
     const cm = $('[name=termCommissionMode]', form), cv = $('[name=termCommission]', form), dp = $('[name=termDepositPermission]', form), dm = $('[name=termDepositMode]', form), dv = $('[name=termDeposit]', form), sub = $('[name=termSubscription]', form);
     cm.innerHTML = '<option value="inherit">استفاده از پیش‌فرض</option><option value="custom">مقدار اختصاصی</option>'; // صفر اختصاصی = مقدار اختصاصی ۰
     const raw = s.terms || {}; const c = raw.commission || {}; cm.value = c.source === 'default' || c.source === 'default_missing' ? 'inherit' : 'custom'; cv.value = c.bp != null ? c.bp / 100 : '';
     const dpt = raw.deposit || {}; dp.value = dpt.enabled ? 'allow' : 'deny'; dm.value = dpt.source === 'custom' ? 'custom' : 'inherit'; dv.value = dpt.bp != null ? dpt.bp / 100 : '';
-    sub.disabled = true; sub.closest('.term-row').insertAdjacentHTML('beforeend', '<p class="tiny">تغییر اشتراک در این صفحه هنوز پیاده‌سازی نشده است.</p>');
+    sub.disabled = true; sub.closest('.term-row').insertAdjacentHTML('beforeend', '<p class="tiny">اشتراک از «مشخصات فروشنده» (بالا) با زمان شروع و پایان ویرایش می‌شود.</p>');
     const btn = document.createElement('button'); btn.type = 'submit'; btn.className = 'btn'; btn.textContent = 'ذخیرهٔ شرایط'; $('.form-actions', form).append(btn);
     if (s.kind === 'platform') { $$('select,input,textarea,button', form).forEach((x) => { x.disabled = true; }); $('.form-actions', form).insertAdjacentHTML('afterbegin', '<span class="small">فروشگاه خودمان بدون کمیسیون، اشتراک و بیعانهٔ جدا است و قابل تغییر نیست.</span>'); }
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); const reason = $('#termReason', form).value.trim(); if (reason.length < 5) { toast('دلیل تغییر را بنویس.'); return; }
       const bp = (v) => Math.round(Number(String(v).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) * 100);
-      const body = { reason, commission: cm.value === 'inherit' ? { mode: 'default' } : { mode: 'custom', bp: bp(cv.value) }, deposit: dp.value === 'deny' ? { enabled: false } : dm.value === 'inherit' ? { enabled: true, mode: 'default' } : { enabled: true, mode: 'custom', bp: bp(dv.value) } };
-      const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/terms`, body); toast(x.ok ? 'شرایط ذخیره شد؛ فقط روی سفارش‌های بعدی اثر دارد.' : errText(x));
+      const body = { reason, expectedVersion: ver, commission: cm.value === 'inherit' ? { mode: 'default' } : { mode: 'custom', bp: bp(cv.value) }, deposit: dp.value === 'deny' ? { enabled: false } : dm.value === 'inherit' ? { enabled: true, mode: 'default' } : { enabled: true, mode: 'custom', bp: bp(dv.value) } };
+      const x = await api('PATCH', `/api/admin/sellers/${encodeURIComponent(s.id)}/terms`, body); if (x.ok) { ver = x.j.seller.version; loadReadiness(); } toast(x.ok ? 'شرایط ذخیره شد؛ فقط روی سفارش‌های بعدی اثر دارد.' : errText(x));
     });
   }
 
@@ -216,10 +243,54 @@
     await refresh();
   }
 
+  /* ───── پیش‌فرض‌های سکو (کمیسیون/بیعانه/مبنا/رزرو) ───── */
+  async function defaultsPage() {
+    const main = $('main'); const form = strip($('[data-preview-form]', main)); if (!form) return;
+    const r = await api('GET', '/api/admin/platform-defaults'); if (!r.ok) { main.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="alert">${esc(errText(r))}</div>`); return; }
+    const df = r.j.defaults; const setSel = (id, opts) => { const el = $('#' + id, form); const sel = document.createElement('select'); sel.id = id; sel.name = el.name; sel.required = true; sel.setAttribute('aria-describedby', el.getAttribute('aria-describedby') || ''); sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join(''); el.replaceWith(sel); return sel; };
+    const cb = setSel('commissionBase', [['items', 'کالا پس از تخفیف؛ بدون حمل و نصب'], ['items_shipping', 'کالا به‌علاوهٔ حمل']]); const db = setSel('depositBase', [['total', 'مبلغ نهایی همان مرسوله'], ['items', 'مبلغ کالا']]);
+    cb.value = df.commissionBase; db.value = df.depositBase;
+    const fnum = (bp) => bp == null ? '' : String(bp / 100); $('#defaultCommission', form).value = fnum(df.commissionBp); $('#defaultDeposit', form).value = fnum(df.depositBp); $('#reserveMinutes', form).value = df.holdMinutes;
+    for (const id of ['subscriptionDefault', 'payoutPolicy']) { const el = $('#' + id, form); el.disabled = true; el.required = false; el.closest('.field').insertAdjacentHTML('beforeend', '<span class="hint">هنوز به سرور وصل نیست؛ ذخیره نمی‌شود.</span>'); }
+    const pillBox = document.createElement('div'); pillBox.className = 'notice amber'; pillBox.setAttribute('data-defaults-state', '');
+    const stFa = (st) => st === 'confirmed' ? 'تأییدشده' : st === 'sample' ? 'نمونه/پیشنهادی' : 'تعیین‌نشده';
+    const render = (d) => { pillBox.innerHTML = `<div>کمیسیون: <strong>${esc(stFa(d.commissionState))}</strong> · بیعانه: <strong>${esc(stFa(d.depositState))}</strong> · مبنا: <strong>${esc(d.basisState === 'confirmed' ? 'تأییدشده' : d.basisState === 'invalid' ? 'نامعتبر' : 'نمونه')}</strong>. درصدها تا تأیید صریح مالک «نمونه»اند و عدد نهایی تلقی نمی‌شوند.</div>`; };
+    render(df); form.prepend(pillBox);
+    const cf = document.createElement('label'); cf.className = 'check mt'; cf.innerHTML = '<input type="checkbox" name="confirmed"><span>این مقادیر را به‌عنوان نهایی (تأییدشده توسط مالک) ثبت کن</span>'; $('.form-actions', form).before(cf);
+    const sm = document.createElement('div'); sm.className = 'form-summary'; sm.setAttribute('role', 'alert'); form.prepend(sm);
+    $$('button[type=submit]', form).forEach((b) => { b.disabled = false; b.textContent = 'ذخیرهٔ پیش‌فرض‌ها'; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); sm.textContent = ''; const toBp = (v) => v === '' ? undefined : Math.round(Number(String(v).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) * 100);
+      const body = { commissionBp: toBp($('#defaultCommission', form).value), depositBp: toBp($('#defaultDeposit', form).value), commissionBase: cb.value, depositBase: db.value, holdMinutes: Number($('#reserveMinutes', form).value), confirmed: $('[name=confirmed]', form).checked, reason: $('#defaultReason', form).value.trim() };
+      if (body.reason.length < 5) { sm.textContent = 'دلیل تغییر الزامی است (حداقل ۵ نویسه).'; return; }
+      const x = await api('PUT', '/api/admin/platform-defaults', body); if (!x.ok) { sm.textContent = errText(x); return; } render(x.j.defaults); toast('پیش‌فرض‌ها ذخیره شد؛ فقط روی سفارش‌های بعدی اثر دارد.');
+    });
+  }
+
+  /* ───── مشخصات کسب‌وکار ───── */
+  async function businessPage() {
+    const main = $('main'); const form = strip($('[data-preview-form]', main)); if (!form) return;
+    const r = await api('GET', '/api/admin/business-profile'); if (!r.ok) { main.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="alert">${esc(errText(r))}</div>`); return; }
+    let p = r.j.profile; const map = { brandName: 'brandName', legalOwner: 'legalName', supportPhone: 'contactPhone', supportEmail: 'contactEmail', publicAddress: 'address' };
+    const fill = () => { for (const [id, k] of Object.entries(map)) $('#' + id, form).value = p[k] ?? ''; };
+    fill(); $('#legalOwner', form).required = false; $('#publicAddress', form).required = false;
+    for (const id of ['ownerType', 'supportHours', 'licenseUrl', 'showSupportPhone', 'showPublicAddress', 'showLicense']) { const el = $('#' + id, form); if (!el) continue; el.disabled = true; el.required = false; }
+    const hint = document.createElement('p'); hint.className = 'tiny'; hint.textContent = 'نوع مالک، ساعت پاسخ‌گویی، مجوز و کلیدهای نمایش در فوتر هنوز ذخیره نمی‌شوند؛ تا تأیید مالک چیزی از طرف او ساخته نمی‌شود.'; $('.divider', form)?.before(hint);
+    const rf = document.createElement('div'); rf.className = 'field'; rf.innerHTML = '<label for="bpReason">دلیل تغییر <span class="req" aria-hidden="true">*</span></label><input id="bpReason" name="bpReason" maxlength="300">'; $('.form-actions', form).before(rf);
+    const sm = document.createElement('div'); sm.className = 'form-summary'; sm.setAttribute('role', 'alert'); form.prepend(sm);
+    $$('button[type=submit]', form).forEach((b) => { b.disabled = false; b.textContent = 'ذخیرهٔ مشخصات'; }); $('.form-actions .muted', form)?.remove();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); sm.textContent = ''; const v = (id) => $('#' + id, form).value.trim(); const reason = v('bpReason'); if (reason.length < 5) { sm.textContent = 'دلیل تغییر الزامی است.'; return; }
+      const x = await api('PUT', '/api/admin/business-profile', { brandName: v('brandName') || null, legalName: v('legalOwner') || null, contactPhone: v('supportPhone') || null, contactEmail: v('supportEmail') || null, address: v('publicAddress') || null, expectedVersion: p.version, reason });
+      if (!x.ok) { sm.textContent = errText(x); if (x.j?.error?.code === 'stale_version') { const r2 = await api('GET', '/api/admin/business-profile'); if (r2.ok) { p = r2.j.profile; fill(); sm.textContent += ' مقادیر تازه بارگذاری شد.'; } } return; }
+      p = x.j.profile; toast('مشخصات ذخیره شد.');
+    });
+  }
+
   function notice(msg) { const m = $('main'); m?.insertAdjacentHTML('afterbegin', `<div class="notice amber" role="note"><div><strong>وضعیت: نمایشی</strong><p>${esc(msg)}</p></div></div>`); $$('[data-preview-form] button[type=submit]').forEach((b) => { b.disabled = true; }); }
 
   demoNotes();
   ({ 'admin-sellers': sellers, 'admin-seller-applications': applications, 'admin-application-review': review, 'admin-seller-detail': detail, 'admin-seller-bulk-edit': bulk,
-     'admin-seller-defaults': () => { termsAdmin(); notice('ذخیرهٔ پیش‌فرض‌ها از همین فرم هنوز پیاده‌سازی نشده است؛ مقادیر پیکربندی فعلاً فقط از طریق تنظیم‌های سروری (config) تغییر می‌کنند و درصدها همچنان «پیشنهادی/نمونه» هستند.'); },
-     'admin-business-settings': () => notice('ذخیرهٔ مشخصات کسب‌وکار پیاده‌سازی نشده است. هیچ نام مالک، تلفن، نشانی یا مجوزی از طرف مالک ارائه نشده و ساخته نشده است.') }[page] || (() => {}))();
+     'admin-seller-defaults': () => { termsAdmin(); defaultsPage(); },
+     'admin-business-settings': () => { businessPage(); } }[page] || (() => {}))();
 })();

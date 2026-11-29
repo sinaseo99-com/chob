@@ -17,6 +17,8 @@ const Changes = z.object({
 const Preview = z.object({ mode: z.literal("preview"), ids: z.array(z.string().min(1)).min(1).max(200), changes: Changes }).strict();
 const Apply = z.object({ mode: z.literal("apply"), previewId: z.string().uuid(), reason: z.string().trim().min(5, "دلیل اعمال الزامی است (حداقل ۵ نویسه).").max(300) }).strict();
 const Body = z.discriminatedUnion("mode", [Preview, Apply]);
+const num = (min: number, max: number, def: number) => z.preprocess((v) => (v === undefined || v === "" ? def : typeof v === "string" && /^\d{1,6}$/.test(v) ? Number(v) : NaN), z.number().int().min(min).max(max));
+const SearchQ = z.object({ q: z.string().max(100).optional(), status: z.enum(["active", "suspended"]).optional(), kind: z.enum(["platform", "third_party"]).optional(), sort: z.enum(["slug", "name", "city", "status"]).default("slug"), dir: z.enum(["asc", "desc"]).default("asc"), page: num(1, 100000, 1), size: num(1, 100, 20) }).strict();
 const PREVIEW_TTL_MS = 30 * 60_000;
 type Item = { id: string; name?: string; version?: number; outcome: "change" | "unchanged" | "excluded" | "blocked"; reasons?: string[]; before?: unknown; after?: unknown };
 const defaultsHash = (defs: unknown) => createHash("sha256").update(JSON.stringify(defs, (_k, v) => (typeof v === "bigint" ? v.toString() : v))).digest("hex").slice(0, 32);
@@ -27,14 +29,14 @@ export function registerSellersAdmin(app: FastifyInstance, d: Deps, g: { needUse
 
   /** فهرست سروری با جست‌وجو/فیلتر/مرتب‌سازی/صفحه‌بندی (مقدار خام؛ مقدارِ مؤثر همچنان از GET /api/admin/sellers). */
   app.get("/api/admin/sellers/search", async (req) => {
-    admin(req); const q = req.query as Record<string, string | undefined>;
-    const page = Math.max(1, Number(q.page) || 1), size = Math.min(100, Math.max(1, Number(q.size) || 20));
+    admin(req);
+    const q = SearchQ.parse(req.query); const page = q.page, size = q.size;
     const where: string[] = [], params: unknown[] = [];
     if (q.q) { params.push(`%${q.q.replace(/[%_\\]/g, "")}%`); where.push(`(name LIKE $${params.length} OR slug LIKE $${params.length} OR city LIKE $${params.length})`); }
-    if (q.status && ["active", "suspended"].includes(q.status)) { params.push(q.status); where.push(`status = $${params.length}`); }
-    if (q.kind && ["platform", "third_party"].includes(q.kind)) { params.push(q.kind); where.push(`kind = $${params.length}`); }
+    if (q.status) { params.push(q.status); where.push(`status = $${params.length}`); }
+    if (q.kind) { params.push(q.kind); where.push(`kind = $${params.length}`); }
     const w = where.length ? "WHERE " + where.join(" AND ") : "";
-    const sort = ({ name: "name", city: "city", status: "status" } as Record<string, string>)[q.sort ?? ""] ?? "slug";
+    const sort = q.sort;
     const total = Number((await d.pool.query<Row>(`SELECT COUNT(*) AS n FROM sellers_sellers ${w}`, params)).rows[0]!.n);
     const rows = (await d.pool.query<Row>(`SELECT id, slug, name, city, kind, status, commission_bp, deposit_enabled, deposit_bp, subscription_state, shipping_rial FROM sellers_sellers ${w} ORDER BY ${sort} ${q.dir === "desc" ? "DESC" : "ASC"}, id LIMIT ${size} OFFSET ${(page - 1) * size}`, params)).rows;
     const defs = await platformDefaults(d.pool);

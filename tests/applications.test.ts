@@ -276,3 +276,135 @@ describe("قرارداد: نمایش متن واقعی، پذیرش مقید ب�
     const t = await view(); expect(t.id).toBe(nv.id); expect(t.accepted).toBe(false); expect((await accept(t.id, t.bodyHash)).statusCode).toBe(200);
   });
 });
+
+describe("فعال‌سازی واقعی فروشنده، ویرایش پس از پذیرش، نشانی/لوگو، پیش‌فرض‌ها و مشخصات کسب‌وکار", () => {
+  let sid = "", appId = "";
+  const A = (method: "GET" | "POST" | "PUT" | "PATCH", url: string, body?: unknown, ck = admin) => call(method, url, { cookie: ck, body });
+  const ready = async () => { const r = await A("GET", `/api/admin/sellers/${sid}/readiness`); if (r.statusCode !== 200) throw new Error(r.statusCode + r.body); return r.json(); };
+  const sellerRow = async () => (await db.pool.query<any>("SELECT status, settlement_enabled se, version FROM sellers_sellers WHERE id = $1", [sid])).rows[0]!;
+  beforeAll(async () => {
+    const r = (await db.pool.query<any>("SELECT id, seller_id FROM seller_applications WHERE user_id = (SELECT id FROM iam_users WHERE mobile = $1) AND status = 'approved'", [M.customer1])).rows[0]!; sid = r.seller_id; appId = r.id;
+  });
+  it("پیش از هر تأیید: دلیل‌های دقیق؛ درخواست پذیرفته‌شده ≠ اجازهٔ فروش", async () => {
+    const g = (await ready()).gate; expect(g.sales.ok).toBe(false);
+    expect(g.sales.reasons).toEqual(expect.arrayContaining(["identity_not_verified", "document_not_accepted:identity_document", "terms_not_accepted"])); expect(g.sales.reasons).not.toContain("application_not_approved");
+    const r = await A("PATCH", `/api/admin/sellers/${sid}/profile`, { status: "active" }); expect(r.statusCode).toBe(409); expect(r.json().error.reasons).toEqual(g.sales.reasons);
+  });
+  it("بازبینی تک‌تک مدارک با دلیل؛ تأیید دستی و استعلام رسمی با برچسب جدا", async () => {
+    const doc = (await ready()).documents.find((x: any) => x.type === "identity_document");
+    expect((await A("POST", `/api/admin/seller-applications/${appId}/documents/${doc.id}/review`, { decision: "request_fix" })).statusCode).toBe(400);
+    expect((await A("POST", `/api/admin/seller-applications/${appId}/documents/${doc.id}/review`, { decision: "request_fix", reason: "تصویر ناخوانا" })).json().document.status).toBe("needs_fix");
+    expect((await A("POST", `/api/admin/seller-applications/${appId}/documents/${doc.id}/review`, { decision: "accept" }, u1)).statusCode).toBe(403);
+    expect((await A("POST", `/api/admin/seller-applications/${appId}/documents/${doc.id}/review`, { decision: "accept" })).json().document.status).toBe("accepted");
+    expect((await A("POST", `/api/admin/sellers/${sid}/verifications`, { kind: "identity", method: "official_inquiry", status: "approved" })).statusCode).toBe(400); // مرجع لازم
+    expect((await A("POST", `/api/admin/sellers/${sid}/verifications`, { kind: "identity", method: "manual", status: "rejected" })).statusCode).toBe(400); // دلیل رد لازم
+    expect((await A("POST", `/api/admin/sellers/${sid}/verifications`, { kind: "identity", method: "manual", status: "approved" })).statusCode).toBe(200);
+    const v = (await ready()).verifications.filter((x: any) => x.current); expect(v[0].method).toBe("manual"); expect(v[0].label).toContain("دستی");
+  });
+  it("پذیرش قرارداد پس از پذیرش درخواست؛ سپس فعال‌سازی فروش فقط با دروازه", async () => {
+    const t = (await A("GET", "/api/seller/application", undefined, u1)).json().application.terms; expect(t.accepted).toBe(false);
+    expect((await A("POST", `/api/seller/${sid}/onboarding/terms`, { versionId: t.id, bodyHash: t.bodyHash, acceptTerms: true, acceptPrivacy: true }, u2)).statusCode).toBeGreaterThanOrEqual(403);
+    expect((await A("POST", `/api/seller/${sid}/onboarding/terms`, { versionId: t.id, bodyHash: t.bodyHash, acceptTerms: true, acceptPrivacy: true }, u1)).statusCode).toBe(200);
+    expect((await ready()).gate.sales.ok).toBe(true);
+    const r = await A("PATCH", `/api/admin/sellers/${sid}/profile`, { status: "active", reason: "همهٔ پیش‌نیازها کامل" }); expect(r.statusCode, r.body).toBe(200); expect((await sellerRow()).status).toBe("active");
+  });
+  it("تسویه مستقل از فروش است و به بانک تأییدشده نیاز دارد", async () => {
+    expect((await ready()).gate.settlement.reasons).toContain("bank_not_verified");
+    const r = await A("PATCH", `/api/admin/sellers/${sid}/profile`, { settlementEnabled: true }); expect(r.statusCode).toBe(409); expect(r.json().error.code).toBe("settlement_blocked");
+    await A("POST", `/api/admin/sellers/${sid}/verifications`, { kind: "bank", method: "official_inquiry", status: "approved", reference: "REF-TEST-1" });
+    const v = (await ready()).verifications.find((x: any) => x.kind === "bank" && x.current); expect(v.label).toContain("استعلام رسمی"); expect(v.reference).toBe("REF-TEST-1");
+    expect((await A("PATCH", `/api/admin/sellers/${sid}/profile`, { settlementEnabled: true })).statusCode).toBe(200); expect((await sellerRow()).se).toBe(1);
+  });
+  it("تغییر بانک ⇒ تسویه بسته؛ تغییر هویت ⇒ فروش بسته؛ تأیید قبلی باطل؛ مالک دیگر ۴۰۴", async () => {
+    const put = (sec: string, data: unknown, ck = u1) => A("PUT", `/api/seller/${sid}/onboarding/sections/${sec}`, { data }, ck);
+    expect((await put("bank", { bankOwner: "نمونه دیگر" }, arman)).statusCode).toBe(404); // عضو فروشندهٔ دیگر
+    expect((await put("store", { storeName: "x" })).statusCode).toBe(404); // بخش مجاز نیست
+    expect((await put("bank", { bankOwner: "نمونه تغییرکرده" })).statusCode).toBe(200);
+    let r = await sellerRow(); expect(r.se).toBe(0); expect(r.status).toBe("active");
+    const g1 = (await ready()).gate; expect(g1.sales.ok).toBe(true); expect(g1.settlement.reasons).toContain("bank_not_verified");
+    expect((await put("identity", { firstName: "نمونهٔ اصلاح‌شده" })).statusCode).toBe(200);
+    r = await sellerRow(); expect(r.status).toBe("suspended"); expect((await ready()).gate.sales.reasons).toContain("identity_not_verified");
+    expect((await put("identity", { entityType: "company" })).statusCode).toBe(409); // نوع شخصیت قفل
+    const hist = (await ready()).history.map((h: any) => h.action); expect(hist).toEqual(expect.arrayContaining(["seller.activation_revoked", "seller.verification_recorded", "seller.profile_updated"]));
+  });
+  it("جایگزینی مدرک مؤثر ⇒ مدرک قبلی جایگزین‌شده و پذیرش دوباره لازم", async () => {
+    const up = await A("POST", `/api/seller/${sid}/onboarding/documents`, { docType: "identity_document", contentBase64: PNG }, u1); expect(up.statusCode, up.body).toBe(200);
+    const docs = (await ready()).documents.filter((x: any) => x.type === "identity_document"); expect(docs.length).toBe(1); expect(docs[0].status).toBe("uploaded");
+    expect((await ready()).gate.sales.reasons).toContain("document_not_accepted:identity_document");
+    expect((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_application_documents WHERE application_id = $1 AND doc_type = 'identity_document' AND status = 'superseded'", [appId])).rows[0].n).toBe(1n);
+  });
+  it("نشانی‌های جدا، شخص تماس و لوگو (فقط مالک؛ نوع از محتوا)", async () => {
+    const ad = { province: "تهران", city: "تهران", address: "نشانی آزمایشی شمارهٔ یک", postalCode: "1234567890", contactName: "نمونه", contactMobile: "09121112233" };
+    for (const k of ["origin", "warehouse", "returns"]) expect((await A("PUT", `/api/seller/${sid}/addresses/${k}`, { ...ad, address: ad.address + " " + k }, u1)).statusCode).toBe(200);
+    expect((await A("PUT", `/api/seller/${sid}/addresses/other`, ad, u1)).statusCode).toBe(404); expect((await A("PUT", `/api/seller/${sid}/addresses/origin`, { ...ad, postalCode: "12" }, u1)).statusCode).toBe(400);
+    expect((await A("PUT", `/api/seller/${sid}/addresses/origin`, ad, arman)).statusCode).toBe(404);
+    expect((await A("PUT", `/api/seller/${sid}/contact`, { name: "شخص تماس", roleTitle: "مدیر فروش", mobile: "09125556677" }, u1)).statusCode).toBe(200);
+    const got = (await A("GET", `/api/seller/${sid}/addresses`, undefined, u1)).json(); expect(got.addresses.map((x: any) => x.kind).sort()).toEqual(["origin", "returns", "warehouse"]); expect(got.addresses.find((x: any) => x.kind === "returns").address).toContain("returns"); expect(got.contact.name).toBe("شخص تماس");
+    expect((await A("POST", `/api/seller/${sid}/logo`, { contentBase64: Buffer.from("<svg onload=alert(1)>").toString("base64") }, u1)).statusCode).toBe(415);
+    expect((await A("POST", `/api/seller/${sid}/logo`, { contentBase64: PNG }, arman)).statusCode).toBe(404);
+    const lg = await A("POST", `/api/seller/${sid}/logo`, { contentBase64: PNG }, u1); expect(lg.statusCode, lg.body).toBe(200);
+    const f = await call("GET", lg.json().logoUrl); expect(f.statusCode).toBe(200); expect(String(f.headers["content-type"])).toBe("image/png"); expect(f.headers["x-content-type-options"]).toBe("nosniff");
+  });
+  it("پیش‌فرض‌های سکو: ذخیرهٔ واقعی با دلیل، نمونه تا تأیید صریح؛ ممیزی", async () => {
+    expect((await A("PUT", "/api/admin/platform-defaults", { commissionBp: 1000 })).statusCode).toBe(400);
+    expect((await A("PUT", "/api/admin/platform-defaults", { commissionBp: 1000, reason: "تعیین" }, u1)).statusCode).toBe(403);
+    const r = (await A("PUT", "/api/admin/platform-defaults", { commissionBp: 1250, reason: "مقدار آزمایشی" })).json().defaults; expect(r.commissionBp).toBe(1250); expect(r.commissionState).toBe("sample");
+    expect((await A("PUT", "/api/admin/platform-defaults", { commissionBp: 1250, confirmed: true, reason: "تأیید مالک" })).json().defaults.commissionState).toBe("confirmed");
+    expect((await A("PUT", "/api/admin/platform-defaults", { commissionBp: 20000, reason: "نامعتبر" })).statusCode).toBe(400);
+    expect(Number((await db.pool.query<any>("SELECT COUNT(*) n FROM ops_audit_log WHERE action = 'platform_defaults.updated'")).rows[0].n)).toBe(2);
+  });
+  it("مشخصات کسب‌وکار: ذخیره، نسخه‌دار، ناسازگاری ۴۰۹، بدون مقدار ساختگی", async () => {
+    const g = (await A("GET", "/api/admin/business-profile")).json().profile; expect(g.legalName).toBeNull(); expect(g.contactPhone).toBeNull(); // ساخته نمی‌شود
+    const ok = await A("PUT", "/api/admin/business-profile", { brandName: "خانه‌آرا", legalName: "نام واقعی توسط مالک", expectedVersion: g.version, reason: "ثبت اولیه" }); expect(ok.statusCode, ok.body).toBe(200); expect(ok.json().profile.version).toBe(g.version + 1);
+    expect((await A("PUT", "/api/admin/business-profile", { brandName: "دیگر", expectedVersion: g.version, reason: "ویرایش کهنه" })).statusCode).toBe(409);
+    expect((await A("PUT", "/api/admin/business-profile", { contactEmail: "bad", expectedVersion: g.version + 1, reason: "ایمیل بد" })).statusCode).toBe(400);
+  });
+  it("صفحه‌بندی و فیلتر نامعتبر ⇒ ۴۰۰", async () => {
+    for (const u of ["/api/admin/sellers/search?page=0", "/api/admin/sellers/search?size=1000", "/api/admin/sellers/search?page=abc", "/api/admin/sellers/search?status=zzz", "/api/admin/sellers/search?kind=x", "/api/admin/sellers/search?sort=password", "/api/admin/sellers/search?dir=up", "/api/admin/seller-applications?page=-1", "/api/admin/seller-applications?status=zzz", "/api/admin/seller-applications?size=0"])
+      expect((await A("GET", u)).statusCode, u).toBe(400);
+    expect((await A("GET", "/api/admin/sellers/search?page=1&size=100&status=active&kind=third_party&sort=name&dir=desc")).statusCode).toBe(200);
+  });
+});
+
+describe("مسیر متقاضی: ادامه از دستگاه دیگر، ناسازگاری نسخه، حساب بدون کارت، اصلاح و ارسال دوباره", () => {
+  const MOB = "09128880011"; let d1 = "", d2 = "";
+  const sec2 = (ck: string, s: string, data: unknown, expectedVersion?: number) => call("PUT", `/api/seller/application/sections/${s}`, { cookie: ck, body: { data, ...(expectedVersion !== undefined ? { expectedVersion } : {}) } });
+  const mine = async (ck: string) => (await call("GET", "/api/seller/application", { cookie: ck })).json().application;
+  beforeAll(async () => { d1 = await login(MOB); d2 = await login(MOB); }); // دو نشست = دو دستگاه
+  it("ذخیرهٔ گام در دستگاه ۱؛ ادامه از دستگاه ۲ همان دادهٔ سروری را می‌بیند", async () => {
+    await call("POST", "/api/seller/application", { cookie: d1 });
+    expect((await sec2(d1, "identity", { entityType: "personal", firstName: "دستگاه", lastName: "یک", nationalId: NID2 })).statusCode).toBe(200);
+    const a = await mine(d2); expect(a.sections.identity.firstName).toBe("دستگاه"); expect(a.sections.identity.nationalId).toContain("•••");
+  });
+  it("ذخیرهٔ گام با نسخهٔ کهنه ⇒ ۴۰۹ و بازنویسی بی‌صدا نمی‌شود", async () => {
+    const v0 = (await mine(d1)).version;
+    expect((await sec2(d2, "store", { storeName: "از دستگاه دو" }, v0)).statusCode).toBe(200); // نسخه عوض شد
+    const stale = await sec2(d1, "store", { storeName: "از دستگاه یک (کهنه)" }, v0); expect(stale.statusCode).toBe(409); expect(stale.json().error.code).toBe("stale_version");
+    expect((await mine(d1)).sections.store.storeName).toBe("از دستگاه دو");
+    expect((await sec2(d1, "store", { storeName: "از دستگاه یک (تازه)" }, (await mine(d1)).version)).statusCode).toBe(200);
+  });
+  it("حساب بدون کارت: با noCard پذیرفته؛ بدون آن ناقص گزارش می‌شود (شخص حقیقی)", async () => {
+    await sec2(d1, "bank", { bankOwner: "دستگاه یک", bankName: "بانک نمونه", iban, accountNo: "1234567890" });
+    expect((await mine(d1)).missing.bank).toContain("cardNo");
+    expect((await sec2(d1, "bank", { noCard: true })).statusCode).toBe(200);
+    expect((await mine(d1)).missing.bank).toBeUndefined();
+  });
+  it("اصلاح و ارسال دوباره: مدرک جایگزین‌شده، ارسال مجدد resubmitted، پیام عمومی مدیر حفظ", async () => {
+    await sec2(d1, "locations", { locationType: "workshop", province: "تهران", city: "تهران", landline: "02112345678", contactMobile: "09121112233", postalCode: "4567891234", unit: "۱", businessAddress: "آدرس آزمایشی", workingHours: "۹ تا ۱۷" });
+    await sec2(d1, "store", { storeSlug: "device-shop", storeDescription: "توضیح", activityType: "تولیدکننده", productCategory: "مبلمان" });
+    await sec2(d1, "operations", { preparationDays: 3, coverage: "سراسر کشور", shippingType: "باربری", shippingPolicy: "طبق سیاست", installation: "ندارد", warranty: "۱۲ ماه", returnsContact: "نمونه", returnsMobile: "09121112233" });
+    const up = await call("POST", "/api/seller/application/documents", { cookie: d1, body: { docType: "identity_document", contentBase64: PDF } }); expect(up.statusCode, up.body).toBe(200);
+    const tm = (await mine(d1)).terms; expect(tm.final).toBe(true); expect((await call("POST", "/api/seller/application/terms", { cookie: d1, body: { versionId: tm.id, bodyHash: tm.bodyHash, acceptTerms: true, acceptPrivacy: true } })).statusCode).toBe(200);
+    const sub = await call("POST", "/api/seller/application/submit", { cookie: d1, body: { confirmAccuracy: true, confirmReview: true } }); expect(sub.statusCode, sub.body).toBe(200);
+    const id = (await mine(d1)).id as string; let v = (await mine(d1)).version as number;
+    const dec = async (action: string, extra: object = {}) => { const r = await call("POST", `/api/admin/seller-applications/${id}/decision`, { cookie: admin, body: { action, expectedVersion: v, ...extra } }); v = (await call("GET", `/api/admin/seller-applications/${id}`, { cookie: admin })).json().application.version; return r; };
+    expect((await dec("start_review")).statusCode).toBe(200);
+    const doc = (await mine(d1)).documents[0]; expect((await call("POST", `/api/admin/seller-applications/${id}/documents/${doc.id}/review`, { cookie: admin, body: { decision: "request_fix", reason: "فایل ناخوانا" } })).statusCode).toBe(200);
+    expect((await dec("request_changes", { publicMessage: "مدرک هویتی را دوباره بارگذاری کن" })).statusCode).toBe(200);
+    const a = await mine(d2); expect(a.status).toBe("changes_requested"); expect(a.publicMessage).toContain("دوباره بارگذاری"); expect(a.documents[0].status).toBe("needs_fix"); expect(a.documents[0].reason).toBe("فایل ناخوانا");
+    await call("DELETE", `/api/seller/application/documents/${doc.id}`, { cookie: d2 });
+    expect((await call("POST", "/api/seller/application/documents", { cookie: d2, body: { docType: "identity_document", contentBase64: PNG } })).statusCode).toBe(200);
+    const re = await call("POST", "/api/seller/application/submit", { cookie: d2, body: { confirmAccuracy: true, confirmReview: true } }); expect(re.json().application.status).toBe("resubmitted");
+    expect((await mine(d1)).documents.map((x: any) => x.status)).toEqual(["uploaded"]); // مدرک تازه، بازبینی‌نشده
+  });
+});

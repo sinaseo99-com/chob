@@ -15,7 +15,7 @@ shutil.rmtree(pub, ignore_errors=True); os.makedirs(pub)
 for k, v in keep.items(): open(os.path.join(pub, k), 'wb').write(v); os.makedirs(out, exist_ok=True)
 for f in ('styles.css',): shutil.copy(os.path.join(kit, '_shared', f), pub)
 shutil.copytree(os.path.join(kit, '_shared', 'fonts'), os.path.join(pub, 'fonts'))
-shutil.copy(os.path.join(kit, '_shared', 'app.js'), os.path.join(pub, 'kit-app.js')); shutil.copy(os.path.join(kit, '_shared', 'validation.js'), os.path.join(pub, 'validation.js'))
+shutil.copy(os.path.join(kit, '_shared', 'app.js'), os.path.join(pub, 'kit-app.js')); _k = open(os.path.join(pub, 'kit-app.js'), encoding='utf-8').read().replace("if(page==='admin-seller-detail'&&!detailSeller){", "if(page==='admin-seller-detail'&&!detailSeller&&!window.__khRealAdmin){"); open(os.path.join(pub, 'kit-app.js'), 'w', encoding='utf-8').write(_k); shutil.copy(os.path.join(kit, '_shared', 'validation.js'), os.path.join(pub, 'validation.js'))
 WANT = [p['slug'] for p in man if p['mode'] in ('journey', 'public', 'admin') and p['route'].startswith('/')]
 reg = []
 for slug in WANT:

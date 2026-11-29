@@ -122,7 +122,9 @@
     }
     if (step === 'review') return api('POST', '/api/seller/application/submit', { confirmAccuracy: true, confirmReview: true });
     const section = SECTION_OF[step]; if (!section) return { ok: true };
-    return api('PUT', '/api/seller/application/sections/' + section, { data: collect(form) });
+    const r = await api('PUT', '/api/seller/application/sections/' + section, { data: collect(form), ...(app?.version ? { expectedVersion: app.version } : {}) });
+    if (r.ok && r.j?.application) app = r.j.application; else if (r.j?.error?.code === 'stale_version') { await load(); }
+    return r;
   }
   async function journeySubmit(e) {
     const form = e.target.closest?.('[data-journey-form]'); if (!form) return;
@@ -227,6 +229,35 @@
   function renderHub() {
     const host = $('.journey-main') || $('main'); if (!host) return;
     host.prepend(card(app ? `<h2>درخواست همکاری: ${esc(STATUS[app.status] || app.status)}</h2><p><a class="btn" href="/seller/register/status">دیدن وضعیت</a></p>` : '<h2>درخواستی ثبت نشده</h2><p><a class="btn" href="/seller/register/account">شروع همکاری</a></p>'));
+    if (app?.status === 'approved' && app.sellerId) renderStoreProfile(host, app.sellerId);
+  }
+  async function renderStoreProfile(host, sid) {
+    const c = card('<h2>مشخصات فروشگاه</h2><p class="small">لوگو، نشانی مبدأ/انبار/مرجوعی و شخص تماس. تغییر هویت یا حساب بانکی از اینجا انجام نمی‌شود و تأیید مدیر را دوباره لازم دارد.</p><div class="form-summary" role="status" data-sp-msg></div><div data-sp-logo></div><div data-sp-forms></div>'); c.setAttribute('data-store-profile', ''); host.append(c);
+    const msg = (t) => { $('[data-sp-msg]', c).textContent = t; };
+    const base = '/api/seller/' + sid;
+    const logo = $('[data-sp-logo]', c);
+    const img = document.createElement('img'); img.alt = 'لوگوی فروشگاه'; img.width = 96; img.height = 96; img.hidden = true; img.style.objectFit = 'contain'; logo.append(img);
+    img.onload = () => { img.hidden = false; }; img.src = '/api/files/seller-logo/' + sid + '?t=' + Date.now();
+    const lbl = document.createElement('label'); lbl.textContent = 'لوگوی فروشگاه (JPG یا PNG، حداکثر ۱ مگابایت) '; const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg'; inp.id = 'storeLogo'; lbl.append(inp); logo.append(lbl);
+    inp.addEventListener('change', async () => {
+      const f = inp.files?.[0]; if (!f) return; if (f.size > 1024 * 1024) { msg('حجم لوگو باید حداکثر ۱ مگابایت باشد.'); return; }
+      const r = await api('POST', base + '/logo', { contentBase64: await b64(f) }); if (!r.ok) { msg(errText(r)); return; } img.hidden = true; img.src = r.j.logoUrl + '?t=' + Date.now(); msg('لوگو ذخیره شد.');
+    });
+    const g = await api('GET', base + '/addresses'); const have = {}; (g.ok ? g.j.addresses : []).forEach((a) => { have[a.kind] = a; });
+    const KIND = { origin: 'نشانی مبدأ ارسال', warehouse: 'نشانی انبار', returns: 'نشانی مرجوعی' }; const forms = $('[data-sp-forms]', c);
+    for (const [k, title] of Object.entries(KIND)) {
+      const f = document.createElement('form'); f.setAttribute('data-addr', k); f.noValidate = true; const v = have[k] || {};
+      f.innerHTML = '<h3></h3><div class="field-grid"><div class="field"><label>استان<input name="province" maxlength="60"></label></div><div class="field"><label>شهر<input name="city" maxlength="60"></label></div><div class="field"><label>نشانی<textarea name="address" maxlength="400"></textarea></label></div><div class="field"><label>کد پستی<input name="postalCode" inputmode="numeric" dir="ltr" maxlength="10"></label></div><div class="field"><label>نام تحویل‌گیرنده/مسئول<input name="contactName" maxlength="100"></label></div><div class="field"><label>همراه مسئول<input name="contactMobile" inputmode="numeric" dir="ltr" maxlength="11"></label></div></div><button class="btn secondary" type="submit">ذخیرهٔ ' + k + '</button>';
+      $('h3', f).textContent = title; $('button', f).textContent = 'ذخیرهٔ ' + title;
+      for (const [n, val] of [['province', v.province], ['city', v.city], ['address', v.address], ['postalCode', v.postalCode], ['contactName', v.contactName], ['contactMobile', v.contactMobile]]) $(`[name=${n}]`, f).value = val ?? '';
+      f.addEventListener('submit', async (e) => { e.preventDefault(); const body = {}; for (const n of ['province', 'city', 'address', 'postalCode', 'contactName', 'contactMobile']) { const x = $(`[name=${n}]`, f).value.trim(); if (x) body[n] = x.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); } const r = await api('PUT', base + '/addresses/' + k, body); msg(r.ok ? title + ' ذخیره شد.' : errText(r)); });
+      forms.append(f);
+    }
+    const cf = document.createElement('form'); cf.setAttribute('data-contact', ''); cf.noValidate = true; const ct = g.ok ? g.j.contact : null;
+    cf.innerHTML = '<h3>شخص تماس</h3><div class="field-grid"><div class="field"><label>نام<input name="name" maxlength="100"></label></div><div class="field"><label>سمت<input name="roleTitle" maxlength="60"></label></div><div class="field"><label>همراه<input name="mobile" inputmode="numeric" dir="ltr" maxlength="11"></label></div><div class="field"><label>ایمیل<input name="email" type="email" dir="ltr" maxlength="120"></label></div></div><button class="btn secondary" type="submit">ذخیرهٔ شخص تماس</button>';
+    for (const n of ['name', 'roleTitle', 'mobile', 'email']) $(`[name=${n}]`, cf).value = ct?.[n] ?? '';
+    cf.addEventListener('submit', async (e) => { e.preventDefault(); const body = {}; for (const n of ['name', 'roleTitle', 'mobile', 'email']) { const x = $(`[name=${n}]`, cf).value.trim(); if (x) body[n] = x.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); } const r = await api('PUT', base + '/contact', body); msg(r.ok ? 'شخص تماس ذخیره شد.' : errText(r)); });
+    forms.append(cf);
   }
 
   (async function init() {

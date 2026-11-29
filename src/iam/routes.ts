@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z, ZodError } from "zod";
 import { tx } from "../db/pool.js";
 import { isDevLike } from "../shared/config.js";
+import { registerSellerOps } from "../sellers/admin-ops.js";
 import { registerTermsAdmin } from "../applications/terms-admin.js";
 import { applySellerChange, validateChange, SELLER_COLS, type SellerChange } from "../sellers/service.js";
 import { platformDefaults, termsView, type SellerRow } from "../sellers/terms.js";
@@ -170,4 +171,5 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   registerApplicationsApi(app, d, { needUser });
   registerSellersAdmin(app, d, { needUser });
   registerTermsAdmin(app, d, { needUser });
+  registerSellerOps(app, d, { needUser });
 }
