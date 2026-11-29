@@ -14,6 +14,7 @@ import { registerCatalogApi } from "../catalog/routes.js";
 import { registerOrdersApi } from "../orders/routes.js";
 import { registerPaymentsApi } from "../payments/routes.js";
 import { registerFulfillmentApi } from "../fulfillment/routes.js";
+import { registerContentApi } from "../content/routes.js";
 import { registerApplicationsApi } from "../applications/routes.js";
 import { registerSellersAdmin } from "../sellers/bulk.js";
 
@@ -172,6 +173,7 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   registerOrdersApi(app, d, { needUser });
   registerPaymentsApi(app, d, { needUser, needAdmin });
   registerFulfillmentApi(app, d, { needUser });
+  registerContentApi(app, d, { needUser, needAdmin });
   registerApplicationsApi(app, d, { needUser });
   registerSellersAdmin(app, d, { needUser });
   registerTermsAdmin(app, d, { needUser });

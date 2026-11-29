@@ -4,6 +4,7 @@ import { loadConfig, isDevLike, type AppConfig } from "../shared/config.js";
 import { createPool } from "../db/pool.js";
 import { registerApi } from "../iam/routes.js";
 import { expireStaleOrders } from "../orders/service.js";
+import { publishDue } from "../content/service.js";
 import { reconcileOpenPayments } from "../payments/service.js";
 import { platformDefaults } from "../sellers/terms.js";
 import { timingSafeEqual } from "node:crypto";
@@ -45,13 +46,14 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
     if (got.length !== want.length || !timingSafeEqual(got, want)) return reply.code(401).send({ error: { code: "unauthenticated", message: "مجاز نیست." } });
     // ابتدا پرداخت‌های باز تطبیق داده می‌شوند (تا سفارشِ در حال پرداخت اشتباهاً منقضی نشود) و سپس رزروهای سررسیدشده
     const payments = await reconcileOpenPayments(pool, cfg, { limit: 100 }).catch(() => ({ error: true }));
-    return { ok: true, payments, ...(await expireStaleOrders(pool, { limit: 200 })) };
+    const content = await publishDue(pool).catch(() => ({ error: true }));
+    return { ok: true, payments, content, ...(await expireStaleOrders(pool, { limit: 200 })) };
   };
   app.get("/api/internal/jobs/expire-orders", cronHandler as never);
   registerApi(app, { pool, cfg, secret, sms });
   const every = opts.expiryIntervalMs ?? (cfg.APP_ENV === "test" ? 0 : 60_000);
   let timer: NodeJS.Timeout | undefined;
-  if (every > 0) { timer = setInterval(() => { reconcileOpenPayments(pool, cfg).then(() => expireStaleOrders(pool)).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
+  if (every > 0) { timer = setInterval(() => { reconcileOpenPayments(pool, cfg).then(() => expireStaleOrders(pool)).then(() => publishDue(pool)).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
   app.addHook("onClose", async () => { if (timer) clearInterval(timer); await pool.end(); });
   return app;
 }
