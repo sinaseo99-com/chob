@@ -593,7 +593,7 @@ async function loginCookie(mobile: string): Promise<string> {
       await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-payment-result=cancelled]")]);
       await page.waitForSelector("[data-continue-pay]", { timeout: 8000 });
       check("انصراف از درگاه: پرداخت در جریان می‌ماند و لینک ادامه دیده می‌شود", (await page.$("[data-continue-pay]")) !== null && (await pj("/api/orders/" + ord.id)).json.order.paymentStatus === "unpaid");
-      const lg = await pj("/api/orders/" + ord.id + "/cancel", "POST"); check("لغو سفارش با پرداخت در جریان ۴۰۹ می‌شود", lg.status === 409 && lg.json.error.code === "payment_pending");
+      const lg = await pj("/api/orders/" + ord.id + "/cancel", "POST", {}); check("لغو سفارش با پرداخت در جریان ۴۰۹ می‌شود", lg.status === 409 && lg.json.error.code === "payment_pending");
       await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-continue-pay]")]);
       await page.waitForSelector("[data-pay-amount]", { timeout: 8000 });
       await page.click("[data-payment-result=failed]"); await page.waitForFunction(() => location.pathname === "/order", { timeout: 10000 }); await page.waitForSelector("[data-cancel-order]", { timeout: 8000 });
