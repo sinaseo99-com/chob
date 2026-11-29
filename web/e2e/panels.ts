@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import puppeteer, { type Page } from "puppeteer-core";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
-import { seedDev, seedCatalog, SEED_MOBILES as M } from "../../src/dev/seed.js";
+import { seedDev, seedCatalog, seedContent, SEED_MOBILES as M } from "../../src/dev/seed.js";
 
 const PORT = 3198, API_PORT = 4000, BASE = `http://127.0.0.1:${PORT}`;
 const results: { name: string; ok: boolean; detail?: string }[] = [];
@@ -15,7 +15,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const uid = () => randomUUID().replace(/-/g, "");
 
 (async () => {
-  const db = await freshDb("panels"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool);
+  const db = await freshDb("panels"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool); await seedContent(db.pool);
   const apiEnv = { ...process.env, DATABASE_URL: db.url, API_PORT: String(API_PORT), APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", OTP_MAX_PER_MOBILE: "1000", OTP_MAX_PER_IP: "10000", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "pan-".padEnd(40, "x") };
   const api = spawn("node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv, stdio: "ignore" });
   const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, API_PORT: String(API_PORT) } });

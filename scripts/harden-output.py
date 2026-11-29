@@ -11,6 +11,13 @@ def harden(path):
     s = open(path, encoding='utf8').read()
     s2, n = PAT.subn(lambda m: m.group(0) if m.group(1) is None else '${esc(' + m.group(1) + ')}', s)
     open(path, 'w', encoding='utf8').write(s2); return n
+def patch_kit_images():
+    # تصویر مقاله می‌تواند نشانی (مثل پوشهٔ رسانه) باشد، نه فقط نام تصویر کیت. idempotent.
+    p = os.path.join(root, 'web/public/kit/app.js'); s = open(p, encoding='utf8').read()
+    a = "image=n=>`/kit/images/${n}.jpg`"; b = "image=n=>/^\\//.test(n)?n:`/kit/images/${n}.jpg`"
+    if a in s: open(p, 'w', encoding='utf8').write(s.replace(a, b)); return 1
+    return 0
 if __name__ == '__main__':
     for rel in ['web/public/kit/app.js', 'web/public/panels/app.js']:
         print(rel, harden(os.path.join(root, rel)))
+    print('kit image patch', patch_kit_images())

@@ -1,21 +1,28 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { pages, pageBySlug } from "@/lib/sample-data";
-import { JsonLd } from "@/components/Bits";
-import { buildMeta, breadcrumbLd } from "@/lib/seo";
 import { KitShell } from "@/kit/KitShell";
+import { kitSeo, KitLd } from "@/kit/seo";
+import { abs } from "@/lib/seo";
+import { fetchPage } from "@/lib/content-server";
+import { PageBlocks } from "@/lib/blocks";
+export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
-export const dynamicParams = false;
-export function generateStaticParams() { return pages.map((p) => ({ slug: p.slug })); }
-export async function generateMetadata({ params }: Props): Promise<Metadata> { const p = pageBySlug((await params).slug); return p ? buildMeta("page", { title: p.title, excerpt: p.body[0] ?? "", path: `/${p.slug}`, seo: p.seo }) : { title: "برگه" }; }
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const p = await fetchPage((await params).slug);
+  if (!p) return { title: "صفحه پیدا نشد", robots: { index: false, follow: false } };
+  const firstText = (p.blocks.find((b) => b.type === "text")?.body as string | undefined) ?? "";
+  return kitSeo({ title: p.seoTitle || p.title, description: p.seoDescription || firstText.slice(0, 160) || p.title, path: `/${p.slug}`, noindex: p.noindex });
+}
+/** صفحهٔ بلوکیِ ذخیره‌شده؛ فقط منتشرشده. مسیر نامعلوم 404 واقعی می‌دهد (و بیکن مانیتور ۴۰۴ را فعال می‌کند). */
 export default async function Page({ params }: Props) {
-  const p = pageBySlug((await params).slug); if (!p || p.status !== "published") notFound();
-  const crumbs = [{ name: "خانه", path: "/" }, { name: p.title, path: `/${p.slug}` }];
+  const p = await fetchPage((await params).slug); if (!p) notFound();
+  const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ name: "خانه", path: "/" }, { name: p.title, path: `/${p.slug}` }].map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: abs(c.path) })) };
   return (
     <KitShell>
       <nav className="breadcrumbs" aria-label="مسیر صفحه"><a href="/">خانه</a><svg className="icon" aria-hidden="true"><use href="#i-chevron" /></svg><span aria-current="page">{p.title}</span></nav>
-      <article className="prose" style={{ maxWidth: 820, paddingBlockEnd: 60 }}><h1 style={{ fontSize: 38, marginBottom: 20 }}>{p.title}</h1>{p.body.map((t, k) => <p key={k}>{t}</p>)}</article>
-      <JsonLd data={breadcrumbLd(crumbs)} />
+      <h1 className="sr-only">{p.title}</h1>
+      <PageBlocks blocks={p.blocks} />
+      <KitLd data={crumbs} />
     </KitShell>
   );
 }

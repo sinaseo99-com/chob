@@ -1,7 +1,7 @@
 import "server-only";
 import { brand } from "@/lib/brand";
 import { apiFetch } from "@/lib/api-server";
-import { kitArticles, kitAuthor, kitProducts, kitSellers, type KitProduct, type KitSeller } from "@/kit/catalog";
+import { kitAuthor, kitProducts, kitSellers, type KitArticle, type KitProduct, type KitSeller } from "@/kit/catalog";
 
 /** منبع واحد کاتالوگ فروشگاه: همان API/دیتابیسی که پنل‌ها روی آن می‌نویسند. هیچ کاتالوگ ایستا برای محصول/فروشنده باقی نیست. */
 export type PubProduct = KitProduct & { description?: string; seoTitle?: string; seoDescription?: string; extra?: Record<string, string | boolean>; variants?: { name: string; sku: string; price: string | null; stock: number }[] };
@@ -26,7 +26,7 @@ export async function fetchCatalog(): Promise<Catalog> {
     throw new CatalogUnavailable(e);
   }
 }
-/** همان قالب window.KH بستهٔ طراحی؛ مقاله و نویسنده هنوز محتوای نمونهٔ کیت‌اند. */
-export function catalogJs(c: Catalog): string {
-  return "window.KH=" + JSON.stringify({ products: c.products, sellers: c.sellers, articles: kitArticles, author: kitAuthor }).replace(/</g, "\\u003c") + ";\n";
+/** همان قالب window.KH بستهٔ طراحی؛ مقاله‌ها از API محتوا می‌آیند (نه نمونهٔ کیت). */
+export function catalogJs(c: Catalog, articles: KitArticle[] = []): string {
+  return "window.KH=" + JSON.stringify({ products: c.products, sellers: c.sellers, articles, author: kitAuthor }).replace(/</g, "\\u003c") + ";\n";
 }

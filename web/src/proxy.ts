@@ -5,8 +5,35 @@ import { apiFetch } from "@/lib/api-server";
 
 type Me = { authenticated: boolean; user?: { roles: string[]; sellerIds: string[] } };
 
+const GATED = /^\/(admin|panel)(\/|$)|^\/account$|^\/seller\/register\/(?!account$)/;
+/** ریدایرکت‌های ذخیره‌شده (SEO): حداکثر ۵ پرش پشت‌سرهم، حلقه → رها؛ نتیجه (حتی «ندارد») ۱۵ ثانیه کش می‌شود تا هر صفحه یک درخواست API نسازد. */
+const rcache = new Map<string, { at: number; to: string | null; status: number }>();
+async function resolveStored(path: string): Promise<{ to: string; status: number } | null> {
+  const seen = new Set<string>([path]); let cur = path; let status = 301;
+  for (let hop = 0; hop < 5; hop++) {
+    let e = rcache.get(cur);
+    if (!e || Date.now() - e.at > 15_000) {
+      try { const r = await apiFetch(`/api/seo/resolve?path=${encodeURIComponent(cur)}`, { timeoutMs: 1500 }); const j = r.status === 200 ? await r.json<{ to: string; status: number }>() : null; e = { at: Date.now(), to: j?.to ?? null, status: j?.status ?? 301 }; }
+      catch { return null; } // API در دسترس نیست: صفحه عادی ادامه می‌یابد
+      if (rcache.size > 500) rcache.clear(); rcache.set(cur, e);
+    }
+    if (!e.to) break;
+    const next = e.to.split("#")[0]!; status = e.status;
+    if (seen.has(next)) return null; // حلقه
+    seen.add(next); cur = next;
+    if (/^https?:\/\//.test(cur)) break;
+  }
+  return cur === path ? null : { to: cur, status };
+}
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  if (!GATED.test(pathname)) {
+    if (process.env.NEXT_PUBLIC_DEMO_CATALOG === "1" || req.method !== "GET") return NextResponse.next();
+    const hit = await resolveStored(pathname);
+    if (!hit) return NextResponse.next();
+    const dest = /^https?:\/\//.test(hit.to) ? new URL(hit.to) : new URL(hit.to, req.url);
+    return NextResponse.redirect(dest, hit.status === 302 || hit.status === 307 || hit.status === 308 ? hit.status : 301);
+  }
   let me: Me = { authenticated: false };
   const demo = process.env.NEXT_PUBLIC_DEMO_CATALOG === "1"; // ورود نمایشی: کوکی kh_demo (بدون API)
   if (demo) me = req.cookies.get("kh_demo")?.value === "1" ? { authenticated: true, user: { roles: ["admin"], sellerIds: ["demo-arman"] } } : { authenticated: false };
@@ -27,4 +54,5 @@ export async function proxy(req: NextRequest) {
   const res = NextResponse.next(); res.headers.set("cache-control", "no-store"); return res;
 }
 
-export const config = { matcher: ["/admin/:path*", "/panel/:path*", "/account", "/seller/register/((?!account$).*)"] };
+// مسیرهای دروازه‌دار + همهٔ صفحه‌های عمومی (برای اجرای ریدایرکت‌های ذخیره‌شده)؛ فایل‌های ایستا و API خارج‌اند.
+export const config = { matcher: ["/((?!api/|_next/|kit/|panels/|sellkit/|embedded-api/|favicon|icon\\.svg|robots\\.txt|sitemap\\.xml|.*\\.[a-zA-Z0-9]+$).*)"] };

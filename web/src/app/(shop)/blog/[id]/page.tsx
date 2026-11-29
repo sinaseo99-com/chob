@@ -1,11 +1,34 @@
 import { notFound } from "next/navigation";
-import { KitPage, kitMeta } from "@/kit/KitPage";
-import { kitArticles } from "@/kit/catalog";
-import { kitSeo, KitLd, articleLd } from "@/kit/seo";
-export const dynamicParams = false;
-export function generateStaticParams() { return kitArticles.map((a) => ({ id: a.id })); }
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params; const a = kitArticles.find((x) => x.id === id);
-  return a ? kitSeo({ title: a.title, description: a.excerpt, path: `/blog/${a.id}`, image: `/kit/images/${a.image}.jpg`, type: "article" }) : kitMeta("article");
+import type { Metadata } from "next";
+import { KitShell } from "@/kit/KitShell";
+import { kitSeo, KitLd } from "@/kit/seo";
+import { abs } from "@/lib/seo";
+import { brand } from "@/lib/brand";
+import { fetchArticle, CATEGORY_NAMES } from "@/lib/content-server";
+import { ArticleBody } from "@/lib/blocks";
+export const dynamic = "force-dynamic";
+type Props = { params: Promise<{ id: string }> };
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const a = await fetchArticle((await params).id);
+  if (!a) return { title: "مقاله پیدا نشد", robots: { index: false, follow: false } };
+  return kitSeo({ title: a.seoTitle || a.title, description: a.seoDescription || a.excerpt, path: `/blog/${a.slug}`, canonical: a.canonical ?? undefined, noindex: a.noindex, image: a.coverUrl ?? undefined, type: "article" });
 }
-export default async function Page({ params }: { params: Promise<{ id: string }> }) { const { id } = await params; const a = kitArticles.find((x) => x.id === id); if (!a) notFound(); return (<><KitPage name="article" ssr={`/blog/${id}`} /><KitLd data={articleLd(a)} /></>); }
+/** مقالهٔ ذخیره‌شده: عنوان، نویسنده، تاریخ، تصویر و متن از دیتابیس در HTML اولیه؛ فقط منتشرشده‌ها (پیش‌نویس/زمان‌بندی‌نشده 404). */
+export default async function Page({ params }: Props) {
+  const slug = (await params).id; const a = await fetchArticle(slug); if (!a) notFound();
+  const date = a.publishedAt ? new Date(a.publishedAt).toLocaleDateString("fa-IR", { dateStyle: "long", timeZone: "Asia/Tehran" }) : "";
+  const ld = [
+    { "@context": "https://schema.org", "@type": "Article", headline: a.title, description: a.excerpt, ...(a.coverUrl ? { image: abs(a.coverUrl) } : {}), ...(a.publishedAt ? { datePublished: a.publishedAt } : {}), ...(a.authorName ? { author: { "@type": "Person", name: a.authorName } } : {}), publisher: { "@type": "Organization", name: brand.name }, mainEntityOfPage: abs(`/blog/${a.slug}`) },
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ name: "خانه", path: "/" }, { name: "مجله", path: "/blog" }, { name: a.title, path: `/blog/${a.slug}` }].map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: abs(c.path) })) },
+  ];
+  return (
+    <KitShell>
+      <nav className="breadcrumbs" aria-label="مسیر صفحه"><a href="/">خانه</a><svg className="icon" aria-hidden="true"><use href="#i-chevron" /></svg><a href="/blog">مجله</a><svg className="icon" aria-hidden="true"><use href="#i-chevron" /></svg><span aria-current="page">{a.title}</span></nav>
+      <header className="article-head"><a className="pill outline" href={`/blog/category?topic=${a.category}`}>{CATEGORY_NAMES[a.category] ?? a.category}</a><h1 data-article-title>{a.title}</h1>{a.excerpt && <p className="mb">{a.excerpt}</p>}
+        <div className="author-line">{a.authorName && <a href="/author">{a.authorName}</a>}{date && <span>{date}</span>}</div></header>
+      {a.coverUrl && <img id="article-cover" src={a.coverUrl} alt={a.title} style={{ maxWidth: "100%", height: "auto", borderRadius: 12 }} />}
+      <article className="prose" style={{ maxWidth: 820, paddingBlockEnd: 60 }}><ArticleBody body={a.body} /></article>
+      <KitLd data={ld} />
+    </KitShell>
+  );
+}

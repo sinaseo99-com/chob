@@ -92,3 +92,17 @@ export async function seedCatalog(pool: Pool) {
     }
   });
 }
+
+/** محتوای نمونهٔ توسعه: نویسنده و راهنماهای خرید (عنوان/خلاصهٔ آن‌ها از بستهٔ طراحی). متن کامل فقط برای «sofa-guide» است؛
+ *  بقیه فقط خلاصه دارند و باید از پنل ویرایش شوند. محتوای واقعی نیست و فقط در seed توسعه/آزمون اجرا می‌شود. */
+export async function seedContent(pool: Pool) {
+  const guides = (JSON.parse(readFileSync(join(import.meta.dirname, "sample-articles.json"), "utf8")) as { id: string; title: string; category: string; excerpt: string }[]).map((g) => ({ ...g, slug: g.id }));
+  const creator = (await pool.query<{ id: string }>("SELECT id FROM iam_users ORDER BY created_at, id LIMIT 1")).rows[0]!.id;
+  const full = readFileSync(join(import.meta.dirname, "sample-guide-sofa.txt"), "utf8");
+  const ex = (await pool.query<{ id: string }>("SELECT id FROM content_authors WHERE slug = 'sara-rad'")).rows[0];
+  const authorId = ex?.id ?? randomUUID();
+  if (!ex) await pool.query("INSERT INTO content_authors(id, slug, name, bio, status) VALUES ($1,'sara-rad','سارا راد','نویسندهٔ چیدمان و راهنمای خرید (نمونهٔ آزمایشی)','active')", [authorId]);
+  for (const g of guides) {
+    await pool.query("INSERT IGNORE INTO content_articles(id, slug, title, excerpt, body, author_id, category, status, published_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,'published',CURRENT_TIMESTAMP(6),$8)", [randomUUID(), g.slug, g.title, g.excerpt, g.slug === "sofa-guide" ? full : g.excerpt, authorId, g.category, creator]);
+  }
+}

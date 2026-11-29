@@ -7,7 +7,7 @@ import puppeteer, { type Page } from "puppeteer-core";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
 import { expireStaleOrders } from "../../src/orders/service.js";
-import { seedDev, seedCatalog, SEED_MOBILES as SM } from "../../src/dev/seed.js";
+import { seedDev, seedCatalog, seedContent, SEED_MOBILES as SM } from "../../src/dev/seed.js";
 
 const PORT = 3199, BASE = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [360, 390, 768, 1024, 1440];
@@ -73,7 +73,7 @@ async function loginCookie(mobile: string): Promise<string> {
 
 (async () => {
   // پایگاه داده و API واقعی برای e2e: پایگاه تازه، مهاجرت، دادهٔ نمونهٔ dev، سپس API و Next
-  const db = await freshDb("e2e"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool);
+  const db = await freshDb("e2e"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool); await seedContent(db.pool);
   const apiEnv = { ...process.env, DATABASE_URL: db.url, API_PORT: String(API_PORT), APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", OTP_MAX_PER_MOBILE: "1000", OTP_MAX_PER_IP: "10000", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "e2e-".padEnd(40, "x") };
   const api = spawn("node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv, stdio: "ignore" });
   const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, API_PORT: String(API_PORT) } });
@@ -239,7 +239,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("canonical و OG محصول", prod.includes('rel="canonical" href="') && prod.includes('property="og:image"'));
     check("متای robots در محیط آزمایشی noindex است", prod.includes('name="robots" content="noindex'));
     check("HTML اولیهٔ صفحهٔ اصلی کارت‌های محصول دارد", (await raw("/")).split('class="product-card"').length > 6);
-    check("HTML اولیهٔ مقاله: عنوان و JSON-LD Article", (await raw("/blog/workshop")).includes('"@type":"Article"'));
+    check("HTML اولیهٔ مقاله: عنوان و JSON-LD Article", (await raw("/blog/sofa-guide")).includes('"@type":"Article"'));
     const sm = await raw("/sitemap.xml");
     check("sitemap.xml در محیط آزمایشی/noindex خالی است (نشانی محصول ندارد)", !sm.includes("/p/sofa-nava") && !sm.includes("/s/own"));
     check("robots.txt در محیط آزمایشی همه‌چیز را می‌بندد", (await raw("/robots.txt")).includes("Disallow: /"));

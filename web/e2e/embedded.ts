@@ -4,14 +4,14 @@ import { spawn, execSync } from "node:child_process";
 import { join } from "node:path";
 import { freshDb } from "../../tests/helpers.js";
 import { up } from "../../src/db/migrate.js";
-import { seedDev, seedCatalog, SEED_MOBILES } from "../../src/dev/seed.js";
+import { seedDev, seedCatalog, seedContent, SEED_MOBILES } from "../../src/dev/seed.js";
 
 const PORT = 3197, BASE = `http://127.0.0.1:${PORT}`;
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail = "") => { results.push({ name, ok, detail }); console.log(ok ? "✓" : "✗", name, ok ? "" : detail); };
 
 (async () => {
-  const db = await freshDb("embedded"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool);
+  const db = await freshDb("embedded"); await up(db.pool, join(process.cwd(), "../db/migrations")); await seedDev(db.pool); await seedCatalog(db.pool); await seedContent(db.pool);
   const env: NodeJS.ProcessEnv = { ...process.env, EMBEDDED_API: "1", DATABASE_URL: db.url, DB_POOL_MAX: "3", APP_ENV: "test", OTP_FIXED_CODE: "12345", OTP_RESEND_SECONDS: "0", ALLOWED_ORIGINS: BASE, AUTH_SECRET: "emb-".padEnd(40, "x") };
   delete env.API_ORIGIN; delete env.API_PORT; delete env.NEXT_PUBLIC_DEMO_CATALOG;
   const srv = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { stdio: "ignore", env });
@@ -49,6 +49,29 @@ const check = (name: string, ok: boolean, detail = "") => { results.push({ name,
     const cat = await call("/category"); check("صفحهٔ دسته‌بندی ۲۰۰", cat.status === 200, String(cat.status));
     const kc = await call("/kit/catalog.js"); check("کاتالوگ سروری (/kit/catalog.js) از پایگاه، شامل محصول واقعی", kc.status === 200 && kc.text.includes(prod.slug), String(kc.status));
     const miss = await call("/p/no-such-product-xyz"); check("محصول ناموجود: ۴۰۴ واقعی", miss.status === 404, String(miss.status));
+
+    // محتوای ذخیره‌شده: مقاله/صفحه/ریدایرکت/۴۰۴ از همان پایگاه (بدون محتوای نمونهٔ ایستا)
+    const art = await call("/blog/sofa-guide"); check("مقاله از پایگاه: ۲۰۰ با عنوان و JSON-LD در HTML اولیه", art.status === 200 && art.text.includes("مبل مناسب فضای خانه") && art.text.includes('"@type":"Article"') && art.text.includes('rel="canonical"'), String(art.status));
+    check("مقاله: متن ذخیره‌شده در HTML اولیه", art.text.includes("از فضای زندگی خودت شروع کن"));
+    const bl = await call("/blog"); check("فهرست بلاگ از دیتابیس شامل مقالهٔ منتشرشده", bl.status === 200 && bl.text.includes("sofa-guide"), String(bl.status));
+    await db.pool.query("UPDATE content_articles SET status = 'draft' WHERE slug = 'fabric-guide'");
+    const dr = await call("/blog/fabric-guide"); check("پیش‌نویس عمومی نیست (۴۰۴)", dr.status === 404, String(dr.status));
+    const blDraft = await call("/kit/catalog.js"); check("پیش‌نویس در فهرست عمومی نیست", !blDraft.text.includes("fabric-guide"));
+    await db.pool.query("UPDATE content_articles SET status = 'published' WHERE slug = 'fabric-guide'");
+    const adm0 = (await db.pool.query<{ id: string }>("SELECT id FROM iam_users ORDER BY created_at, id LIMIT 1")).rows[0]!.id;
+    await db.pool.query("INSERT INTO content_pages(id, slug, title, blocks, status, created_by) VALUES (UUID(), 'about-us', 'درباره ما', $1, 'published', $2)", [JSON.stringify([{ type: "text", heading: "داستان ما", body: "متن آزمایشی صفحه" }, { type: "cta", label: "برو به فروشگاه", href: "/category", text: "" }]), adm0]);
+    await db.pool.query("INSERT INTO content_pages(id, slug, title, blocks, status, created_by) VALUES (UUID(), 'hidden-page', 'پنهان', '[]', 'draft', $1)", [adm0]);
+    const pgc = await call("/about-us"); check("صفحهٔ بلوکی از دیتابیس: ۲۰۰ و محتوا در HTML اولیه", pgc.status === 200 && pgc.text.includes("داستان ما") && pgc.text.includes("برو به فروشگاه"), String(pgc.status));
+    const pgd = await call("/hidden-page"); check("صفحهٔ پیش‌نویس ۴۰۴", pgd.status === 404, String(pgd.status));
+    const unk = await call("/no-such-page-xyz"); check("مسیر نامعلوم ۴۰۴ واقعی", unk.status === 404, String(unk.status));
+    const bc = await call("/api/seo/404", "POST", { path: "/no-such-page-xyz" }); check("بیکن ۴۰۴ ثبت می‌شود", bc.status === 200 && bc.json?.recorded === true, JSON.stringify(bc.json));
+    const row404 = (await db.pool.query<{ hits: bigint }>("SELECT hits FROM seo_404 WHERE path = '/no-such-page-xyz'")).rows[0]; check("ردیف مانیتور ۴۰۴ در پایگاه", !!row404 && Number(row404.hits) >= 1);
+    const ins = (a: string, b: string, code = 301) => db.pool.query("INSERT INTO seo_redirects(id, from_path, to_path, status_code, created_by) VALUES (UUID(), $1, $2, $3, $4)", [a, b, code, adm0]);
+    await ins("/old-guide", "/blog/sofa-guide"); await ins("/chain-a", "/chain-b"); await ins("/chain-b", "/blog/sofa-guide", 302); await ins("/loop-a", "/loop-b"); await ins("/loop-b", "/loop-a");
+    const rd = await call("/old-guide"); check("ریدایرکت ذخیره‌شده اجرا می‌شود (۳۰۱ به مقصد)", rd.status === 301 && (rd.headers.get("location") ?? "").endsWith("/blog/sofa-guide"), `${rd.status} ${rd.headers.get("location")}`);
+    const rc = await call("/chain-a"); check("زنجیرهٔ ریدایرکت یک‌جا به مقصد نهایی می‌رود", (rc.status === 302 || rc.status === 301) && (rc.headers.get("location") ?? "").endsWith("/blog/sofa-guide"), `${rc.status} ${rc.headers.get("location")}`);
+    const rl = await call("/loop-a"); check("حلقهٔ ریدایرکت اجرا نمی‌شود (۴۰۴ به‌جای حلقهٔ بی‌پایان)", rl.status === 404, `${rl.status}`);
+    const hitsRow = (await db.pool.query<{ hits: bigint }>("SELECT hits FROM seo_redirects WHERE from_path = '/old-guide'")).rows[0]!; check("شمارندهٔ بازدید ریدایرکت زیاد شد", Number(hitsRow.hits) >= 1);
 
     // سبد و سفارش
     const add = await call("/api/cart/items", "PUT", { product: prod.slug, sku: prod.sku, qty: 1 }); check("افزودن به سبد", add.status === 200 && add.json?.cart?.itemCount === 1, JSON.stringify(add.json).slice(0, 200));
