@@ -579,9 +579,24 @@ async function loginCookie(mobile: string): Promise<string> {
       check("پیگیری: فهرست سفارش‌های من نمایش داده می‌شود", (await text()).includes(ord.number));
       await page.type("#tracking-code", ord.number); await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.keyboard.press("Enter")]);
       check("پیگیری با شماره: به همان سفارش می‌رود", new URL(page.url()).searchParams.get("order") === ord.id);
-      // صفحهٔ درگاه آزمایشی در این مرحله وضعیت پرداخت نمی‌سازد
-      await page.goto(BASE + "/pay/sandbox?order=" + ord.id, { waitUntil: "networkidle0" }); await wait(500);
-      check("صفحهٔ درگاه: پرداخت فعال نیست و دکمه‌ها غیرفعال‌اند", (await text()).includes("در تحویل بعدی فعال می‌شود") && (await page.$$eval("[data-payment-result]", (b) => b.every((x) => (x as HTMLButtonElement).disabled))));
+      // پرداخت sandbox از رابط: گزینه‌ها از سرور، مبلغ غیرقابل‌تغییر، ناموفق ← تلاش دوباره، انصراف ← پرداخت در جریان مانع لغو
+      await page.goto(BASE + "/order?order=" + ord.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-pay-kind]", { timeout: 8000 });
+      const kinds = await page.$$eval("[data-pay-kind]", (b) => b.map((x) => (x as HTMLElement).dataset.payKind));
+      check("پرداخت: گزینه‌های پرداخت از سرور می‌آید (کامل حتماً هست)", kinds.includes("full"), kinds.join(","));
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-pay-kind=full]")]);
+      await page.waitForSelector("[data-pay-amount]", { timeout: 8000 });
+      check("صفحهٔ درگاه: سفارش و مبلغ سروری نمایش داده می‌شود و اطلاعات کارت فقط‌خواندنی است", (await text()).includes(ord.number) && (await page.$eval("#test-card", (e: any) => e.readOnly)) === true && (await page.$$eval("[data-payment-result]", (b) => b.every((x) => !(x as HTMLButtonElement).disabled))));
+      await page.click("[data-payment-result=failed]"); await page.waitForFunction(() => location.pathname === "/order", { timeout: 10000 }); await page.waitForSelector("[data-pay-result]", { timeout: 8000 });
+      check("پرداخت ناموفق: پیام روی صفحهٔ سفارش، هنوز پرداخت‌نشده و امکان تلاش دوباره", (await page.$eval("[data-pay-result]", (e) => (e as HTMLElement).dataset.payResult)) === "failed" && (await pj("/api/orders/" + ord.id)).json.order.paymentStatus === "unpaid" && (await page.$("[data-pay-kind=full]")) !== null);
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-pay-kind=full]")]);
+      await page.waitForSelector("[data-pay-amount]", { timeout: 8000 });
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-payment-result=cancelled]")]);
+      await page.waitForSelector("[data-continue-pay]", { timeout: 8000 });
+      check("انصراف از درگاه: پرداخت در جریان می‌ماند و لینک ادامه دیده می‌شود", (await page.$("[data-continue-pay]")) !== null && (await pj("/api/orders/" + ord.id)).json.order.paymentStatus === "unpaid");
+      const lg = await pj("/api/orders/" + ord.id + "/cancel", "POST"); check("لغو سفارش با پرداخت در جریان ۴۰۹ می‌شود", lg.status === 409 && lg.json.error.code === "payment_pending");
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-continue-pay]")]);
+      await page.waitForSelector("[data-pay-amount]", { timeout: 8000 });
+      await page.click("[data-payment-result=failed]"); await page.waitForFunction(() => location.pathname === "/order", { timeout: 10000 }); await page.waitForSelector("[data-cancel-order]", { timeout: 8000 });
       // سفارش در پنل فروشنده و مدیر؛ فروشندهٔ دیگر مرسولهٔ آن را نمی‌بیند
       manualAuth = true; await page.deleteCookie(...(await page.cookies(BASE)));
       const sc = sessions.seller.split("="); await page.setCookie({ name: sc[0]!, value: sc[1]!, url: BASE, httpOnly: true, sameSite: "Lax" });
@@ -615,6 +630,20 @@ async function loginCookie(mobile: string): Promise<string> {
       const ex = await expireStaleOrders(db.pool); check("job انقضا سفارش پرداخت‌نشدهٔ گذشته از مهلت را منقضی کرد", ex.expired === 1, JSON.stringify(ex));
       await page.goto(BASE + "/order?order=" + o2id, { waitUntil: "networkidle0" }); await wait(700);
       check("رابط: سفارش منقضی با پیام مهلت رزرو و بدون دکمهٔ لغو", (await text()).includes("مهلت رزرو سفارش تمام شد") && (await page.$("[data-cancel-order]")) === null);
+      // پرداخت موفق از رابط روی سفارش سوم
+      await page.goto(BASE + "/p/ui-table", { waitUntil: "networkidle0" }); await wait(500); await page.click("[data-add-current]"); await wait(900);
+      await page.goto(BASE + "/checkout", { waitUntil: "networkidle0" }); await page.waitForSelector("#place-order", { timeout: 8000 });
+      await (await page.$("[name=address]:not([value=new])"))!.click(); await page.click("#install-order"); await page.click("#accept-order");
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("#place-order")]);
+      const o3id = new URL(page.url()).searchParams.get("order")!;
+      check("تسویه: درخواست نصب روی سفارش ثبت می‌شود", (await pj("/api/orders/" + o3id)).json.order.installationRequested === true);
+      await page.waitForSelector("[data-pay-kind=full]", { timeout: 8000 });
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0", timeout: 15000 }), page.click("[data-pay-kind=full]")]);
+      await page.waitForSelector("[data-pay-amount]", { timeout: 8000 });
+      await page.click("[data-payment-result=success]"); await page.waitForFunction(() => location.pathname === "/order", { timeout: 10000 }); await page.waitForSelector("[data-pay-result]", { timeout: 8000 });
+      const o3 = (await pj("/api/orders/" + o3id)).json.order;
+      check("پرداخت موفق از رابط: سفارش پرداخت‌شده، مانده صفر، بدون دکمهٔ پرداخت/لغو", o3.paymentStatus === "paid" && o3.due === "0" && o3.paid === o3.total && (await text()).includes("پرداخت کامل شد") && (await page.$("[data-pay-kind]")) === null && (await page.$("[data-cancel-order]")) === null);
+      const tbal = await db.pool.query("SELECT COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c FROM fin_lines"); check("دفتر مالی پس از پرداخت از رابط متوازن است", tbal.rows[0].d === tbal.rows[0].c && tbal.rows[0].d > 0n);
       check("هیچ خطای صفحه (pageerror) در مسیر سبد/سفارش", pageErrs.length === uiErr0, pageErrs.slice(uiErr0).join(" | ").slice(0, 200));
       manualAuth = false;
     }

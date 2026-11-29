@@ -123,7 +123,7 @@
     sum.hidden = false;
     const keep = { name: $('#full-name')?.value, mobile: $('#mobile')?.value, city: $('#city')?.value, postal: $('#postal')?.value, address: $('#address')?.value };
     const items = c.groups.map((g) => `<section class="checkout-block"><div class="row between mb"><h2 style="font-size:19px">مرسوله از ${esc(g.seller.name)}</h2><span class="pill outline">${esc(g.seller.city)}</span></div>${g.items.map((i) => `<div class="checkout-item"><img src="${img(i.image)}" alt="${esc(i.title)}" width="1536" height="1024"><div><h3>${esc(i.title)}</h3><p>${i.variant && i.variant !== 'پیش‌فرض' ? esc(i.variant) + ' · ' : ''}${fa(i.qty)} عدد</p>${i.issues.length ? `<p class="field-error" role="alert">${esc(itemIssues(i).join(' · '))}</p>` : ''}</div><span class="price">${money(i.lineTotal)}</span></div>`).join('')}<div class="divider"></div><div class="row between small"><span>ارسال از ${esc(g.seller.city)}</span><strong>${money(g.shipping)}</strong></div><div class="row between small mt"><span>مجموع این مرسوله</span><strong>${money(g.total)}</strong></div>${g.deposit.enabled ? `<p class="small muted mt">این فروشنده بیعانه دارد (${g.deposit.bp === null ? 'درصد تعیین‌نشده' : fa(g.deposit.bp / 100) + '٪'}؛ ${money(g.deposit.rial || '0')}). انتخاب پرداخت کامل یا بیعانه در مرحلهٔ پرداخت است.</p>` : ''}</section>`).join('');
-    form.innerHTML = addressBlock() + `<div id="checkout-items">${items}</div><section class="checkout-block"><h2>بررسی و تأیید</h2><div class="alert">${icon('info')}<span>با ثبت سفارش، موجودی برایت رزرو می‌شود. پرداخت هنوز فعال نیست؛ سفارشِ پرداخت‌نشده پس از مهلت رزرو خودکار منقضی می‌شود.</span></div><label class="check mt"><input type="checkbox" id="accept-order">مشخصات سفارش را بررسی کرده‌ام و می‌دانم پرداخت در این مرحله انجام نمی‌شود.</label><span class="field-error" id="accept-error" role="alert" aria-live="polite"></span><p class="field-error" id="place-error" role="alert" aria-live="assertive"></p></section>`;
+    form.innerHTML = addressBlock() + `<div id="checkout-items">${items}</div><section class="checkout-block"><h2>بررسی و تأیید</h2><div class="alert">${icon('info')}<span>با ثبت سفارش، موجودی برایت رزرو می‌شود و در صفحهٔ سفارش می‌توانی با درگاه آزمایشی (بیعانه یا کامل) پرداخت کنی. سفارشِ پرداخت‌نشده پس از مهلت رزرو خودکار منقضی می‌شود.</span></div><label class="check mt"><input type="checkbox" id="install-order">درخواست نصب/مونتاژ دارم (هزینه و هماهنگی را فروشنده اعلام می‌کند)</label><label class="check mt"><input type="checkbox" id="accept-order">مشخصات سفارش را بررسی کرده‌ام و می‌دانم پرداخت در مرحلهٔ بعد، روی درگاه آزمایشی انجام می‌شود.</label><span class="field-error" id="accept-error" role="alert" aria-live="polite"></span><p class="field-error" id="place-error" role="alert" aria-live="assertive"></p></section>`;
     sum.innerHTML = summaryHtml(c, true);
     if (keep.name) $('#full-name').value = keep.name; if (keep.mobile) $('#mobile').value = keep.mobile; if (keep.city) $('#city').value = keep.city; if (keep.postal) $('#postal').value = keep.postal; if (keep.address) $('#address').value = keep.address;
     if (state.me.name && !$('#full-name').value) $('#full-name').value = state.me.name; if (state.me.mobile && !$('#mobile').value) $('#mobile').value = state.me.mobile;
@@ -153,7 +153,7 @@
         if (!ar.ok) { perr.textContent = ar.message; return; }
         addressId = ar.data.item.id; addresses.push(ar.data.item); addrChoice = addressId;
       }
-      const r = await api('POST', '/api/orders', { idempotencyKey: idemKey(), addressId });
+      const r = await api('POST', '/api/orders', { idempotencyKey: idemKey(), addressId, installation: !!$('#install-order')?.checked });
       if (r.status === 401) { toLogin(); return; }
       if (!r.ok) { perr.textContent = r.message; await loadCart(); renderCheckout(); if ($('#place-error')) $('#place-error').textContent = r.message; return; }
       clearIdem(); setCount(0); location.href = '/order?order=' + encodeURIComponent(r.data.order.id);
@@ -162,15 +162,25 @@
 
   /* ───── جزئیات و فهرست سفارش ───── */
   const orderQuery = () => new URLSearchParams(location.search).get('order');
-  function orderBadge(o) { const cls = o.status === 'cancelled' || o.status === 'expired' ? 'failed' : 'pending'; return cls; }
+  function orderBadge(o) { const cls = o.status === 'cancelled' || o.status === 'expired' ? 'failed' : o.paymentStatus === 'paid' ? 'success' : 'pending'; return cls; }
+  const PKIND = { deposit: 'پرداخت بیعانه', full: 'پرداخت کامل', remaining: 'پرداخت مانده' };
+  const PST = { pending: 'در انتظار نتیجه', succeeded: 'موفق', failed: 'ناموفق', unknown: 'نتیجهٔ نامعلوم', expired: 'منقضی', cancelled: 'لغو' };
+  function payBox(o) {
+    const opts = (o.paymentOptions || []).map((x) => `<button class="btn block mt" type="button" data-pay-kind="${esc(x.kind)}">${PKIND[x.kind]} · ${money(x.amount)}</button>`).join('');
+    const open = (o.payments || []).find((x) => x.status === 'pending' || x.status === 'unknown');
+    const hist = (o.payments || []).length ? `<ul class="small mt" data-payment-history>${o.payments.map((x) => `<li>${PKIND[x.kind] || x.kind} · ${money(x.amount)} · ${PST[x.status] || x.status}${x.late ? ' (دیرهنگام؛ اعمال نشد)' : ''}</li>`).join('')}</ul>` : '';
+    const sum = BigInt(o.paid) > 0n ? `<dl><dt>پرداخت‌شده</dt><dd>${money(o.paid)}</dd><dt>مانده</dt><dd>${money(o.due)}</dd>${BigInt(o.refunded) > 0n ? `<dt>بازگشت وجه</dt><dd>${money(o.refunded)}</dd>` : ''}</dl>` : '';
+    const cont = open ? `<a class="btn block mt" href="/pay/sandbox?authority=${encodeURIComponent(open.authority)}" data-continue-pay>ادامهٔ پرداخت در درگاه آزمایشی</a>` : '';
+    return `${sum}${opts}${cont}${hist}<p class="tiny mt">درگاه آزمایشی است؛ هیچ وجه واقعی جابه‌جا نمی‌شود.</p>`;
+  }
   function orderHtml(o) {
     const dead = o.status !== 'placed', cls = orderBadge(o);
-    const hero = `<section class="status-hero ${cls}"><div class="status-circle">${icon(dead ? 'close' : 'clock')}</div><div><h2>${o.status === 'placed' ? 'سفارش ثبت شد؛ در انتظار پرداخت' : o.status === 'expired' ? 'مهلت رزرو سفارش تمام شد' : 'سفارش لغو شد'}</h2><p>${o.status === 'placed' ? `پرداخت در این مرحله فعال نیست. موجودی تا ${o.expiresAt ? esc(when(o.expiresAt)) : 'پایان مهلت رزرو'} برایت رزرو است و پس از آن خودکار آزاد می‌شود.` : 'موجودی رزروشده آزاد شده است؛ در صورت نیاز دوباره از سبد سفارش بده.'}</p></div></section>`;
+    const hero = `<section class="status-hero ${cls}"><div class="status-circle">${icon(dead ? 'close' : 'clock')}</div><div><h2>${o.status === 'placed' ? (o.paymentStatus === 'paid' ? 'پرداخت کامل شد' : o.paymentStatus === 'deposit_paid' ? 'بیعانه پرداخت شد' : 'سفارش ثبت شد؛ در انتظار پرداخت') : o.status === 'expired' ? 'مهلت رزرو سفارش تمام شد' : 'سفارش لغو شد'}</h2><p>${o.status === 'placed' ? (o.paymentStatus === 'unpaid' ? `موجودی تا ${o.expiresAt ? esc(when(o.expiresAt)) : 'پایان مهلت رزرو'} برایت رزرو است و پس از آن خودکار آزاد می‌شود. برای ادامه یکی از روش‌های پرداخت (آزمایشی) را انتخاب کن.` : 'بخشی از مبلغ پرداخت شده است؛ برای تکمیل سفارش مانده را پرداخت کن.') : 'موجودی رزروشده آزاد شده است؛ در صورت نیاز دوباره از سبد سفارش بده.'}</p></div></section>`;
     const meta = `<div class="order-meta"><div><span>شماره سفارش</span><strong class="ltr">${esc(o.number)}</strong></div><div><span>تاریخ ثبت</span><strong>${esc(when(o.createdAt))}</strong></div><div><span>وضعیت پرداخت</span><strong>${esc(PAY[o.paymentStatus] || o.paymentStatus)}</strong></div><div><span>وضعیت سفارش</span><strong>${esc(ORD[o.status] || o.status)}</strong></div></div>`;
     const groups = o.groups.map((g) => `<section class="checkout-block"><div class="row between mb"><h2 style="font-size:21px">${esc(g.seller.name)}</h2><span class="pill outline ltr">${esc(g.number)}</span></div><div class="order-lines">${g.items.map((i) => { const p = productBySlug(i.product); return `<div><img src="${img(p?.image)}" alt="${esc(i.title)}" width="1536" height="1024"><div><h3><a href="/p/${encodeURIComponent(i.product)}">${esc(i.title)}</a></h3><p class="tiny">${i.variant && i.variant !== 'پیش‌فرض' ? esc(i.variant) + ' · ' : ''}${fa(i.qty)} عدد · قیمت واحد ${money(i.unitPrice)}</p></div><span class="price">${money(i.lineTotal)}</span></div>`; }).join('')}</div><div class="divider"></div><div class="row wrap"><span class="pill outline">پرداخت: ${esc(PAY[g.paymentStatus] || g.paymentStatus)}</span><span class="pill outline">آماده‌سازی: ${esc(FUL[g.fulfillmentStatus] || g.fulfillmentStatus)}</span><span class="pill outline">ارسال: ${esc(SHIP[g.shippingStatus] || g.shippingStatus)}</span></div><div class="row between small mt"><span>ارسال این مرسوله</span><strong>${money(g.shipping)}</strong></div><div class="row between small mt"><span>مجموع این مرسوله</span><strong>${money(g.total)}</strong></div>${g.deposit.enabled ? `<p class="small muted mt">بیعانهٔ این فروشنده: ${money(g.deposit.rial)} (${fa(g.deposit.bp / 100)}٪)</p>` : ''}</section>`).join('');
     const a = o.address;
     const addr = `<section class="checkout-block"><h2>نشانی و دریافت‌کننده</h2><p>${esc(a.recipient)} · <bdi dir="ltr">${esc(a.mobile)}</bdi></p><p class="mt">${esc(a.city)}، ${esc(a.address)}</p><p class="small mt">کد پستی: <bdi dir="ltr">${esc(a.postalCode)}</bdi></p></section>`;
-    const aside = `<aside class="summary"><h2>صورتحساب سفارش</h2><dl><dt>جمع کالاها</dt><dd>${money(o.subtotal)}</dd><dt>ارسال</dt><dd>${money(o.shipping)}</dd></dl><div class="total-row"><strong>جمع نهایی</strong><span class="price">${money(o.total)}</span></div>${o.groups.some((g) => g.deposit.enabled) ? `<dl><dt>مجموع بیعانه (فروشندگان دارای بیعانه)</dt><dd>${money(o.deposit)}</dd></dl>` : ''}${o.status === 'placed' && o.paymentStatus === 'unpaid' ? '<button class="btn secondary block" type="button" data-cancel-order>لغو سفارش</button>' : ''}<button class="btn secondary block" data-print type="button">چاپ جزئیات سفارش</button><p class="small">پرداخت آزمایشی در مرحلهٔ بعد فعال می‌شود.</p><p class="field-error" id="order-error" role="alert" aria-live="assertive"></p></aside>`;
+    const aside = `<aside class="summary"><h2>صورتحساب سفارش</h2><dl><dt>جمع کالاها</dt><dd>${money(o.subtotal)}</dd><dt>ارسال</dt><dd>${money(o.shipping)}</dd></dl><div class="total-row"><strong>جمع نهایی</strong><span class="price">${money(o.total)}</span></div>${o.groups.some((g) => g.deposit.enabled) ? `<dl><dt>مجموع بیعانه (فروشندگان دارای بیعانه)</dt><dd>${money(o.deposit)}</dd></dl>` : ''}${o.status === 'placed' && o.paymentStatus === 'unpaid' ? '<button class="btn secondary block" type="button" data-cancel-order>لغو سفارش</button>' : ''}<button class="btn secondary block" data-print type="button">چاپ جزئیات سفارش</button>${payBox(o)}<p class="field-error" id="order-error" role="alert" aria-live="assertive"></p></aside>`;
     return hero + meta + `<div class="commerce-layout"><div>${groups}${addr}</div>${aside}</div>`;
   }
   async function renderOrder() {
@@ -189,8 +199,16 @@
     if (isTransient(r)) { root.innerHTML = retryBox(r, 'order'); return; }
     if (r.status === 401) { root.innerHTML = `<div class="empty-state"><h2>برای دیدن سفارش وارد شو</h2><a class="btn" href="${loginUrl()}">ورود با شماره همراه</a></div>`; return; }
     if (!r.ok) { root.innerHTML = `<div class="empty-state"><h2>سفارشی با این شناسه پیدا نشد</h2><p>شناسه را بررسی کن.</p><a class="btn" href="/order">فهرست سفارش‌های من</a></div>`; return; }
-    root.innerHTML = orderHtml(r.data.order);
+    const pr = new URLSearchParams(location.search).get('pay');
+    root.innerHTML = (pr ? `<div class="alert" role="status" data-pay-result="${esc(pr)}">${pr === 'succeeded' ? 'پرداخت آزمایشی با موفقیت ثبت شد.' : pr === 'failed' ? 'پرداخت ناموفق بود؛ می‌توانی دوباره تلاش کنی.' : pr === 'unknown' ? 'نتیجهٔ پرداخت هنوز نامعلوم است؛ پس از بررسی، وضعیت خودکار به‌روز می‌شود.' : 'پرداخت در انتظار نتیجه است.'}</div>` : '') + orderHtml(r.data.order);
     document.title = 'سفارش ' + r.data.order.number + ' | خانه‌آرا';
+  }
+  async function startPay(btn) {
+    const id = orderQuery(); if (!id) return; btn.disabled = true;
+    const key = ('p' + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
+    const r = await api('POST', `/api/orders/${encodeURIComponent(id)}/payments`, { kind: btn.dataset.payKind, idempotencyKey: key });
+    if (!r.ok) { btn.disabled = false; const e = $('#order-error'); if (e) e.textContent = r.message; return; }
+    location.href = r.data.payment.redirectUrl;
   }
   async function cancelOrder(btn) {
     const id = orderQuery(); if (!id) return;
@@ -206,11 +224,29 @@
     if (o) location.href = '/order?order=' + encodeURIComponent(o.id); else toast('سفارشی با این شناسه در حساب تو پیدا نشد.');
   }
 
-  /* ───── صفحهٔ درگاه آزمایشی: پرداخت این مرحله وجود ندارد ───── */
-  function renderPayStub() {
+  /* ───── صفحهٔ درگاه آزمایشی: تصمیم کاربر را به سرور می‌دهد؛ نتیجه را همیشه سرور از درگاه verify می‌کند ───── */
+  async function renderPaySandbox() {
     const side = $('#sandbox-data'); if (!side) return;
-    side.innerHTML = '<div class="alert">پرداخت آزمایشی در تحویل بعدی فعال می‌شود. در این مرحله سفارش بدون پرداخت ثبت می‌شود و هیچ وضعیت پرداختی تغییر نمی‌کند.</div><a class="btn block mt" href="/order">دیدن سفارش‌های من</a>';
-    $$('[data-payment-result]').forEach((b) => { b.disabled = true; b.setAttribute('aria-disabled', 'true'); });
+    const authority = new URLSearchParams(location.search).get('authority');
+    const lock = (msg) => { side.innerHTML = `<div class="alert" role="alert">${msg}</div><a class="btn block mt" href="/order">دیدن سفارش‌های من</a>`; $$('[data-payment-result]').forEach((b) => { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }); };
+    if (!authority) return lock('پرداختی برای نمایش نیست. از صفحهٔ سفارش پرداخت را شروع کن.');
+    if (!(await loadMe())) return lock('برای ادامه وارد حسابت شو.');
+    const r = await api('GET', '/api/sandbox-gateway/' + encodeURIComponent(authority));
+    if (!r.ok) return lock(esc(r.message || 'پرداخت پیدا نشد.'));
+    const p = r.data.payment, num = r.data.orderNumber, oid = r.data.orderId;
+    side.innerHTML = `<h3>خلاصهٔ پرداخت</h3><dl><dt>سفارش</dt><dd class="ltr">${esc(num)}</dd><dt>نوع</dt><dd>${PKIND[p.kind] || p.kind}</dd><dt>مبلغ</dt><dd data-pay-amount>${money(p.amount)}</dd></dl><p class="tiny">مبلغ را سرور تعیین کرده است و قابل تغییر نیست.</p><p class="field-error" id="sandbox-error" role="alert" aria-live="assertive"></p>`;
+    if (p.status !== 'pending' && p.status !== 'unknown') return lock('این پرداخت دیگر باز نیست (' + (PST[p.status] || p.status) + ').');
+    const box = $('.sandbox-options'); if (box && !$('[data-payment-result=timeout]')) { const t = document.createElement('button'); t.className = 'btn soft block'; t.type = 'button'; t.dataset.paymentResult = 'timeout'; t.textContent = 'شبیه‌سازی نتیجهٔ نامعلوم (تایم‌اوت)'; box.insertBefore(t, box.lastElementChild); }
+    window.__khSandbox = { authority, oid };
+  }
+  async function sandboxDecide(btn) {
+    const ctx = window.__khSandbox; if (!ctx) return; const out = btn.dataset.paymentResult;
+    if (out === 'cancelled') { location.href = '/order?order=' + encodeURIComponent(ctx.oid); return; }
+    $$('[data-payment-result]').forEach((b) => { b.disabled = true; });
+    const d = await api('POST', `/api/sandbox-gateway/${encodeURIComponent(ctx.authority)}/decide`, { outcome: out });
+    if (!d.ok) { const e = $('#sandbox-error'); if (e) e.textContent = d.message; $$('[data-payment-result]').forEach((b) => { b.disabled = false; }); return; }
+    const c = await api('POST', '/api/payments/callback', { authority: ctx.authority });
+    location.href = '/order?order=' + encodeURIComponent(ctx.oid) + '&pay=' + encodeURIComponent(c.ok ? c.data.payment.status : 'pending');
   }
 
   /* ───── رویدادها: قبل از app.js (capture) تا حالت محلی/نمونهٔ کیت اجرا نشود ───── */
@@ -221,9 +257,10 @@
     if (add) { e.preventDefault(); e.stopImmediatePropagation(); addToCart(add); return; }
     const q = t.closest('button[data-cq]'); if (q) { e.preventDefault(); e.stopImmediatePropagation(); changeQty(q.dataset.slug, q.dataset.sku, Number(q.dataset.cq)); return; }
     const r = t.closest('button[data-cr]'); if (r) { e.preventDefault(); e.stopImmediatePropagation(); changeQty(r.dataset.slug, r.dataset.sku, -99999); return; }
+    const pk = t.closest('button[data-pay-kind]'); if (pk) { e.preventDefault(); e.stopImmediatePropagation(); startPay(pk); return; }
     const cancel = t.closest('[data-cancel-order]'); if (cancel) { e.preventDefault(); e.stopImmediatePropagation(); cancelOrder(cancel); return; }
     const blocked = t.closest('a[data-blocked]'); if (blocked) { e.preventDefault(); return; }
-    const pay = t.closest('button[data-payment-result]'); if (pay) { e.preventDefault(); e.stopImmediatePropagation(); toast('پرداخت آزمایشی در این مرحله فعال نیست.'); }
+    const pay = t.closest('button[data-payment-result]'); if (pay) { e.preventDefault(); e.stopImmediatePropagation(); sandboxDecide(pay); }
   }, true);
   window.addEventListener('change', (e) => {
     const t = e.target; if (t && t.name === 'address' && t.closest('#checkout-form')) { addrChoice = t.value; const n = $('#new-address'); if (n) n.hidden = t.value !== 'new'; }
@@ -244,6 +281,6 @@
       renderCheckout();
     }
     if (PAGE === 'order') await renderOrder();
-    if (PAGE === 'payment-sandbox') renderPayStub();
+    if (PAGE === 'payment-sandbox') await renderPaySandbox();
   })();
 })();

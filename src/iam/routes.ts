@@ -13,6 +13,7 @@ import { SandboxSms } from "./sms.js";
 import { registerCatalogApi } from "../catalog/routes.js";
 import { registerOrdersApi } from "../orders/routes.js";
 import { registerPaymentsApi } from "../payments/routes.js";
+import { registerFulfillmentApi } from "../fulfillment/routes.js";
 import { registerApplicationsApi } from "../applications/routes.js";
 import { registerSellersAdmin } from "../sellers/bulk.js";
 
@@ -170,6 +171,7 @@ export function registerApi(app: FastifyInstance, d: Deps) {
   registerCatalogApi(app, d, { needUser });
   registerOrdersApi(app, d, { needUser });
   registerPaymentsApi(app, d, { needUser, needAdmin });
+  registerFulfillmentApi(app, d, { needUser });
   registerApplicationsApi(app, d, { needUser });
   registerSellersAdmin(app, d, { needUser });
   registerTermsAdmin(app, d, { needUser });
