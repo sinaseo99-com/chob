@@ -10,6 +10,7 @@ import { z } from "zod";
 import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
 import { audit, HttpError, type Principal } from "../iam/service.js";
 import * as stock from "../inventory/stock.js";
+import { paymentOptions } from "../payments/plan.js";
 import { effectiveCommission, effectiveDeposit, platformDefaults, type SellerRow } from "../sellers/terms.js";
 
 export const MAX_QTY = 99;
@@ -17,7 +18,7 @@ const BP = 10000n;
 const s = (v: unknown) => String(v);
 
 export const SetItemIn = z.object({ product: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80), sku: z.string().trim().min(1).max(60), qty: z.number().int().min(0).max(MAX_QTY) }).strict();
-export const PlaceIn = z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), addressId: z.string().uuid() }).strict();
+export const PlaceIn = z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), addressId: z.string().uuid(), installation: z.boolean().optional() }).strict();
 
 interface LineRow {
   variant_id: string; qty: number; sku: string; vname: string; vstatus: string; price: bigint; slug: string; title: string; pstatus: string; image: string;
@@ -98,17 +99,21 @@ const loadOrder = async (q: Queryable, id: string) => {
   const o = (await q.query<any>("SELECT * FROM orders_orders WHERE id = $1", [id])).rows[0]; if (!o) return null;
   const groups = (await q.query<any>("SELECT * FROM orders_groups WHERE order_id = $1 ORDER BY number", [id])).rows;
   const items = (await q.query<any>("SELECT * FROM orders_items WHERE order_id = $1 ORDER BY id", [id])).rows;
-  return { o, groups, items };
+  const payments = (await q.query<any>("SELECT id, kind, amount_rial, status, authority, late, unapplied_rial, failure_code, expires_at, created_at FROM pay_payments WHERE order_id = $1 ORDER BY created_at DESC, id LIMIT 20", [id])).rows;
+  return { o, groups, items, payments };
 };
 const itemDto = (i: any) => ({ product: i.product_slug, sku: i.sku, title: i.title, variant: i.variant_name, qty: i.qty, unitPrice: s(i.unit_price_rial), lineTotal: s(i.line_total_rial) });
 const groupDto = (g: any, items: any[], withTerms: boolean) => ({
   id: g.id, number: g.number, seller: { id: g.seller_id, name: g.seller_name }, subtotal: s(g.subtotal_rial), shipping: s(g.shipping_rial), total: s(g.total_rial),
   deposit: { enabled: !!g.deposit_enabled, bp: g.deposit_bp, rial: s(g.deposit_rial) },
   ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial), base: g.commission_base, depositBase: g.deposit_base, basisState: g.basis_state } } : {}),
-  paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
+  paid: s(g.paid_rial), refunded: s(g.refunded_rial), paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
 const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {
   const { o, groups, items } = x; const gs = forSeller ? groups.filter((g: any) => forSeller.includes(g.seller_id)) : groups;
   return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, expiresAt: o.status === "placed" && o.payment_status === "unpaid" ? o.expires_at : null, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
+    installationRequested: !!o.installation_requested, paid: s(o.paid_rial), refunded: s(o.refunded_rial), due: s(BigInt(o.total_rial) - BigInt(o.paid_rial)),
+    paymentOptions: o.status === "placed" && !x.payments.some((pm: any) => pm.status === "pending" || pm.status === "unknown") ? paymentOptions(groups, BigInt(o.paid_rial), BigInt(o.refunded_rial)).map((v) => ({ kind: v.kind, amount: s(v.amount) })) : [],
+    payments: forSeller ? undefined : x.payments.map((pm: any) => ({ id: pm.id, kind: pm.kind, amount: s(pm.amount_rial), status: pm.status, authority: pm.status === "pending" || pm.status === "unknown" ? pm.authority : undefined, late: !!pm.late, unapplied: s(pm.unapplied_rial), expiresAt: pm.expires_at, createdAt: pm.created_at })),
     address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true)) };
 };
 // مشتری کمیسیون پلتفرم را نمی‌بیند؛ فروشنده/مدیر می‌بینند
@@ -138,8 +143,8 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
       }
       const orderId = randomUUID();
       const subtotal = priced.reduce((n, x) => n + x.g.subtotal, 0n), shipping = priced.reduce((n, x) => n + x.g.shipping, 0n), deposit = priced.reduce((n, x) => n + (x.g.deposit.rial ?? 0n), 0n);
-      await q.query("INSERT INTO orders_orders(id, number, user_id, cart_id, idempotency_key, subtotal_rial, shipping_rial, total_rial, deposit_rial, address, expires_at) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $10 MINUTE))",
-        [orderId, p.userId, cartId, b.idempotencyKey, subtotal, shipping, subtotal + shipping, deposit, JSON.stringify({ recipient: addr.recipient, mobile: addr.mobile, city: addr.city, address: addr.address, postalCode: addr.postal_code }), defs.holdMinutes]);
+      await q.query("INSERT INTO orders_orders(id, number, user_id, cart_id, idempotency_key, subtotal_rial, shipping_rial, total_rial, deposit_rial, address, expires_at, installation_requested) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $10 MINUTE), $11)",
+        [orderId, p.userId, cartId, b.idempotencyKey, subtotal, shipping, subtotal + shipping, deposit, JSON.stringify({ recipient: addr.recipient, mobile: addr.mobile, city: addr.city, address: addr.address, postalCode: addr.postal_code }), defs.holdMinutes, b.installation ? 1 : 0]);
       const seq = BigInt((await q.query<{ seq: bigint }>("SELECT seq FROM orders_orders WHERE id = $1", [orderId])).rows[0]!.seq);
       const number = "KH-" + (10000n + seq).toString();
       await q.query("UPDATE orders_orders SET number = $2 WHERE id = $1", [orderId, number]);
@@ -185,6 +190,7 @@ export async function cancelMyOrder(pool: Pool, p: Principal, id: string, reques
     if (!o || o.user_id !== p.userId) throw new HttpError(404, "not_found", "سفارش پیدا نشد.");
     if (o.status === "cancelled" || o.status === "expired") return; // لغو/انقضای قبلی: تکرار بی‌اثر (رزرو فقط یک بار آزاد شده)
     if (o.payment_status !== "unpaid") throw new HttpError(409, "not_cancellable", "سفارش پرداخت‌شده از این مسیر لغو نمی‌شود.");
+    if ((await q.query("SELECT 1 FROM pay_payments WHERE order_id = $1 AND active = 1", [o.id])).rowCount) throw new HttpError(409, "payment_pending", "پرداخت این سفارش در جریان است؛ پس از روشن‌شدن نتیجه لغو کن.");
     const items = (await q.query<{ variant_id: string; qty: number }>("SELECT variant_id, qty FROM orders_items WHERE order_id = $1 ORDER BY variant_id", [o.id])).rows;
     for (const i of items) await stock.release(q, i.variant_id, i.qty, { reason: "لغو سفارش " + o.number, ref: o.number, actor: p.userId });
     await q.query("UPDATE orders_orders SET status = 'cancelled', cancelled_at = UTC_TIMESTAMP(6) WHERE id = $1", [o.id]);
@@ -210,13 +216,15 @@ export async function panelOrders(pool: Pool, p: Principal) {
  * تکرارپذیر و امن در برابر هم‌زمانی: هر سفارش با قفل ردیف (FOR UPDATE) و بازبررسی وضعیت پردازش می‌شود؛ لغو هم‌زمان یا
  * اجرای هم‌زمان دوم job رزرو را دوباره آزاد نمی‌کند. سفارش پرداخت‌شده/لغوشده هرگز منقضی نمی‌شود.
  */
-export async function expireStaleOrders(pool: Pool, opts: { limit?: number } = {}) {
-  const ids = (await pool.query<{ id: string }>("SELECT id FROM orders_orders WHERE status = 'placed' AND payment_status = 'unpaid' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6) ORDER BY expires_at LIMIT $1", [opts.limit ?? 200])).rows;
+export async function expireStaleOrders(pool: Pool, opts: { limit?: number; id?: string } = {}) {
+  // سفارشی که پرداخت در جریان دارد منقضی نمی‌شود؛ ابتدا باید نتیجهٔ پرداخت روشن شود (reconcile)
+  const ids = (await pool.query<{ id: string }>(`SELECT id FROM orders_orders o WHERE status = 'placed' AND payment_status = 'unpaid' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6) ${opts.id ? "AND id = $2" : ""} AND NOT EXISTS (SELECT 1 FROM pay_payments p WHERE p.order_id = o.id AND p.active = 1) ORDER BY expires_at LIMIT $1`, opts.id ? [opts.limit ?? 200, opts.id] : [opts.limit ?? 200])).rows;
   let expired = 0;
   for (const { id } of ids) {
     const done = await tx(pool, async (q) => {
       const o = (await q.query<any>("SELECT id, number, status, payment_status, (expires_at <= UTC_TIMESTAMP(6)) AS due FROM orders_orders WHERE id = $1 FOR UPDATE", [id])).rows[0];
       if (!o || o.status !== "placed" || o.payment_status !== "unpaid" || !Number(o.due)) return false;
+      if ((await q.query("SELECT 1 FROM pay_payments WHERE order_id = $1 AND active = 1", [o.id])).rowCount) return false;
       const items = (await q.query<{ variant_id: string; qty: number }>("SELECT variant_id, qty FROM orders_items WHERE order_id = $1 ORDER BY variant_id", [o.id])).rows;
       for (const i of items) await stock.release(q, i.variant_id, i.qty, { reason: "انقضای رزرو سفارش " + o.number, ref: o.number, actor: null });
       await q.query("UPDATE orders_orders SET status = 'expired', expired_at = UTC_TIMESTAMP(6) WHERE id = $1", [o.id]);

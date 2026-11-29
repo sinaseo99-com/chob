@@ -4,6 +4,7 @@ import { loadConfig, isDevLike, type AppConfig } from "../shared/config.js";
 import { createPool } from "../db/pool.js";
 import { registerApi } from "../iam/routes.js";
 import { expireStaleOrders } from "../orders/service.js";
+import { reconcileOpenPayments } from "../payments/service.js";
 import { platformDefaults } from "../sellers/terms.js";
 import { timingSafeEqual } from "node:crypto";
 import { createSmsSender, type SmsSender } from "../iam/sms.js";
@@ -42,13 +43,15 @@ export function buildServer(databaseUrl?: string, opts: ServerOptions = {}) {
     const got = Buffer.from(String(req.headers.authorization ?? "")), want = Buffer.from(`Bearer ${cronSecret}`);
     if (!cronSecret) return reply.code(404).send({ error: { code: "not_found", message: "پیدا نشد." } });
     if (got.length !== want.length || !timingSafeEqual(got, want)) return reply.code(401).send({ error: { code: "unauthenticated", message: "مجاز نیست." } });
-    return { ok: true, ...(await expireStaleOrders(pool, { limit: 200 })) };
+    // ابتدا پرداخت‌های باز تطبیق داده می‌شوند (تا سفارشِ در حال پرداخت اشتباهاً منقضی نشود) و سپس رزروهای سررسیدشده
+    const payments = await reconcileOpenPayments(pool, cfg, { limit: 100 }).catch(() => ({ error: true }));
+    return { ok: true, payments, ...(await expireStaleOrders(pool, { limit: 200 })) };
   };
   app.get("/api/internal/jobs/expire-orders", cronHandler as never);
   registerApi(app, { pool, cfg, secret, sms });
   const every = opts.expiryIntervalMs ?? (cfg.APP_ENV === "test" ? 0 : 60_000);
   let timer: NodeJS.Timeout | undefined;
-  if (every > 0) { timer = setInterval(() => { expireStaleOrders(pool).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
+  if (every > 0) { timer = setInterval(() => { reconcileOpenPayments(pool, cfg).then(() => expireStaleOrders(pool)).catch((e) => app.log.error({ err: e }, "order expiry failed")); }, every); timer.unref(); }
   app.addHook("onClose", async () => { if (timer) clearInterval(timer); await pool.end(); });
   return app;
 }
