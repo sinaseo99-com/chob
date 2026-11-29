@@ -225,13 +225,25 @@ describe("یادداشت، مغایرت و مرجوعی", () => {
     expect((await call("POST", `/api/panel/returns/${id}/approve`, { cookie: c1 })).statusCode).toBe(404);
     expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman })).json().error.code).toBe("bad_state");
     expect((await call("POST", `/api/panel/returns/${id}/approve`, { cookie: arman })).json().return.status).toBe("approved");
-    expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman })).json().return.status).toBe("received");
+    const stk = async () => Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n);
+    const stock0 = await stk();
+    // بازپرداخت مالی به‌تنهایی اثبات دریافت کالا نیست: موجودی تغییر نمی‌کند، و بدون مرجوعی اقلام پذیرفته نمی‌شود
+    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "100000000", items: [{ sku: pa.sku, qty: 1 }], reason: "بدون مرجوعی", idempotencyKey: uid() } })).json().error.code).toBe("return_required");
+    const rk = uid(); const rb = { groupId: A.id, amount: "100000000", items: [{ sku: pa.sku, qty: 1 }], reason: "برگشت مرجوعی آزمون", idempotencyKey: rk, returnId: id };
+    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: rb })).statusCode).toBe(201);
+    expect(await stk()).toBe(stock0);
+    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { ...rb, amount: "5000" } })).json().error.code).toBe("idempotency_conflict"); // همان کلید با payload متفاوت
+    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: rb })).json().replayed).toBe(true);
+    expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman })).json().error.code).toBe("inspection_required");
+    expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman, body: { lines: [{ sku: pa.sku, received: 2, resellable: 1 }] } })).json().error.code).toBe("received_exceeds");
+    expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman, body: { lines: [{ sku: pa.sku, received: 1, resellable: 0 }] } })).json().return.status).toBe("received");
+    expect(await stk()).toBe(stock0); // دریافت معیوب موجودی قابل‌فروش را زیاد نمی‌کند
+    expect((await call("POST", `/api/panel/returns/${id}/receive`, { cookie: arman, body: { lines: [{ sku: pa.sku, received: 1, resellable: 1 }] } })).json().error.code).toBe("bad_state"); // تکرار: بدون اثر
+    expect((await call("GET", `/api/panel/groups/${A.id}/quantities`, { cookie: arman })).json().items[0]).toMatchObject({ ordered: 2, returnRequested: 1, received: 1, resellable: 0, damaged: 1 });
     expect((await call("POST", `/api/panel/returns/${id}/close`, { cookie: arman })).statusCode).toBe(403);
-    // بازپرداخت همراه برگشت به موجودی (مرسولهٔ تحویل‌شده)
-    const stock0 = Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n);
-    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "100000000", items: [{ sku: pa.sku, qty: 1 }], reason: "برگشت مرجوعی آزمون", idempotencyKey: uid() } })).statusCode).toBe(201);
-    expect(Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n)).toBe(stock0 + 1);
-    expect((await call("POST", `/api/panel/returns/${id}/close`, { cookie: admin })).json().return.status).toBe("closed");
+    expect((await call("POST", `/api/panel/returns/${id}/close`, { cookie: admin })).json().error.code).toBe("resolution_required");
+    expect((await call("POST", `/api/panel/returns/${id}/close`, { cookie: admin, body: { resolution: "no_refund", note: "ناسازگار" } })).json().error.code).toBe("resolution_mismatch");
+    expect((await call("POST", `/api/panel/returns/${id}/close`, { cookie: admin, body: { resolution: "refund" } })).json().return.status).toBe("closed");
     const r2 = await call("POST", `/api/orders/${order.id}/returns`, { cookie: c1, body: { ...body, idempotencyKey: uid() } }); expect(r2.statusCode).toBe(201);
     expect((await call("POST", `/api/panel/returns/${r2.json().return.id}/reject`, { cookie: arman, body: {} })).json().error.code).toBe("reason_required");
     expect((await call("POST", `/api/panel/returns/${r2.json().return.id}/reject`, { cookie: arman, body: { note: "کالا مصرف‌شده است" } })).json().return.status).toBe("rejected");

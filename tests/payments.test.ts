@@ -172,6 +172,11 @@ describe("نتیجهٔ پرداخت، callback و idempotency", () => {
   });
 });
 
+const markDelivered = async (gid: string, daysAgo = 2) => {
+  await db.pool.query("UPDATE orders_groups SET shipping_status = 'delivered', fulfillment_status = 'ready' WHERE id = $1", [gid]);
+  await db.pool.query("INSERT INTO ship_shipments(id, group_id, carrier, status, shipped_at, delivered_at, created_by) VALUES ($1,$2,'آزمون','delivered', DATE_SUB(UTC_TIMESTAMP(6), INTERVAL $3 DAY), DATE_SUB(UTC_TIMESTAMP(6), INTERVAL $3 DAY), (SELECT id FROM iam_users LIMIT 1))".replace(/\$3/g, String(daysAgo)), [randomUUID(), gid]);
+};
+
 describe("بازپرداخت", () => {
   it("بازپرداخت جزئی نسبی (کمیسیون/سهم فروشنده)، تکرار با همان کلید، سقف، و دفتر متوازن", async () => {
     const { order } = await mixedOrder(); await payOk(c1, order.id, "full");
@@ -206,14 +211,15 @@ describe("بازپرداخت", () => {
   it("بازپرداخت با اقلام: بیش از تعداد ممنوع؛ مرسولهٔ ارسال‌شده = بازگشت به موجودی", async () => {
     const { order, pa } = await mixedOrder(); await payOk(c1, order.id, "full");
     const A = (await sql("SELECT * FROM orders_groups WHERE order_id = $1 AND seller_name = $2", [order.id, "مبلمان آرام"]))[0];
-    await db.pool.query("UPDATE orders_groups SET shipping_status = 'delivered' WHERE id = $1", [A.id]);
+    await markDelivered(A.id);
     const stockBefore = Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n);
-    const bad = await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "10000000", items: [{ sku: pa.sku, qty: 3 }], reason: "تعداد زیاد آزمون", idempotencyKey: uid() } });
-    expect(bad.json().error.code).toBe("refund_qty_exceeds");
-    const ok = await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "10000000", items: [{ sku: pa.sku, qty: 1 }], reason: "برگشت یک عدد", idempotencyKey: uid() } });
+    // مرسولهٔ ارسال‌شده: اقلام بدون مرجوعی پذیرفته نمی‌شود؛ بازپرداخت جبرانی (بدون اقلام) موجودی را تغییر نمی‌دهد
+    const bad = await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "10000000", items: [{ sku: pa.sku, qty: 1 }], reason: "بدون مرجوعی آزمون", idempotencyKey: uid() } });
+    expect(bad.json().error.code).toBe("return_required");
+    const ok = await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "10000000", reason: "جبران مبلغ آزمون", idempotencyKey: uid() } });
     expect(ok.statusCode, JSON.stringify(ok.json())).toBe(201);
-    expect(Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n)).toBe(stockBefore + 1);
-    expect((await call("POST", `/api/admin/orders/${order.id}/refunds`, { cookie: admin, body: { groupId: A.id, amount: "10000000", items: [{ sku: pa.sku, qty: 2 }], reason: "بیش از تعداد کل", idempotencyKey: uid() } })).json().error.code).toBe("refund_qty_exceeds");
+    expect(Number((await sql<{ n: number }>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku]))[0]!.n)).toBe(stockBefore);
+    expect((await sql("SELECT kind FROM pay_refunds WHERE id = $1", [ok.json().refund.id]))[0].kind).toBe("compensation");
   });
 });
 
@@ -224,7 +230,7 @@ describe("تسویهٔ فروشنده", () => {
     let pv = (await call("GET", "/api/seller/settlements/preview", { cookie: arman })).json(); expect(pv.dryRun).toBe(true);
     const before = BigInt(pv.settleable); // مرسولهٔ ارسال‌نشده هنوز تسویه‌شدنی نیست
     expect(pv.groups.find((g: any) => g.id === A.id)).toBeUndefined();
-    await db.pool.query("UPDATE orders_groups SET shipping_status = 'delivered' WHERE id = $1", [A.id]);
+    await markDelivered(A.id);
     pv = (await call("GET", "/api/seller/settlements/preview", { cookie: arman })).json();
     const net = BigInt(A.total_rial) - BigInt(A.commission_rial); expect(pv.groups.find((g: any) => g.id === A.id).net).toBe(String(net)); expect(BigInt(pv.settleable)).toBe(before + net);
     expect(Number((await sql("SELECT COUNT(*) n FROM fin_settlements"))[0].n)).toBe(0); // dry run چیزی نمی‌نویسد
@@ -247,7 +253,7 @@ describe("تسویهٔ فروشنده", () => {
   it("رد تسویه مرسوله‌ها را آزاد می‌کند؛ درخواست هم‌زمان ← فقط یکی؛ بازپرداخت پس از تسویهٔ در جریان مانع پرداخت مازاد", async () => {
     const { order } = await mixedOrder(c2, "c2"); await payOk(c2, order.id, "full");
     const C = (await sql("SELECT * FROM orders_groups WHERE order_id = $1 AND seller_name = $2", [order.id, "خانه چوب"]))[0];
-    await db.pool.query("UPDATE orders_groups SET shipping_status = 'delivered' WHERE id = $1", [C.id]);
+    await markDelivered(C.id);
     const rs = await Promise.all([1, 2, 3].map(() => call("POST", "/api/seller/settlements", { cookie: choob, body: { idempotencyKey: uid() } })));
     expect(rs.filter((r) => r.statusCode === 201).length).toBe(1);
     const st = rs.find((r) => r.statusCode === 201)!.json().settlement;

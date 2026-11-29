@@ -35,6 +35,7 @@ export async function seedDev(pool: Pool) {
     const choob = await seller({ slug: "choob", name: "خانه چوب", city: "اصفهان", commission: 0, deposit: false, sub: "active", shipping: 3800000 });
     const avang = await seller({ slug: "avang", name: "کارگاه آونگ", city: "شیراز", commission: null, deposit: true, sub: "expired", shipping: 4200000 });
     await seller({ slug: "own", name: "فروشگاه خانه‌آرا", city: "تهران", kind: "platform", commission: 0, deposit: false, sub: "exempt", shipping: 3500000 });
+    await q.query("UPDATE sellers_sellers SET settlement_enabled = 1 WHERE slug IN ('arman','choob') AND onboarding_required = 0"); // نمونهٔ قدیمی: مجوز تسویه صریحاً روشن (نه ضمنی)
     await member(arman, await user(SEED_MOBILES.armanOwner, "مالک مبلمان آرام", ["customer"]));
     await member(choob, await user(SEED_MOBILES.choobOwner, "مالک خانه چوب", ["customer"]));
     await member(avang, await user(SEED_MOBILES.avangOwner, "مالک کارگاه آونگ", ["customer"]));

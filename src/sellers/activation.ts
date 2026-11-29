@@ -37,6 +37,15 @@ export async function evaluateGate(q: Queryable, sellerId: string): Promise<Gate
 export async function assertSalesGate(q: Queryable, sellerId: string) {
   const g = await evaluateGate(q, sellerId); if (!g.sales.ok) throw new HttpError(409, "activation_blocked", "پیش‌نیازهای فعال‌سازی فروش کامل نیست.", { reasons: g.sales.reasons });
 }
+/** اجازهٔ اجرای عملیات تسویه (درخواست/تأیید/پرداخت): فروشنده باید فعال و مجوز تسویه‌اش روشن باشد؛ سپس پیش‌نیازها.
+ *  معافیت فروشندهٔ قدیمی فقط از «پیش‌نیاز»هاست، نه از وضعیت واقعی و مجوز. این کنترل از «پیش‌نیاز روشن‌کردن مجوز» (assertSettlementGate) جداست. */
+export async function assertSettlementAllowed(q: Queryable, sellerId: string) {
+  const s = (await q.query<Row>("SELECT status, settlement_enabled FROM sellers_sellers WHERE id = $1", [sellerId])).rows[0];
+  if (!s) throw new HttpError(404, "not_found", "فروشنده پیدا نشد.");
+  if (s.status !== "active") throw new HttpError(409, "seller_not_active", "فروشنده فعال نیست؛ تسویه انجام نمی‌شود.");
+  if (!s.settlement_enabled) throw new HttpError(409, "settlement_disabled", "مجوز تسویهٔ این فروشنده خاموش است.");
+  await assertSettlementGate(q, sellerId);
+}
 export async function assertSettlementGate(q: Queryable, sellerId: string) {
   const g = await evaluateGate(q, sellerId); if (!g.settlement.ok) throw new HttpError(409, "settlement_blocked", "پیش‌نیازهای فعال‌سازی تسویه کامل نیست.", { reasons: g.settlement.reasons });
 }
