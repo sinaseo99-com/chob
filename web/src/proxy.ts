@@ -6,13 +6,13 @@ import { apiFetch } from "@/lib/api-server";
 type Me = { authenticated: boolean; user?: { roles: string[]; sellerIds: string[] } };
 
 const GATED = /^\/(admin|panel)(\/|$)|^\/account$|^\/seller\/register\/(?!account$)/;
-/** ریدایرکت‌های ذخیره‌شده (SEO): حداکثر ۵ پرش پشت‌سرهم، حلقه → رها؛ نتیجه (حتی «ندارد») ۱۵ ثانیه کش می‌شود تا هر صفحه یک درخواست API نسازد. */
+/** ریدایرکت‌های ذخیره‌شده (SEO): حداکثر ۵ پرش پشت‌سرهم، حلقه → رها؛ نتیجه با کش کوتاه (۵ ثانیهٔ مثبت، ۳ ثانیهٔ منفی) تا هر صفحه یک درخواست API نسازد. */
 const rcache = new Map<string, { at: number; to: string | null; status: number }>();
 async function resolveStored(path: string): Promise<{ to: string; status: number } | null> {
   const seen = new Set<string>([path]); let cur = path; let status = 301;
   for (let hop = 0; hop < 5; hop++) {
     let e = rcache.get(cur);
-    if (!e || Date.now() - e.at > 15_000) {
+    if (!e || Date.now() - e.at > (e.to ? 5_000 : 3_000)) {
       try { const r = await apiFetch(`/api/seo/resolve?path=${encodeURIComponent(cur)}`, { timeoutMs: 1500 }); const j = r.status === 200 ? await r.json<{ to: string; status: number }>() : null; e = { at: Date.now(), to: j?.to ?? null, status: j?.status ?? 301 }; }
       catch { return null; } // API در دسترس نیست: صفحه عادی ادامه می‌یابد
       if (rcache.size > 500) rcache.clear(); rcache.set(cur, e);

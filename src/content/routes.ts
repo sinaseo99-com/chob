@@ -3,6 +3,7 @@ import type { Deps, Principal } from "../iam/service.js";
 import { HttpError } from "../iam/service.js";
 import * as c from "./service.js";
 import { listSettings, putSetting } from "../settings/service.js";
+import { readiness } from "./readiness.js";
 
 export function registerContentApi(app: FastifyInstance, d: Deps, g: { needUser: (req: FastifyRequest) => Principal; needAdmin: (req: FastifyRequest) => Principal }) {
   const P = d.pool; const par = (req: FastifyRequest, k = "id") => (req.params as Record<string, string>)[k]!; const qs = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
@@ -45,6 +46,7 @@ export function registerContentApi(app: FastifyInstance, d: Deps, g: { needUser:
   app.put("/api/admin/media/:id", async (req) => c.updateMediaAlt(P, A(req), par(req), req.body));
   app.get("/api/admin/contact-messages", async (req) => ({ messages: await c.listContacts(P, A(req), qs(req).status) }));
   app.post("/api/admin/contact-messages/:id/handle", async (req) => c.handleContact(P, A(req), par(req), req.body, created(req)));
+  app.get("/api/admin/readiness", async (req) => { A(req); return readiness(P, d.cfg); });
   app.get("/api/admin/settings", async (req) => ({ settings: await listSettings(P, A(req)) }));
   app.put("/api/admin/settings/:key", async (req) => putSetting(P, A(req), par(req, "key"), req.body, created(req)));
   // ── گزارش (مدیر: همه/هر فروشنده؛ فروشنده: فقط خودش) ──

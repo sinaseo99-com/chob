@@ -299,5 +299,6 @@
     $$('.workspace-badge strong,.topbar-profile strong').forEach((e) => { e.textContent = me.name; });
     $$('.workspace-badge p').forEach((e) => { e.textContent = (me.city || '') + (me.city ? ' · ' : '') + (me.kind === 'platform' ? 'فروشگاه خود سایت' : 'فروشندهٔ مستقل'); });
   }
-  window.PanelLive = { identity, load, sellerSettlementDialog, mapFinance, stats, renderOrder, renderLedger, renderSettlement, mountPreview, renderPreview, L, money, when };
+  const h = { esc, api, toast, dialog, closeDialog, field, formVals, errText, key, setErr, btn, pill, card, when, ico, toRial, fa, query };
+  window.PanelLive = { h, identity, load, sellerSettlementDialog, mapFinance, stats, renderOrder, renderLedger, renderSettlement, mountPreview, renderPreview, L, money, when };
 })();

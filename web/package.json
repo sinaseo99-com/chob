@@ -13,7 +13,8 @@
     "e2e:robots": "tsx e2e/robots-html.ts",
     "e2e:sell": "tsx e2e/sell.ts",
     "e2e:embedded": "tsx e2e/embedded.ts",
-    "e2e:panels": "tsx e2e/panels.ts"
+    "e2e:panels": "tsx e2e/panels.ts",
+    "e2e:cms": "tsx e2e/admin-cms.ts"
   },
   "dependencies": {
     "@types/jsdom": "^21.1.7",

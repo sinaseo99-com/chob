@@ -237,3 +237,14 @@ describe("گزارش فروش", () => {
     const ro = (await rep(admin, `&sellerId=${aid}`)).json(); expect(ro.totals.paidRial).toBe(String(own));
   });
 });
+
+describe("آمادگی انتشار (وضعیت واقعی)", () => {
+  it("فقط مدیر؛ وضعیت واقعی sandbox/نبود فروشندهٔ own و هیچ مقدار محرمانه‌ای نشت نمی‌کند", async () => {
+    const anon = await call("GET", "/api/admin/readiness"); expect([401, 403]).toContain(anon.statusCode);
+    const cust = await call("GET", "/api/admin/readiness", { cookie: c1 }); expect(cust.statusCode).toBe(403);
+    const r = await call("GET", "/api/admin/readiness", { cookie: admin }); expect(r.statusCode).toBe(200);
+    const by = Object.fromEntries((r.json().checks as { key: string; status: string }[]).map((c) => [c.key, c.status]));
+    expect(by.db).toBe("ok"); expect(by.sms).toBe("sandbox"); expect(by.gateway).toBe("sandbox"); expect(by.own_seller).toBe("ok"); expect(by.business).toBe("unset");
+    expect(JSON.stringify(r.json())).not.toMatch(/mysql:\/\/|AUTH_SECRET=|PII_KEY=/);
+  });
+});
