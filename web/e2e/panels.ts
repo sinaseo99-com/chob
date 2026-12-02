@@ -159,6 +159,11 @@ const uid = () => randomUUID().replace(/-/g, "");
       await setVal(`form[data-la-form=uact][data-id="${me}"] [name=reason]`, "خودتنزلی آزمایشی"); await page.click(`form[data-la-form=uact][data-id="${me}"] button[data-op=revoke]`);
       check("تنزل خودِ مدیر در رابط خطا می‌دهد و نقش می‌ماند", await until(async () => ((await page.$eval(`form[data-la-form=uact][data-id="${me}"] [data-form-error]`, (e: any) => e.textContent)) ?? "").length > 0) && (await db.pool.query<any>("SELECT COUNT(*) n FROM iam_user_roles WHERE user_id=$1 AND role='admin'", [me])).rows[0].n == 1);
       await open("/admin/users/roles", "[data-live-admin]"); check("صفحهٔ نقش‌ها شمار واقعی را نشان می‌دهد و وصل‌نشده نیست", !(await page.$("[data-unwired]")) && (await text()).includes("مدیر") && (await text()).includes("مشتری")); }
+    // ── اشتراک فروشنده: فقط‌خواندنی و sandbox (فروش واقعی غیرفعال)
+    { await as("arman"); await open("/panel/subscription", "[data-subscription-sandbox]"); const t = await text();
+      check("صفحهٔ اشتراک وضعیت واقعی را نشان می‌دهد و فروش را غیرفعال اعلام می‌کند", !(await page.$("[data-unwired]")) && t.includes("غیرفعال است") && !!(await page.$("[data-subscription-state]")) && !(await page.$("form")));
+      const r = await call("admin", "PUT", "/api/admin/settings/subscription_sales_enabled", { expectedVersion: 0, value: "on", confirm: true });
+      check("فعال‌سازی فروش اشتراک در API رد می‌شود (infrastructure_missing)", r.status === 409); }
     // ── سرریز افقی صفحه‌های تازه در موبایل (عنصر مقصر چاپ می‌شود)
     await page.setViewport({ width: 360, height: 800 });
     for (const rt of ["/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/audit", "/admin/users", "/admin/customers", "/admin/reports", "/panel/coupons", "/panel/profile", "/panel/settings"]) {

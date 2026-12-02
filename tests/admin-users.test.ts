@@ -67,3 +67,14 @@ describe("مدیریت کاربران و نقش‌ها", () => {
     expect((await call("POST", "/api/admin/users/00000000-0000-4000-8000-000000000000/status", { cookie: admin, body: { status: "blocked", reason: "ناموجود آزمایشی" } })).statusCode).toBe(404);
   });
 });
+
+describe("پیش‌نمایش محتوا: فقط مدیر، noindex و بدون کش", () => {
+  it("سرآیندها و دسترسی", async () => {
+    const c = await call("POST", "/api/admin/content/pages", { cookie: admin, body: { slug: "pv-test", title: "صفحهٔ پیش‌نمایش", blocks: [], status: "draft" } });
+    expect(c.statusCode, JSON.stringify(c.json())).toBe(201); const id = c.json().id ?? c.json().page?.id;
+    const ok = await app.inject({ method: "GET", url: `/api/admin/content/page/${id}/preview`, headers: { origin: ORIGIN, cookie: admin } });
+    expect(ok.statusCode).toBe(200); expect(String(ok.headers["cache-control"])).toContain("no-store"); expect(String(ok.headers["x-robots-tag"])).toContain("noindex"); expect(ok.json().noindex).toBe(true);
+    for (const ck of [await login(M.customer1), seller]) expect((await app.inject({ method: "GET", url: `/api/admin/content/page/${id}/preview`, headers: { origin: ORIGIN, cookie: ck } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: `/api/admin/content/page/${id}/preview`, headers: { origin: ORIGIN } })).statusCode).toBeGreaterThanOrEqual(401);
+  });
+});
