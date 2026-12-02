@@ -1,4 +1,5 @@
 import { auditList, customerDetail, customersList, usersList } from "../reports/admin-lists.js";
+import { rolesOverview, setAdminRole, setUserStatus } from "../iam/admin-users.js";
 import { getRevision, listRevisions, previewDraft, restoreRevision } from "./revisions.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Deps, Principal } from "../iam/service.js";
@@ -57,6 +58,9 @@ export function registerContentApi(app: FastifyInstance, d: Deps, g: { needUser:
   app.get("/api/admin/health", async (req) => { A(req); let db = false; try { await P.query("SELECT 1"); db = true; } catch { /* گزارش می‌شود */ } return { api: { ok: true, env: d.cfg.APP_ENV }, db: { ok: db }, at: new Date().toISOString() }; });
   app.get("/api/admin/audit", async (req) => auditList(P, A(req), req.query));
   app.get("/api/admin/users", async (req) => usersList(P, A(req)));
+  app.get("/api/admin/roles", async (req) => rolesOverview(P, A(req)));
+  app.post("/api/admin/users/:id/status", async (req) => setUserStatus(P, A(req), par(req), req.body, created(req)));
+  app.post("/api/admin/users/:id/role", async (req) => setAdminRole(P, A(req), par(req), req.body, created(req)));
   app.get("/api/admin/customers", async (req) => customersList(P, A(req)));
   app.get("/api/admin/customers/:id", async (req) => customerDetail(P, A(req), par(req)));
   app.get("/api/admin/readiness", async (req) => { A(req); return readiness(P, d.cfg); });

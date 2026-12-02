@@ -146,6 +146,19 @@ const uid = () => randomUUID().replace(/-/g, "");
       check("کد پستی نامعتبر در رابط رد می‌شود و ذخیره نمی‌شود", await until(async () => !(await page.$eval("form[data-kind=warehouse] [data-form-error]", (e: any) => e.hidden))) && Number((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_addresses WHERE seller_id=$1 AND kind='warehouse'", [sid])).rows[0].n) === 0);
       await as("choob"); await open("/panel/profile", "form[data-la-form=sprofile]"); check("فروشندهٔ دیگر فقط پروفایل خودش را می‌بیند", (await page.$eval("form[data-la-form=sprofile] [name=name]", (e: any) => e.value)).includes("چوب") && (await call("choob", "PATCH", `/api/seller/${sid}/profile`, { city: "x" })).status === 404);
       await as("arman"); }
+    // ── کاربران و نقش‌ها: مسدودسازی/اعطای نقش با دلیل از رابط واقعی
+    { await as("admin"); const uid2 = (await db.pool.query<any>("SELECT id FROM iam_users WHERE mobile='09120000022'")).rows[0].id as string; const row = `form[data-la-form=uact][data-id="${uid2}"]`;
+      await open("/admin/users", "form[data-la-form=uact]"); check("صفحهٔ کاربران ستون عملیات دارد و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")) && !!(await page.$(row)));
+      await page.click(`${row} button[data-op=block]`); check("بدون دلیل مسدودسازی انجام نمی‌شود (اعتبارسنجی رابط)", (await db.pool.query<any>("SELECT status FROM iam_users WHERE id=$1", [uid2])).rows[0].status === "active");
+      await setVal(`${row} [name=reason]`, "تخلف آزمایشی e2e"); await page.click(`${row} button[data-op=block]`);
+      check("مسدودسازی از رابط در دیتابیس ثبت شد", await until(async () => (await db.pool.query<any>("SELECT status FROM iam_users WHERE id=$1", [uid2])).rows[0].status === "blocked"));
+      check("ممیزی همراه دلیل ثبت شد", (await db.pool.query<any>("SELECT COUNT(*) n FROM ops_audit_log WHERE action='user.status_changed' AND entity_id=$1 AND reason=$2", [uid2, "تخلف آزمایشی e2e"])).rows[0].n > 0);
+      await open("/admin/users", "form[data-la-form=uact]"); await setVal(`${row} [name=reason]`, "رفع مسدودی آزمایشی e2e"); await page.click(`${row} button[data-op=unblock]`);
+      check("فعال‌سازی دوباره از رابط", await until(async () => (await db.pool.query<any>("SELECT status FROM iam_users WHERE id=$1", [uid2])).rows[0].status === "active"));
+      const me = (await db.pool.query<any>("SELECT id FROM iam_users WHERE mobile='09120000001'")).rows[0].id as string; await open("/admin/users", "form[data-la-form=uact]");
+      await setVal(`form[data-la-form=uact][data-id="${me}"] [name=reason]`, "خودتنزلی آزمایشی"); await page.click(`form[data-la-form=uact][data-id="${me}"] button[data-op=revoke]`);
+      check("تنزل خودِ مدیر در رابط خطا می‌دهد و نقش می‌ماند", await until(async () => ((await page.$eval(`form[data-la-form=uact][data-id="${me}"] [data-form-error]`, (e: any) => e.textContent)) ?? "").length > 0) && (await db.pool.query<any>("SELECT COUNT(*) n FROM iam_user_roles WHERE user_id=$1 AND role='admin'", [me])).rows[0].n == 1);
+      await open("/admin/users/roles", "[data-live-admin]"); check("صفحهٔ نقش‌ها شمار واقعی را نشان می‌دهد و وصل‌نشده نیست", !(await page.$("[data-unwired]")) && (await text()).includes("مدیر") && (await text()).includes("مشتری")); }
     // ── سرریز افقی صفحه‌های تازه در موبایل (عنصر مقصر چاپ می‌شود)
     await page.setViewport({ width: 360, height: 800 });
     for (const rt of ["/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/audit", "/admin/users", "/admin/customers", "/admin/reports", "/panel/coupons", "/panel/profile", "/panel/settings"]) {

@@ -284,6 +284,7 @@
       if (k === 'article') await saveArticle(f); else if (k === 'page') await savePage(f); else if (k === 'coupon') await saveCoupon(f);
       else if (k === 'setting') await saveSetting(f, e.submitter?.dataset.confirm === '1');
       else if (k === 'extend') await extendSubmit(f);
+      else if (k === 'uact') await userAct(f, e.submitter?.dataset.op);
       else if (k === 'tax') await taxSubmit(f);
       else if (k === 'rpt') rptSubmit(f);
       else if (k === 'ptax') await ptaxSubmit(f);
@@ -326,7 +327,17 @@
   }
   async function usersPage() {
     mount(); loading(); const r = await api('GET', '/api/admin/users'); if (!r.ok) return fail(r);
-    host.innerHTML = sect('کاربران (شمارهٔ موبایل ماسک‌شده است)', tbl([['نام', (x) => esc(x.name)], ['موبایل', (x) => ltr(x.mobile)], ['نقش‌ها', (x) => esc(x.roles.map((k) => ROLE[k] || k).join('، ') || '—')], ['وضعیت', (x) => esc(x.status)], ['عضویت', (x) => when(x.createdAt)], ['آخرین ورود', (x) => (x.lastLoginAt ? when(x.lastLoginAt) : '—')]], r.data.users, 'کاربری نیست.') + '<p class="hint">تخصیص نقش و ویرایش کاربر از این صفحه انجام نمی‌شود؛ نقش «فروشنده» از عضویت فروشگاه می‌آید.</p>');
+    host.innerHTML = sect('کاربران (شمارهٔ موبایل ماسک‌شده است)', tbl([['نام', (x) => esc(x.name)], ['موبایل', (x) => ltr(x.mobile)], ['نقش‌ها', (x) => esc(x.roles.map((k) => ROLE[k] || k).join('، ') || '—')], ['وضعیت', (x) => esc(x.status)], ['عضویت', (x) => when(x.createdAt)], ['آخرین ورود', (x) => (x.lastLoginAt ? when(x.lastLoginAt) : '—')], ['عملیات', (x) => `<form class="row wrap" data-la-form="uact" data-id="${esc(x.id)}"><input name="reason" required minlength="5" maxlength="300" placeholder="دلیل (حداقل ۵ نویسه)" aria-label="دلیل عملیات برای ${esc(x.name)}" style="min-width:12rem"><button type="submit" class="btn secondary sm" data-op="${x.status === 'blocked' ? 'unblock' : 'block'}">${x.status === 'blocked' ? 'فعال‌سازی' : 'مسدودسازی'}</button><button type="submit" class="btn secondary sm" data-op="${x.roles.includes('admin') ? 'revoke' : 'grant'}">${x.roles.includes('admin') ? 'لغو نقش مدیر' : 'اعطای نقش مدیر'}</button><span class="form-error" role="alert" data-form-error hidden></span></form>`]], r.data.users, 'کاربری نیست.') + '<p class="hint">تخصیص نقش و ویرایش کاربر از این صفحه انجام نمی‌شود؛ نقش «فروشنده» از عضویت فروشگاه می‌آید.</p>');
+  }
+  async function userAct(f, op) {
+    const reason = f.reason.value.trim(); if (reason.length < 5) return setErr(f, 'دلیل حداقل ۵ نویسه باشد.');
+    const body = op === 'block' || op === 'unblock' ? { status: op === 'block' ? 'blocked' : 'active', reason } : { action: op, reason };
+    const r = await api('POST', `/api/admin/users/${encodeURIComponent(f.dataset.id)}/${op === 'block' || op === 'unblock' ? 'status' : 'role'}`, body);
+    if (!r.ok) return setErr(f, errText(r)); toast('ثبت شد؛ در گزارش ممیزی با دلیل ذخیره شد.'); usersPage();
+  }
+  async function rolesPage() {
+    mount(); loading(); const r = await api('GET', '/api/admin/roles'); if (!r.ok) return fail(r);
+    host.innerHTML = sect('نقش‌ها و دسترسی‌ها (شمار واقعی)', tbl([['نقش', (x) => esc(x.title)], ['کاربران', (x) => fa(x.users)], ['دسترسی‌ها', (x) => esc(x.grants)], ['مدیریت', (x) => (x.assignable ? '<a href="/admin/users">اعطا/لغو از فهرست کاربران</a>' : 'از مسیر خودکار (عضویت فروشگاه / ثبت‌نام)')]], r.data.roles)) + '<p class="muted">اعطا و لغو نقش مدیر دلیل می‌خواهد، در ممیزی ثبت می‌شود و آخرین مدیر فعال یا حساب خودِ مدیر قابل تنزل/مسدودسازی نیست. مسدودسازی نشست‌های کاربر را فوراً باطل می‌کند.</p>';
   }
   async function customersPage() {
     mount(); loading(); const r = await api('GET', '/api/admin/customers'); if (!r.ok) return fail(r);
@@ -375,7 +386,7 @@
     else if (k === 'saddr') { if (!/^\d{10}$/.test(String(v.postalCode).trim()) && String(v.postalCode).trim()) return setErr(f, 'کد پستی باید ۱۰ رقم باشد.'); const body = { province: v.province.trim(), city: v.city.trim(), address: v.address.trim(), ...(String(v.postalCode).trim() ? { postalCode: String(v.postalCode).trim() } : {}) }; const r = await api('PUT', `/api/seller/${sid}/addresses/${f.dataset.kind}`, body); if (!r.ok) return setErr(f, errText(r)); toast('نشانی ذخیره شد.'); }
     else if (k === 'slogoutall') { const r = await api('POST', '/api/auth/logout-all', {}); if (!r.ok) return setErr(f, errText(r)); location.href = '/login'; }
   }
-  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'panel/coupons': coupons, 'admin/readiness': readiness, 'admin/audit': auditPage, 'admin/users': usersPage, 'admin/customers': customersPage, 'admin/customers/detail': customerPage, 'admin/tools/health': healthPage, 'admin/reports': reports, 'admin/products/categories': () => taxPage(['categories', 'brands']), 'admin/products/tags': () => taxPage(['tags']), 'admin/products/attributes': () => taxPage(['attributes']), 'panel/profile': sellerProfile, 'panel/settings': sellerSettings };
+  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'panel/coupons': coupons, 'admin/readiness': readiness, 'admin/audit': auditPage, 'admin/users': usersPage, 'admin/users/roles': rolesPage, 'admin/customers': customersPage, 'admin/customers/detail': customerPage, 'admin/tools/health': healthPage, 'admin/reports': reports, 'admin/products/categories': () => taxPage(['categories', 'brands']), 'admin/products/tags': () => taxPage(['tags']), 'admin/products/attributes': () => taxPage(['attributes']), 'panel/profile': sellerProfile, 'panel/settings': sellerSettings };
   /* صفحه‌هایی که بخش زنده‌شان بر صفحهٔ کیت افزوده می‌شود (نه جایگزین) یا از قبل در live.js وصل‌اند */
   const ADDON = { 'admin/settings': settings, 'admin/orders': overdue, 'admin/products/edit': productTax };
   const WIRED_ELSEWHERE = /^(admin|panel)$|^(admin|panel)\/orders(\/detail)?$|^admin\/finance\/|^panel\/(finance|settlements)|^(admin|panel)\/products(\/(new|edit))?$|^panel\/inventory$|^admin\/sellers(\/detail)?$/;
