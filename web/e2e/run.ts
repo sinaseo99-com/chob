@@ -455,7 +455,7 @@ async function loginCookie(mobile: string): Promise<string> {
     check("نام نامعتبر: پیام خطا و بدون تغییر در دیتابیس", (await sellerRow("avang")).name === "کارگاه آونگ (ویرایش‌شده)" && (await page.evaluate(() => document.querySelectorAll("form[data-form=seller-detail] [aria-invalid=true]").length)) > 0);
     await db.pool.query("UPDATE sellers_sellers SET name = 'کارگاه آونگ', city = 'شیراز', subscription_state = 'expired' WHERE slug = 'avang'");
     await ready("/panel/profile");
-    await formSet("form[data-form=seller-profile]", "name", "مبلمان آرام (ویرایش)"); await formSubmit("form[data-form=seller-profile]"); await sleep(1200);
+    await formSet("form[data-la-form=sprofile]", "name", "مبلمان آرام (ویرایش)"); await formSubmit("form[data-la-form=sprofile]"); await sleep(1200);
     check("فروشنده: نام فروشگاه از رابط در دیتابیس ذخیره می‌شود", (await sellerRow("arman")).name === "مبلمان آرام (ویرایش)", JSON.stringify(await sellerRow("arman")));
     check("پیام موفقیت پس از تأیید سرور است و «محلی» نیست", !(await toastText()).includes("محلی"));
     await db.pool.query("UPDATE sellers_sellers SET name = 'مبلمان آرام' WHERE slug = 'arman'");
