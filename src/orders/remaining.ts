@@ -5,20 +5,32 @@
 import { z } from "zod";
 import { tx, type Pool, type Queryable } from "../db/pool.js";
 import { audit, HttpError, type Principal } from "../iam/service.js";
-import { getSetting, getSettingInt } from "../settings/service.js";
+import { getSetting, getSettingInt, getSettingRef } from "../settings/service.js";
 import { orderDue } from "../payments/plan.js";
 
 const DAY = 86400_000;
 export type OverdueAction = "manual_review" | "notify_only";
 
-/** پس از موفقیت پرداخت: اگر سفارش بیعانه‌پرداخت‌شده باشد و هنوز snapshot نشده، مهلت‌ها را از تنظیمات مؤثر همان لحظه ثبت می‌کند. */
+const intOf = (v: string | null) => { const n = v === null ? NaN : Number(v); return Number.isInteger(n) ? n : 0; };
+/** هنگام ثبت سفارش: شرایط مؤثر آن لحظه (مهلت پرداخت مانده/تأخیر/اقدام و مهلت نگهداشت تسویهٔ هر مرسوله) با شمارهٔ نسخهٔ تنظیم ثبت می‌شود.
+ *  دو سیاست مستقل‌اند: تغییر بعدی تنظیم عمومی، شرایط سفارش قبلی را بی‌صدا عوض نمی‌کند. */
+export async function captureAcceptedTerms(q: Queryable, orderId: string, now = new Date()) {
+  const [due, grace, act, hold] = [await getSettingRef(q, "deposit_remaining_due_days", now), await getSettingRef(q, "deposit_remaining_grace_days", now), await getSettingRef(q, "deposit_overdue_action", now), await getSettingRef(q, "settlement_hold_days", now)];
+  const ref = `due@v${due.version};grace@v${grace.version};action@v${act.version}`;
+  await q.query("UPDATE orders_orders SET terms_captured_at = $2, terms_remaining_due_days = $3, terms_remaining_grace_days = $4, terms_remaining_action = $5, terms_remaining_ref = $6 WHERE id = $1", [orderId, now, intOf(due.value), intOf(grace.value), (act.value ?? "manual_review"), ref]);
+  await q.query("UPDATE orders_groups SET hold_days_snapshot = $2, hold_terms_ref = $3 WHERE order_id = $1", [orderId, intOf(hold.value), `hold@v${hold.version}`]);
+}
+
+/** پس از موفقیت پرداخت بیعانه: مهلت‌ها با «شرایط پذیرفته‌شدهٔ همان سفارش» (ثبت‌شده هنگام ثبت) از لحظهٔ دریافت بیعانه محاسبه می‌شود.
+ *  سفارش‌های قدیمی بدون snapshot شرایط، از تنظیم مؤثر همان لحظه می‌خوانند (سازگاری با دادهٔ پیش از مهاجرت ۰۰۲۱). */
 export async function snapshotRemaining(q: Queryable, orderId: string, now = new Date()) {
-  const o = (await q.query<any>("SELECT payment_status, remaining_policy FROM orders_orders WHERE id = $1 FOR UPDATE", [orderId])).rows[0];
+  const o = (await q.query<any>("SELECT payment_status, remaining_policy, terms_captured_at, terms_remaining_due_days, terms_remaining_grace_days, terms_remaining_action FROM orders_orders WHERE id = $1 FOR UPDATE", [orderId])).rows[0];
   if (!o || o.remaining_policy || o.payment_status !== "deposit_paid") return;
-  const due = await getSettingInt(q, "deposit_remaining_due_days", 0, now);
+  const accepted = !!o.terms_captured_at;
+  const due = accepted ? Number(o.terms_remaining_due_days) : await getSettingInt(q, "deposit_remaining_due_days", 0, now);
   if (!due) { await q.query("UPDATE orders_orders SET remaining_policy = 'none' WHERE id = $1", [orderId]); return; }
-  const grace = await getSettingInt(q, "deposit_remaining_grace_days", 0, now);
-  const act = ((await getSetting(q, "deposit_overdue_action", now)) ?? "manual_review") as OverdueAction;
+  const grace = accepted ? Number(o.terms_remaining_grace_days) : await getSettingInt(q, "deposit_remaining_grace_days", 0, now);
+  const act = (accepted ? o.terms_remaining_action : ((await getSetting(q, "deposit_overdue_action", now)) ?? "manual_review")) as OverdueAction;
   const dueAt = new Date(now.getTime() + due * DAY), graceUntil = new Date(dueAt.getTime() + grace * DAY);
   await q.query("UPDATE orders_orders SET remaining_policy = 'timed', remaining_due_at = $2, remaining_grace_until = $3, remaining_action = $4, remaining_state = 'pending' WHERE id = $1", [orderId, dueAt, graceUntil, act]);
   await audit(q, { actor: null, action: "order.remaining_deadline_set", entity: "order", entityId: orderId, after: { dueAt: dueAt.toISOString(), graceUntil: graceUntil.toISOString(), action: act } });

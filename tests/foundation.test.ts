@@ -14,10 +14,11 @@ afterAll(async () => { await db.drop(); });
 
 describe("مهاجرت‌ها (OPS-02)", () => {
   it("اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره", async () => {
-    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021"]);
     expect(await up(db.pool, DIR)).toEqual([]); // idempotent
     expect((await status(db.pool, DIR))[0]?.state).toBe("applied");
-    expect(await down(db.pool, DIR)).toBe("0020"); // بازگشت
+    expect(await down(db.pool, DIR)).toBe("0021"); // بازگشت
+    expect(await down(db.pool, DIR)).toBe("0020");
     expect(await down(db.pool, DIR)).toBe("0019");
     expect(await down(db.pool, DIR)).toBe("0018");
     expect(await down(db.pool, DIR)).toBe("0017");
@@ -39,16 +40,16 @@ describe("مهاجرت‌ها (OPS-02)", () => {
     expect(await down(db.pool, DIR)).toBe("0001");
     const { rows } = await db.pool.query("SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'config\\_%'");
     expect(rows[0].n).toBe(0n); // جدول‌های config حذف شده‌اند
-    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020"]);
+    expect(await up(db.pool, DIR)).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0019", "0020", "0021"]);
   });
   it("بازگشت 0017 با دادهٔ فارسی: محتوا حفظ می‌شود، نامک غیر ASCII به x-<شناسه> می‌رود و اعمال دوباره بی‌خطاست", async () => {
     const id = "11111111-2222-3333-4444-555555555555";
     await db.pool.query("INSERT INTO content_articles(id, slug, title, body, created_by) VALUES ($1,$2,$3,$4,$1)", [id, "مبل-راحتی", "عنوان", ""]);
     await db.pool.query("INSERT INTO seo_redirects(id, from_path, to_path, created_by) VALUES ($1,$2,$3,$1)", [id, "/blog/مبل-راحتی", "/blog/x"]);
-    expect(await down(db.pool, DIR)).toBe("0020"); expect(await down(db.pool, DIR)).toBe("0019"); expect(await down(db.pool, DIR)).toBe("0018"); expect(await down(db.pool, DIR)).toBe("0017");
+    expect(await down(db.pool, DIR)).toBe("0021"); expect(await down(db.pool, DIR)).toBe("0020"); expect(await down(db.pool, DIR)).toBe("0019"); expect(await down(db.pool, DIR)).toBe("0018"); expect(await down(db.pool, DIR)).toBe("0017");
     expect((await db.pool.query("SELECT slug, title FROM content_articles WHERE id = $1", [id])).rows[0]).toMatchObject({ slug: "x-11111111", title: "عنوان" });
     expect(Number((await db.pool.query("SELECT COUNT(*) n FROM seo_redirects"))[ "rows" ][0].n)).toBe(0);
-    expect(await up(db.pool, DIR)).toEqual(["0017", "0018", "0019", "0020"]);
+    expect(await up(db.pool, DIR)).toEqual(["0017", "0018", "0019", "0020", "0021"]);
     await db.pool.query("DELETE FROM content_articles WHERE id = $1", [id]);
   });
   it("فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود", async () => {

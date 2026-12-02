@@ -22,7 +22,7 @@ const uuid = (v: string) => { const x = z.string().uuid().safeParse(v); if (!x.s
 const NET = "(g.paid_rial - g.commission_paid_rial - (g.refunded_rial - g.commission_refunded_rial))";
 /** شرط‌های صلاحیت یک مرسوله (جز «در درخواست فعال نبودن»): پرداخت‌شده، تحویل‌شده، لغونشده، مهلت نگهداشت، بدون مرجوعی باز و بدون مغایرت رفع‌نشده. */
 const ELIG = (holdParam: string) => `g.payment_status = 'paid' AND g.shipping_status = 'delivered' AND g.fulfillment_status <> 'cancelled'
-  AND EXISTS (SELECT 1 FROM ship_shipments sh WHERE sh.group_id = g.id AND sh.status = 'delivered' AND sh.delivered_at <= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL ${holdParam} DAY))
+  AND EXISTS (SELECT 1 FROM ship_shipments sh WHERE sh.group_id = g.id AND sh.status = 'delivered' AND sh.delivered_at <= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL COALESCE(g.hold_days_snapshot, ${holdParam}) DAY))
   AND NOT EXISTS (SELECT 1 FROM ord_returns r WHERE r.group_id = g.id AND r.status IN ('requested','approved','received'))
   AND NOT EXISTS (SELECT 1 FROM ord_notes n WHERE n.group_id = g.id AND n.kind = 'discrepancy' AND NOT EXISTS (SELECT 1 FROM ord_discrepancy_resolutions x WHERE x.note_id = n.id))`;
 const NOT_ACTIVE = "NOT EXISTS (SELECT 1 FROM fin_settlement_items i WHERE i.group_id = g.id AND i.active = 1)";
@@ -43,7 +43,7 @@ export async function settlementPreview(q: Queryable, sellerId: string) {
   try { await assertSettlementAllowed(q, sellerId); } catch (e) { allowed = false; const he = e as HttpError; blockers = (he.extra as any)?.reasons ?? [he.code ?? "blocked"]; }
   const hold = await holdDays(q);
   const base = `FROM orders_groups g WHERE g.seller_id = $1 AND g.payment_status IN ('paid') AND g.fulfillment_status <> 'cancelled' AND ${NOT_ACTIVE}`;
-  const all = (await q.query<any>(`SELECT g.id, g.number, g.order_id, ${NET} AS net, (${ELIG("$2")}) AS ok ${base} ORDER BY g.number`, [sellerId, hold])).rows;
+  const all = (await q.query<any>(`SELECT g.id, g.number, g.order_id, COALESCE(g.hold_days_snapshot, $2) AS hold_used, g.hold_terms_ref, ${NET} AS net, (${ELIG("$2")}) AS ok ${base} ORDER BY g.number`, [sellerId, hold])).rows;
   const groups = all.filter((r) => Number(r.ok) === 1 && BigInt(r.net) > 0n);
   const eligible = groups.reduce((n, r) => n + BigInt(r.net), 0n);
   const held = all.filter((r) => Number(r.ok) !== 1 && BigInt(r.net) > 0n).reduce((n, r) => n + BigInt(r.net), 0n);
@@ -53,7 +53,7 @@ export async function settlementPreview(q: Queryable, sellerId: string) {
   const free = payable - inFlight; const settleable = !allowed ? 0n : eligible < (free > 0n ? free : 0n) ? eligible : (free > 0n ? free : 0n);
   return { dryRun: true, settlementAllowed: allowed, blockers, holdDays: hold,
     sellerPayable: s(payable), held: s(held), eligible: s(eligible), settleable: s(settleable), inFlight: s(inFlight), paidOut: s(paidOut), debt: s(payable < 0n ? -payable : 0n),
-    groups: groups.map((r) => ({ id: r.id, number: r.number, orderId: r.order_id, net: s(r.net) })) };
+    groups: groups.map((r) => ({ id: r.id, number: r.number, orderId: r.order_id, net: s(r.net), holdDays: Number(r.hold_used), holdTerms: r.hold_terms_ref ?? "live" })) };
 }
 const dto = (r: any) => ({ id: r.id, sellerId: r.seller_id, status: r.status, amount: s(r.amount_rial), requestedBy: r.requested_by, reviewedBy: r.reviewed_by, rejectReason: r.reject_reason, staleReason: r.stale_reason, payoutRef: r.payout_ref, paidAt: r.paid_at, createdAt: r.created_at, bankVerificationId: r.bank_verification_id, termsSnapshot: r.terms_snapshot, holdDaysSnapshot: r.hold_days_snapshot, installationSnapshot: r.installation_snapshot ? JSON.parse(r.installation_snapshot) : null });
 
@@ -61,8 +61,8 @@ const dto = (r: any) => ({ id: r.id, sellerId: r.seller_id, status: r.status, am
 export async function settlementDetail(pool: Pool, p: { isAdmin: boolean; sellerIds: string[] }, id: string) {
   const st = (await pool.query<any>("SELECT * FROM fin_settlements WHERE id = $1", [uuid(id)])).rows[0];
   if (!st || (!p.isAdmin && !p.sellerIds.includes(st.seller_id))) throw new HttpError(404, "not_found", "تسویه پیدا نشد.");
-  const items = (await pool.query<any>("SELECT i.group_id, i.amount_rial, i.active, g.number AS group_number, o.number AS order_number FROM fin_settlement_items i JOIN orders_groups g ON g.id = i.group_id JOIN orders_orders o ON o.id = g.order_id WHERE i.settlement_id = $1 ORDER BY g.number", [st.id])).rows
-    .map((r) => ({ groupId: r.group_id, group: r.group_number, order: r.order_number, amount: s(r.amount_rial), active: !!r.active }));
+  const items = (await pool.query<any>("SELECT i.group_id, i.amount_rial, i.active, i.hold_days_applied, i.hold_terms_ref, g.number AS group_number, o.number AS order_number FROM fin_settlement_items i JOIN orders_groups g ON g.id = i.group_id JOIN orders_orders o ON o.id = g.order_id WHERE i.settlement_id = $1 ORDER BY g.number", [st.id])).rows
+    .map((r) => ({ groupId: r.group_id, group: r.group_number, order: r.order_number, amount: s(r.amount_rial), active: !!r.active, holdDays: r.hold_days_applied === null ? null : Number(r.hold_days_applied), holdTerms: r.hold_terms_ref ?? null }));
   const seller = (await pool.query<any>("SELECT name, slug FROM sellers_sellers WHERE id = $1", [st.seller_id])).rows[0];
   return { settlement: { ...dto(st), sellerName: seller?.name ?? "", sellerSlug: seller?.slug ?? "" }, items };
 }
@@ -76,13 +76,13 @@ export async function requestSettlement(pool: Pool, p: Principal, sellerId: stri
       await q.query("SELECT id FROM sellers_sellers WHERE id = $1 FOR UPDATE", [sellerId]); // سریال‌سازی با تأیید/پرداخت/تغییر مجوز همان فروشنده
       await assertSettlementAllowed(q, sellerId);
       const pv = await settlementPreview(q, sellerId);
-      let cap = BigInt(pv.settleable); const chosen: { id: string; net: bigint }[] = [];
-      for (const g of pv.groups) { const n = BigInt(g.net); if (n <= cap) { chosen.push({ id: g.id, net: n }); cap -= n; } }
+      let cap = BigInt(pv.settleable); const chosen: { id: string; net: bigint; hold: number; ref: string }[] = [];
+      for (const g of pv.groups) { const n = BigInt(g.net); if (n <= cap) { chosen.push({ id: g.id, net: n, hold: g.holdDays, ref: g.holdTerms }); cap -= n; } }
       const amount = chosen.reduce((n, x) => n + x.net, 0n);
       if (amount <= 0n) throw new HttpError(409, "nothing_settleable", "مبلغی برای تسویه آماده نیست.");
       const id = randomUUID();
       await q.query("INSERT INTO fin_settlements(id, seller_id, amount_rial, idempotency_key, requested_by, bank_verification_id, terms_snapshot, hold_days_snapshot, installation_snapshot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [id, sellerId, amount, b.idempotencyKey, p.userId, await bankVerification(q, sellerId), await termsSnapshot(q), pv.holdDays, await installationSettlementSnapshot(q, chosen.map((c) => c.id))]);
-      for (const c of chosen) await q.query("INSERT INTO fin_settlement_items(settlement_id, group_id, amount_rial, active) VALUES ($1,$2,$3,1)", [id, c.id, c.net]);
+      for (const c of chosen) await q.query("INSERT INTO fin_settlement_items(settlement_id, group_id, amount_rial, active, hold_days_applied, hold_terms_ref) VALUES ($1,$2,$3,1,$4,$5)", [id, c.id, c.net, c.hold, c.ref]);
       await audit(q, { actor: p.userId, action: "settlement.requested", entity: "settlement", entityId: id, after: { seller: sellerId, amount: s(amount), groups: chosen.length }, requestId });
       return { settlement: dto((await q.query<any>("SELECT * FROM fin_settlements WHERE id = $1", [id])).rows[0]), replayed: false };
     });

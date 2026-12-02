@@ -5,7 +5,7 @@
  * - تکرار: (user, idempotencyKey) یکتا ⇒ همان سفارش؛ cart_id یکتا ⇒ از یک سبد فقط یک سفارش (حتی با کلید متفاوت).
  * - مالکیت: مشتری فقط سبد/سفارش خودش؛ فروشنده فقط مرسوله‌های خودش؛ مورد دیگران ۴۰۴ می‌شود نه ۴۰۳.
  */
-import { snapshotInstallation, remainingDto, installationDto } from "./remaining.js";
+import { snapshotInstallation, captureAcceptedTerms, remainingDto, installationDto } from "./remaining.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isDuplicateKey, tx, type Pool, type Queryable } from "../db/pool.js";
@@ -190,6 +190,7 @@ export async function placeOrder(pool: Pool, p: Principal, body: unknown, reques
             [randomUUID(), orderId, gid, l.variant_id, l.slug, l.sku, l.title, l.vname, BigInt(l.price), l.qty, BigInt(l.price) * BigInt(l.qty)]);
         }
       }
+      await captureAcceptedTerms(q, orderId); // شرایط پذیرفته‌شده (مهلت مانده/تأخیر/تسویه) با نسخهٔ تنظیم، روی سفارش و مرسوله‌ها
       if (coupon) await redeem(q, coupon.coupon.id, orderId, p.userId, discount);
       await q.query("UPDATE orders_carts SET status = 'converted', open_user = NULL, updated_at = UTC_TIMESTAMP(6) WHERE id = $1", [cartId]);
       await audit(q, { actor: p.userId, action: "order.placed", entity: "order", entityId: orderId, after: { number, total: s(subtotal + shipping - discount), groups: priced.length, coupon: coupon?.coupon.code ?? null, discount: s(discount) }, requestId });

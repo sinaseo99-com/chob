@@ -193,7 +193,11 @@ describe("بازبینی مبلغ و صلاحیت هنگام تأیید/پردا
     const put1 = await call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: admin, body: { expectedVersion: 0, value: "7" } }); expect(put1.statusCode).toBe(200);
     expect(await inPv()).toBe(true);
     const put2 = await call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: admin, body: { expectedVersion: 1, value: "7", confirm: true } }); expect(put2.statusCode).toBe(200);
-    expect(await inPv()).toBe(false);
+    expect(await inPv(), "مرسولهٔ ثبت‌شده پیش از سیاست جدید، تعهد (snapshot) قبلی را نگه می‌دارد").toBe(true);
+    { const pb = await mk("choob", { price: "30000000" }); await put(c1, pb.slug, pb.sku, 1);
+      const o2 = (await call("POST", "/api/orders", { cookie: c1, body: { idempotencyKey: uid(), addressId: addr.c1 } })).json().order; await payOk(c1, o2.id, "full");
+      const g2 = await groupOf(o2.id, "خانه چوب"); await markDelivered(g2.id, 3); expect(Number(g2.hold_days_snapshot)).toBe(7);
+      expect((await call("GET", "/api/seller/settlements/preview", { cookie: choob })).json().groups.some((x: any) => x.id === g2.id), "سفارش جدید با مهلت ۷روزه هنوز نگه داشته می‌شود").toBe(false); }
     expect((await call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: admin, body: { expectedVersion: 1, value: "1", confirm: true } })).json().error.code).toBe("version_conflict");
     expect((await call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: admin, body: { expectedVersion: 2, value: "-3", confirm: true } })).statusCode).toBe(400);
     expect((await call("PUT", "/api/admin/settings/settlement_hold_days", { cookie: arman, body: { expectedVersion: 2, value: "0", confirm: true } })).statusCode).toBe(403);

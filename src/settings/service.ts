@@ -33,6 +33,11 @@ export async function getSetting(q: Queryable, key: Key, at: Date = new Date()):
   const r = (await q.query<any>("SELECT svalue FROM app_setting_versions WHERE skey = $1 AND status = 'confirmed' AND (effective_from IS NULL OR effective_from <= $2) ORDER BY COALESCE(effective_from, created_at) DESC, version DESC LIMIT 1", [key, at])).rows[0];
   return r ? (r.svalue as string) : null;
 }
+/** مقدار مؤثر همراه با شمارهٔ نسخه (برای ثبت ردیابی‌پذیر شرایط پذیرفته‌شده)؛ بدون نسخهٔ تأییدشده: { value: null, version: 0 }. */
+export async function getSettingRef(q: Queryable, key: Key, at: Date = new Date()): Promise<{ value: string | null; version: number }> {
+  const r = (await q.query<any>("SELECT svalue, version FROM app_setting_versions WHERE skey = $1 AND status = 'confirmed' AND (effective_from IS NULL OR effective_from <= $2) ORDER BY COALESCE(effective_from, created_at) DESC, version DESC LIMIT 1", [key, at])).rows[0];
+  return r ? { value: r.svalue as string, version: Number(r.version) } : { value: null, version: 0 };
+}
 export async function getSettingInt(q: Queryable, key: Key, def: number, at?: Date) { const v = await getSetting(q, key, at); const n = v === null ? NaN : Number(v); return Number.isInteger(n) ? n : def; }
 
 const validate = (key: Key, value: string, confirm = false) => {
