@@ -6,6 +6,7 @@ import { z } from "zod";
 import { tx, type Pool, type Queryable } from "../db/pool.js";
 import { audit, HttpError, type Principal } from "../iam/service.js";
 import { getSetting, getSettingInt } from "../settings/service.js";
+import { orderDue } from "../payments/plan.js";
 
 const DAY = 86400_000;
 export type OverdueAction = "manual_review" | "notify_only";
@@ -58,7 +59,8 @@ export async function extendRemaining(pool: Pool, p: Principal, orderId: string,
 export async function listOverdue(pool: Pool, p: Principal) {
   if (!p.isAdmin) throw new HttpError(403, "forbidden", "دسترسی ندارید.");
   const rows = (await pool.query<any>("SELECT id, number, total_rial, paid_rial, remaining_due_at, remaining_grace_until, remaining_action, remaining_state, remaining_overdue_at, remaining_extended_days FROM orders_orders WHERE remaining_state IN ('grace','overdue') AND payment_status = 'deposit_paid' AND status = 'placed' ORDER BY remaining_due_at LIMIT 200")).rows;
-  return rows.map((r) => ({ id: r.id, number: r.number, due: String(BigInt(r.total_rial) - BigInt(r.paid_rial)), dueAt: new Date(r.remaining_due_at).toISOString(), graceUntil: new Date(r.remaining_grace_until).toISOString(), state: r.remaining_state, action: r.remaining_action, extendedDays: Number(r.remaining_extended_days), needsReview: r.remaining_state === "overdue" && r.remaining_action === "manual_review" }));
+  const gs = rows.length ? (await pool.query<any>(`SELECT order_id, total_rial, paid_rial, refunded_rial, fulfillment_status FROM orders_groups WHERE order_id IN (${rows.map((_, i) => "$" + (i + 1)).join(",")})`, rows.map((r) => r.id))).rows : [];
+  return rows.map((r) => ({ id: r.id, number: r.number, due: String(orderDue(gs.filter((g: any) => g.order_id === r.id))), dueAt: new Date(r.remaining_due_at).toISOString(), graceUntil: new Date(r.remaining_grace_until).toISOString(), state: r.remaining_state, action: r.remaining_action, extendedDays: Number(r.remaining_extended_days), needsReview: r.remaining_state === "overdue" && r.remaining_action === "manual_review" }));
 }
 /** DTO نمایشی برای مشتری/فروشنده/مدیر. وضعیت زنده از ساعت محاسبه می‌شود تا تا اجرای job هم درست دیده شود. */
 export function remainingDto(o: any, now = new Date()) {

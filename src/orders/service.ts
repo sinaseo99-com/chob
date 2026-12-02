@@ -13,7 +13,7 @@ import { audit, HttpError, type Principal } from "../iam/service.js";
 import * as stock from "../inventory/stock.js";
 import { evaluate, redeem, voidRedemption } from "../promo/service.js";
 import { shipmentOf } from "../fulfillment/service.js";
-import { paymentOptions } from "../payments/plan.js";
+import { paymentOptions, groupDue, orderDue } from "../payments/plan.js";
 import { effectiveCommission, effectiveDeposit, platformDefaults, type SellerRow } from "../sellers/terms.js";
 
 export const MAX_QTY = 99;
@@ -129,13 +129,13 @@ const groupDto = (g: any, items: any[], withTerms: boolean, ships?: Map<string, 
   id: g.id, number: g.number, seller: { id: g.seller_id, name: g.seller_name }, subtotal: s(g.subtotal_rial), shipping: s(g.shipping_rial), total: s(g.total_rial),
   discount: s(g.discount_rial), deposit: { enabled: !!g.deposit_enabled, bp: g.deposit_bp, rial: s(g.deposit_rial) },
   ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial), base: g.commission_base, depositBase: g.deposit_base, basisState: g.basis_state } } : {}),
-  paid: s(g.paid_rial), refunded: s(g.refunded_rial), due: s(BigInt(g.total_rial) - BigInt(g.paid_rial)), commissionPaid: s(g.commission_paid_rial), commissionRefunded: s(g.commission_refunded_rial),
+  paid: s(g.paid_rial), refunded: s(g.refunded_rial), due: s(groupDue(g)), netPaid: s(BigInt(g.paid_rial) - BigInt(g.refunded_rial)), commissionPaid: s(g.commission_paid_rial), commissionRefunded: s(g.commission_refunded_rial),
   expectedNet: s(BigInt(g.total_rial) - BigInt(g.commission_rial)),
   sellerNet: s(BigInt(g.paid_rial) - BigInt(g.commission_paid_rial) - (BigInt(g.refunded_rial) - BigInt(g.commission_refunded_rial))), paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
 const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {
   const { o, groups, items } = x; const gs = forSeller ? groups.filter((g: any) => forSeller.includes(g.seller_id)) : groups;
   return { id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, createdAt: o.created_at, expiresAt: o.status === "placed" && o.payment_status === "unpaid" ? o.expires_at : null, subtotal: s(o.subtotal_rial), shipping: s(o.shipping_rial), total: s(o.total_rial), deposit: s(o.deposit_rial),
-    installationRequested: !!o.installation_requested, installation: installationDto(o), remaining: remainingDto(o), discount: s(o.discount_rial), couponCode: o.coupon_code, paid: s(o.paid_rial), refunded: s(o.refunded_rial), due: s(BigInt(o.total_rial) - BigInt(o.paid_rial)),
+    installationRequested: !!o.installation_requested, installation: installationDto(o), remaining: remainingDto(o), discount: s(o.discount_rial), couponCode: o.coupon_code, paid: s(o.paid_rial), refunded: s(o.refunded_rial), due: s(orderDue(groups)), netPaid: s(BigInt(o.paid_rial) - BigInt(o.refunded_rial)),
     paymentOptions: o.status === "placed" && !x.payments.some((pm: any) => pm.status === "pending" || pm.status === "unknown") ? paymentOptions(groups, BigInt(o.paid_rial), BigInt(o.refunded_rial)).map((v) => ({ kind: v.kind, amount: s(v.amount) })) : [],
     payments: forSeller ? undefined : x.payments.map((pm: any) => ({ id: pm.id, kind: pm.kind, amount: s(pm.amount_rial), status: pm.status, authority: pm.status === "pending" || pm.status === "unknown" ? pm.authority : undefined, late: !!pm.late, unapplied: s(pm.unapplied_rial), expiresAt: pm.expires_at, createdAt: pm.created_at })),
     address: JSON.parse(o.address), groups: gs.map((g: any) => groupDto(g, items, forSeller !== undefined || true, x.ships)) };
