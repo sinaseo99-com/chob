@@ -112,7 +112,7 @@ export function registerApi(app: FastifyInstance, d: Deps) {
 
   // ───── فروشنده (فقط عضو همان فروشنده) ─────
   const loadSeller = async (id: string) => (await d.pool.query<SellerRow>(`SELECT ${SELLER_COLS} FROM sellers_sellers WHERE id = $1`, [id])).rows[0];
-  const sellerDto = async (s: SellerRow) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, kind: s.kind, status: s.status, shippingRial: String(s.shipping_rial), version: s.version ?? 1, settlementEnabled: !!s.settlement_enabled, subscriptionStartsAt: s.subscription_starts_at ? new Date(s.subscription_starts_at).toISOString() : null, subscriptionEndsAt: s.subscription_ends_at ? new Date(s.subscription_ends_at).toISOString() : null, terms: termsView(s, await platformDefaults(d.pool)) });
+  const sellerDto = async (s: SellerRow) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, kind: s.kind, status: s.status, shippingRial: String(s.shipping_rial), version: s.version ?? 1, settlementEnabled: !!s.settlement_enabled, hasLogo: !!(await d.pool.query<any>("SELECT 1 AS x FROM sellers_sellers WHERE id = $1 AND logo_key IS NOT NULL", [s.id])).rows[0], subscriptionStartsAt: s.subscription_starts_at ? new Date(s.subscription_starts_at).toISOString() : null, subscriptionEndsAt: s.subscription_ends_at ? new Date(s.subscription_ends_at).toISOString() : null, terms: termsView(s, await platformDefaults(d.pool)) });
   app.get("/api/seller/:sellerId/profile", async (req) => {
     const id = (req.params as { sellerId: string }).sellerId; needSeller(req, id);
     const s = await loadSeller(id); if (!s) throw new HttpError(404, "not_found", "پیدا نشد."); return { seller: await sellerDto(s) };

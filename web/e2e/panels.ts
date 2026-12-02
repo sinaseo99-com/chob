@@ -127,6 +127,7 @@ const uid = () => randomUUID().replace(/-/g, "");
     await open("/admin/products/categories", "[data-live-admin]"); check("دسته‌بندی‌ها از سرور و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")));
     // ── پروفایل و تنظیمات فروشنده: ذخیرهٔ واقعی، لوگو، نشانی، شرایط فقط‌خواندنی، ایزولاسیون
     await as("arman"); await open("/panel/profile", "form[data-la-form=sprofile]");
+    check("بدون لوگو تصویر شکسته/درخواست ۴۰۴ ساخته نمی‌شود", !!(await page.$("[data-no-logo]")) && !(await page.$("img[data-seller-logo]")));
     check("پروفایل از سرور و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")) && (await page.$eval("form[data-la-form=sprofile] [name=name]", (e: any) => e.value)).includes("آرام"));
     { const sid = (await db.pool.query<any>("SELECT id FROM sellers_sellers WHERE slug='arman'")).rows[0].id as string;
       await setVal("form[data-la-form=sprofile] [name=city]", "اصفهان"); await setVal("form[data-la-form=sprofile] [name=shipping]", "۳۵۰۰۰۰"); await formSubmit("form[data-la-form=sprofile]");
