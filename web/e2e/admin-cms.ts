@@ -21,6 +21,7 @@ const uid = () => randomUUID().replace(/-/g, "");
   const api = spawnLogged(RUN, "api", "node_modules/.bin/tsx", ["src/api/server.ts"], { cwd: join(process.cwd(), ".."), env: apiEnv });
   const srv = spawnLogged(RUN, "next", "node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", String(PORT)], { env: { ...process.env, API_PORT: String(API_PORT) } });
   const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-gpu"] });
+  const section = async (name: string, fn: () => Promise<void>) => { try { await fn(); } catch (e) { check(`بخش «${name}» تا پایان اجرا نشد`, false, String(e).slice(0, 300)); await diag?.dump(`بخش ناقص: ${name}`).catch(() => {}); } };
   let fail = false;
   try {
     for (let i = 0; i < 120; i++) { try { if ((await fetch(BASE + "/api/auth/me")).status === 200) break; } catch {} await wait(500); }
@@ -48,6 +49,7 @@ const uid = () => randomUUID().replace(/-/g, "");
     await as("admin");
 
     // ── مقاله: ساخت، انتشار، نمایش عمومی، لغو انتشار
+    await section("مقاله: ساخت، انتشار، نمایش عمومی، لغو انتشار", async () => {
     await open("/admin/posts/new", "form[data-la-form=article]");
     await setVal("form[name], form [name=title]", "مقالهٔ آزمون پنل"); await setVal("form [name=slug]", "e2e-post"); await setVal("form [name=excerpt]", "خلاصهٔ آزمون"); await setVal("form [name=body]", "## بخش اول\n\nمتن آزمون مقاله."); await setVal("form [name=status]", "published");
     await formSubmit("form[data-la-form=article]"); check("ذخیرهٔ مقاله از فرم و رفتن به ویرایش", await until(async () => page.url().includes("/admin/posts/edit?id=")));
@@ -65,7 +67,9 @@ const uid = () => randomUUID().replace(/-/g, "");
     await call("admin", "PUT", `/api/admin/content/articles/${aid}`, { expectedVersion: cur.version, data: { slug: cur.slug, title: "تغییر هم‌زمان", excerpt: cur.excerpt, body: cur.body, authorId: cur.authorId, category: cur.category, status: "published", publishAt: null, coverMediaId: null, seoTitle: "", seoDescription: "", noindex: false, canonical: null } });
     await formSubmit("form[data-la-form=article]"); check("ذخیرهٔ هم‌زمان با نسخهٔ کهنه رد می‌شود (تعارض نسخه)", await until(async () => !(await page.$eval("[data-form-error]", (e: any) => e.hidden))) && Number(stale) === cur.version);
 
+    });
     // ── صفحهٔ بلوکی با سازنده
+    await section("صفحهٔ بلوکی با سازنده", async () => {
     await open("/admin/pages/new", "form[data-la-form=page]");
     await setVal("form [name=title]", "صفحهٔ آزمون"); await setVal("form [name=slug]", "e2e-page"); await setVal("form [name=status]", "published");
     await page.click("button[data-la=badd][data-t=text]"); await page.waitForSelector("fieldset[data-block=text]"); await setVal("fieldset[data-block=text] [name=heading]", "عنوان بلوک"); await setVal("fieldset[data-block=text] [name=body]", "متن بلوک آزمون");
@@ -75,18 +79,24 @@ const uid = () => randomUUID().replace(/-/g, "");
     const pg = await pub("/e2e-page"); check("صفحهٔ بلوکی عمومی شد و ترتیب/متن بلوک‌ها در HTML اولیه است", pg.status === 200 && pg.text.includes("متن بلوک آزمون") && pg.text.indexOf('data-block="cta"') > 0 && pg.text.indexOf('data-block="cta"') < pg.text.indexOf('data-block="text"'), `${pg.status} cta@${pg.text.indexOf('data-block="cta"')} text@${pg.text.indexOf('data-block="text"')}`);
     await setVal("form [name=slug]", "admin"); await formSubmit("form[data-la-form=page]"); check("نامک رزرو (admin) رد می‌شود", await until(async () => !(await page.$eval("[data-form-error]", (e: any) => e.hidden))));
 
+    });
     // ── دیدگاه
+    await section("دیدگاه", async () => {
     const sofa = (await db.pool.query<{ slug: string }>("SELECT slug FROM content_articles WHERE slug = 'sofa-guide'")).rows[0]!.slug;
     const cm = await call("c1", "POST", `/api/content/articles/${sofa}/comments`, { body: "دیدگاه آزمون پنل" }); check("ثبت دیدگاه مشتری (در انتظار)", cm.status === 201, String(cm.status));
     await open("/admin/comments", "[data-live-admin] table"); await clickText("button[data-la=cmod]", "تأیید"); check("تأیید دیدگاه از UI و ماندگاری در دیتابیس", await until(async () => Number(((await db.pool.query<any>("SELECT COUNT(*) AS n FROM content_comments WHERE status='approved'")).rows[0]).n) === 1));
 
+    });
     // ── ریدایرکت از UI
+    await section("ریدایرکت از UI", async () => {
     await open("/admin/seo/redirects", "form[data-la-form=redirect]"); await setVal("form [name=from]", "/old-e2e"); await setVal("form [name=to]", "/blog/sofa-guide"); await formSubmit("form[data-la-form=redirect]");
     await until(async () => (await pub("/old-e2e")).status === 301); const rd = await pub("/old-e2e"); check("ریدایرکت ثبت‌شده از UI اجرا می‌شود", rd.status === 301 && rd.loc.endsWith("/blog/sofa-guide"), `${rd.status}`);
     await setVal("form [name=from]", "/blog/sofa-guide"); await setVal("form [name=to]", "/old-e2e"); await formSubmit("form[data-la-form=redirect]"); check("ثبت ریدایرکتِ حلقه‌ساز رد می‌شود", await until(async () => !(await page.$eval("[data-form-error]", (e: any) => e.hidden))));
     await open("/admin/seo/redirects", "[data-live-admin] table"); await diag!.op(/\/api\/admin\/seo\/redirects\/[^/]+\/active$/, "POST", () => clickText("button[data-la=ract]", "غیرفعال")); check("غیرفعال‌سازی ریدایرکت (پس از انقضای کش ۵ثانیه‌ای) اجرای آن را متوقف می‌کند", (await pollPub("/old-e2e", (r) => r.status === 404, "ریدایرکت غیرفعال")).status === 404);
 
+    });
     // ── نامک فارسی: نشانی کدگذاری‌شده، canonical، ریدایرکت پس از تغییر نامک، نامک نامعتبر
+    await section("نامک فارسی: نشانی کدگذاری‌شده، canonical، ریدایرکت پس از تغییر نامک، نامک نامعتبر", async () => {
     {
       const fa = "راهنمای-مبل-" + Date.now().toString(36), fa2 = fa + "-جدید", enc = (x: string) => encodeURIComponent(x);
       const cr = await call("admin", "POST", "/api/admin/content/articles", { slug: fa, title: "مقالهٔ نامک فارسی", body: "متن فارسی آزمون", status: "published" });
@@ -106,25 +116,33 @@ const uid = () => randomUUID().replace(/-/g, "");
       const pr = await pub(`/${enc(pg.json.slug)}`); check("صفحهٔ بلوکی با نامک فارسی عمومی است", pg.status === 201 && pr.status === 200 && pr.text.includes("متن صفحهٔ فارسی"), `${pg.status} ${pr.status}`);
     }
 
+    });
     // ── مانیتور ۴۰۴ با بازدید واقعی مرورگر
+    await section("مانیتور ۴۰۴ با بازدید واقعی مرورگر", async () => {
     await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && /\/api\/seo\/404$/.test(r.url()), { timeout: 15000 }), page.goto(BASE + "/missing-e2e-zzz", { waitUntil: "load" })]);
     await open("/admin/seo/404", "[data-live-admin]"); check("مسیر ۴۰۴ بازدیدشده در مانیتور دیده می‌شود", await until(async () => (await text()).includes("/missing-e2e-zzz")));
     await clickText("button[data-la=n404]", "نادیده"); check("نادیده‌گرفتن ۴۰۴ ماندگار است", await until(async () => (await db.pool.query<any>("SELECT status FROM seo_404 WHERE path='/missing-e2e-zzz'")).rows[0]?.status === "ignored"));
 
+    });
     // ── رسانه
+    await section("رسانه", async () => {
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"); const { writeFileSync } = await import("node:fs"); writeFileSync("/tmp/e2e-pixel.png", png);
     await open("/admin/media", "form[data-la-form=media]"); const inputEl = await page.$("form[data-la-form=media] input[type=file]"); await inputEl!.uploadFile("/tmp/e2e-pixel.png"); await setVal("form[data-la-form=media] [name=alt]", "پیکسل آزمون"); await formSubmit("form[data-la-form=media]");
     check("بارگذاری تصویر: در کتابخانه و دیتابیس", await until(async () => (await text()).length > 0 && Number(((await db.pool.query<any>("SELECT COUNT(*) AS n FROM media_files WHERE alt='پیکسل آزمون'")).rows[0]).n) === 1));
     const mid = (await db.pool.query<{ id: string }>("SELECT id FROM media_files LIMIT 1")).rows[0]!.id; const mf = await fetch(`${BASE}/api/files/media/${mid}`); check("فایل رسانه عمومی سرو می‌شود (image/png)", mf.status === 200 && (mf.headers.get("content-type") ?? "").includes("image/png"));
     await call("admin", "POST", "/api/admin/media", { contentBase64: Buffer.from("not an image at all").toString("base64"), alt: "x", name: "x.png" }).then((r) => check("فایل غیرتصویر رد می‌شود (۴۱۵)", r.status === 415, String(r.status)));
 
+    });
     // ── منو
+    await section("منو", async () => {
     await open("/admin/appearance/menus?loc=header", "form[data-la-form=menu]"); await page.click("button[data-la=madd]"); await setVal("[data-menu-row] [name=label]", "مجلهٔ آزمون"); await setVal("[data-menu-row] [name=href]", "/blog"); await formSubmit("form[data-la-form=menu]");
     check("منوی سرصفحه ذخیره و از API عمومی خوانده می‌شود", await until(async () => ((await call(null, "GET", "/api/content/menus/header")).json.items ?? []).some((i: any) => i.label === "مجلهٔ آزمون")));
     { const home = await pollPub("/", (r) => r.text.includes('href="/blog">مجلهٔ آزمون</a>'), "منوی سرصفحه در HTML"); check("منوی ذخیره‌شده در HTML اولیهٔ سرصفحهٔ عمومی اعمال شد", home.text.includes('href="/blog">مجلهٔ آزمون</a>'), String(home.status)); check("منوی پاورقی (seed) در HTML عمومی است و لینک «فروشنده شوید» به /sell می‌رود", home.text.includes('href="/faq">پرسش‌های پرتکرار</a>') && home.text.includes('href="/sell">فروشنده شوید')); }
     await setVal("[data-menu-row] [name=href]", "javascript:alert(1)"); await formSubmit("form[data-la-form=menu]"); check("نشانی خطرناک (javascript:) در منو رد می‌شود", await until(async () => !(await page.$eval("[data-form-error]", (e: any) => e.hidden))));
 
+    });
     // ── تنظیمات سیاستی
+    await section("تنظیمات سیاستی", async () => {
     await open("/admin/settings", "form[data-la-form=setting]"); await setVal("form[data-key=settlement_hold_days] [name=value]", "3"); await page.click("form[data-key=settlement_hold_days] button[data-confirm='0']");
     const sHold = async () => (await call("admin", "GET", "/api/admin/settings")).json.settings.find((s: any) => s.key === "settlement_hold_days");
     await until(async () => (await sHold()).proposed?.value === "3");
@@ -132,16 +150,62 @@ const uid = () => randomUUID().replace(/-/g, "");
     await page.waitForSelector("form[data-key=settlement_hold_days]"); await page.click("form[data-key=settlement_hold_days] button[data-confirm='1']");
     check("تأیید و اعمال: وضعیت confirmed با نسخهٔ بالاتر", await until(async () => { const s = (await call("admin", "GET", "/api/admin/settings")).json.settings.find((x: any) => x.key === "settlement_hold_days"); return s.status === "confirmed" && s.version >= 2; }));
 
+    });
     // ── کوپن
+    await section("کوپن", async () => {
     await open("/admin/coupons", "[data-live-admin]"); await page.click("button[data-la=cnew]"); await page.waitForSelector("#app-dialog form[data-la-form=coupon]");
     await setVal("#app-dialog [name=code]", "E2E10"); await setVal("#app-dialog [name=title]", "کوپن آزمون"); await setVal("#app-dialog [name=value]", "10"); await page.click("#app-dialog form button[type=submit]");
     check("کوپن درصدی ۱۰٪ ساخته شد (۱۰۰۰ صدم‌درصد در سرور) و در لیست است", await until(async () => (await call("admin", "GET", "/api/panel/coupons")).json.coupons.some((c: any) => c.code === "E2E10" && c.value === "1000")) && await until(async () => (await text()).includes("E2E10")), (await page.evaluate(() => document.querySelector("#app-dialog [data-form-error]")?.textContent ?? "no-dialog-error")) + " | " + JSON.stringify((await call("admin", "GET", "/api/panel/coupons")).json).slice(0, 300));
 
+    });
     // ── آمادگی انتشار و صفحه‌های وصل‌نشده
+    await section("آمادگی انتشار و صفحه‌های وصل‌نشده", async () => {
     await open("/admin/readiness", "[data-live-admin] table"); { const tt = await text(); check("آمادگی انتشار از سرور: sandbox پرداخت/پیامک و هویت تجاری تنظیم‌نشده", tt.includes("sandbox") && tt.includes("تنظیم‌نشده") && (await page.$$("main input[type=checkbox]")).length === 0, tt.slice(0, 400)); }
     await page.goto(BASE + "/admin/modules", { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
     check("صفحهٔ وصل‌نشده برچسب «به سرور وصل نیست» دارد", await page.evaluate(() => !!document.querySelector("[data-unwired]")), await page.evaluate(() => (document.querySelector("main")?.innerText ?? "").slice(0, 300) + " route=" + (window as any).PANEL_CONFIG?.route));
+    });
+    // ── گزینه‌های خالی فرم‌ها (بدون نویسنده/تصویر/برند/فروشنده/رسانهٔ بلوک) از رابط واقعی
+    await section("گزینه‌های خالی فرم‌ها", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    const up = await call("admin", "POST", "/api/admin/media", { contentBase64: png.toString("base64"), alt: "تصویر فرم", name: "form.png" }); const mediaId = up.json.id as string;
+    const authors = (await call("admin", "GET", "/api/admin/content/authors")).json.authors ?? []; const authorId = authors[0]?.id as string | undefined;
+    check("پیش‌نیاز: رسانه و نویسنده برای آزمون فرم موجود است", up.status === 201 && !!mediaId && !!authorId, `${up.status} ${authorId}`);
+    const artBy = async (slug: string) => (await db.pool.query<any>("SELECT author_id, cover_media_id FROM content_articles WHERE slug=$1", [slug])).rows[0];
+    // ۱) مقاله بدون نویسنده و بدون تصویر
+    await open("/admin/posts/new", "form[data-la-form=article]");
+    await setVal("form [name=title]", "مقاله بدون نویسنده"); await setVal("form [name=slug]", "e2e-no-author"); await setVal("form [name=body]", "متن"); await setVal("form [name=status]", "draft");
+    check("گزینهٔ «بدون نویسنده/تصویر» مقدار خالی دارد (نه متن دسترس‌پذیری)", await page.$$eval("form[data-la-form=article] select[name=authorId] option, form[data-la-form=article] select[name=coverMediaId] option", (o) => (o as HTMLOptionElement[]).filter((x) => /بدون/.test(x.textContent!)).every((x) => x.value === "")));
+    await formSubmit("form[data-la-form=article]"); check("مقاله بدون نویسنده و بدون تصویر ذخیره شد", await until(async () => page.url().includes("/admin/posts/edit?id=")), page.url());
+    { const r = await artBy("e2e-no-author"); check("در پایگاه داده نویسنده و تصویر null است", !!r && r.author_id === null && r.cover_media_id === null, JSON.stringify(r)); }
+    // ۲) مقاله با نویسنده و تصویر
+    await open("/admin/posts/new", "form[data-la-form=article]");
+    await setVal("form [name=title]", "مقاله با نویسنده"); await setVal("form [name=slug]", "e2e-with-author"); await setVal("form [name=body]", "متن"); await setVal("form [name=status]", "draft"); await setVal("form [name=authorId]", authorId!); await setVal("form [name=coverMediaId]", mediaId);
+    await formSubmit("form[data-la-form=article]"); check("مقاله با نویسنده و تصویر ذخیره شد", await until(async () => page.url().includes("/admin/posts/edit?id=")), page.url());
+    { const r = await artBy("e2e-with-author"); check("در پایگاه داده نویسنده و تصویر ثبت شد", !!r && r.author_id === authorId && r.cover_media_id === mediaId, JSON.stringify(r)); }
+    // ۳) سرور مقدار خراب را همچنان رد می‌کند
+    { const bad = await call("admin", "POST", "/api/admin/content/articles", { slug: "e2e-bad-author", title: "x", body: "y", authorId: '<span class="sr-only">عملیات</span>' }); check("سرور authorId خراب را رد می‌کند (۴۰۰)", bad.status === 400, String(bad.status)); }
+    // ۴) محصول بدون برند
+    { const slug = (await db.pool.query<{ slug: string }>("SELECT slug FROM catalog_products ORDER BY slug LIMIT 1")).rows[0]!.slug; await open(`/admin/products/edit?id=${encodeURIComponent(slug)}`, "form[data-la-form=ptax]");
+      check("گزینهٔ «بدون برند» مقدار خالی دارد", await page.$$eval("form[data-la-form=ptax] select[name=brand] option", (o) => (o as HTMLOptionElement[]).some((x) => /بدون برند/.test(x.textContent!) && x.value === "")));
+      await setVal("form[data-la-form=ptax] [name=brand]", ""); await formSubmit("form[data-la-form=ptax]");
+      check("محصول بدون برند ذخیره شد و برند در سرور null است", await until(async () => (await call("admin", "GET", `/api/admin/catalog/products/${encodeURIComponent(slug)}/taxonomy`)).json.brand === null)); }
+    // ۵) کوپن: دامنهٔ سکو بدون فروشنده، دامنهٔ فروشنده با فروشنده، و دامنهٔ فروشنده بدون فروشنده (رد)
+    const cpn = async (code: string, scope: string, sellerId: string) => { await open("/admin/coupons", "[data-live-admin]"); await page.click("button[data-la=cnew]"); await page.waitForSelector("#app-dialog form[data-la-form=coupon]");
+      await setVal("#app-dialog [name=code]", code); await setVal("#app-dialog [name=title]", "کوپن " + code); await setVal("#app-dialog [name=value]", "5"); await setVal("#app-dialog [name=scope]", scope); await setVal("#app-dialog [name=sellerId]", sellerId); await page.click("#app-dialog form button[type=submit]"); };
+    const sid = (await db.pool.query<{ id: string }>("SELECT id FROM sellers_sellers ORDER BY slug LIMIT 1")).rows[0]!.id;
+    await cpn("E2EPLAT", "platform", ""); check("کوپن با دامنهٔ سکو بدون فروشنده ساخته شد", await until(async () => (await call("admin", "GET", "/api/panel/coupons")).json.coupons.some((c: any) => c.code === "E2EPLAT")));
+    await cpn("E2ESELL", "seller", sid); check("کوپن با دامنهٔ فروشنده و فروشندهٔ انتخاب‌شده ساخته شد", await until(async () => (await call("admin", "GET", "/api/panel/coupons")).json.coupons.some((c: any) => c.code === "E2ESELL")));
+    await cpn("E2EBAD", "seller", ""); check("دامنهٔ فروشنده بدون انتخاب فروشنده با پیام رد شد و ساخته نشد", await until(async () => !!(await page.$eval("#app-dialog [data-form-error]", (e: any) => (e.hidden ? "" : e.textContent)).catch(() => ""))) && !(await call("admin", "GET", "/api/panel/coupons")).json.coupons.some((c: any) => c.code === "E2EBAD"));
+    await page.keyboard.press("Escape");
+    // ۶) بلوک: رسانهٔ اختیاری (hero) خالی، رسانهٔ الزامی (image) خالی → خطا، با رسانه → ذخیره
+    await open("/admin/pages/new", "form[data-la-form=page]"); await setVal("form [name=title]", "صفحهٔ رسانه"); await setVal("form [name=slug]", "e2e-media-blocks"); await setVal("form [name=status]", "draft");
+    await page.click("button[data-la=badd][data-t=hero]"); await page.waitForSelector("fieldset[data-block=hero]"); await setVal("fieldset[data-block=hero] [name=title]", "قهرمان");
+    await page.click("button[data-la=badd][data-t=image]"); await page.waitForSelector("fieldset[data-block=image]");
+    await formSubmit("form[data-la-form=page]"); check("بلوک تصویر بدون رسانه در رابط خطا می‌دهد", await until(async () => !!(await page.$eval("form[data-la-form=page] [data-form-error]", (e: any) => (e.hidden ? "" : e.textContent)).catch(() => ""))) && page.url().includes("/new"));
+    await setVal("fieldset[data-block=image] [name=mediaId]", mediaId); await formSubmit("form[data-la-form=page]"); check("با رسانهٔ الزامی ذخیره شد و hero بدون رسانه null است", await until(async () => page.url().includes("/admin/pages/edit?id=")) && await (async () => { const r = (await db.pool.query<any>("SELECT blocks FROM content_pages WHERE slug='e2e-media-blocks'")).rows[0]; const b = typeof r?.blocks === "string" ? JSON.parse(r.blocks) : r?.blocks; return b?.[0]?.mediaId === null && b?.[1]?.mediaId === mediaId; })());
+    });
     // ── صفحه‌های تازه‌وصل‌شده: ممیزی، کاربران، مشتریان، سلامت، تاریخچه و پیش‌نمایش
+    await section("صفحه‌های تازه‌وصل‌شده: ممیزی، کاربران، مشتریان، سلامت، تاریخچه و پیش‌نمایش", async () => {
     await open("/admin/audit", "[data-live-admin] table"); check("لاگ ممیزی از سرور ردیف دارد و نشان «وصل‌نشده» ندارد", (await page.$$("[data-live-admin] tbody tr")).length > 0 && !(await page.$("[data-unwired]")));
     await open("/admin/users", "[data-live-admin] table"); { const tt = await text(); check("کاربران: موبایل ماسک‌شده است و شمارهٔ کامل دیده نمی‌شود", /09\d\d\*\*\*\d{4}/.test(tt) && !/09\d{9}/.test(tt)); }
     await open("/admin/customers", "[data-live-admin] table"); check("مشتریان از سرور و لینک جزئیات دارند", (await page.$$("[data-live-admin] tbody a")).length > 0);
@@ -153,6 +217,7 @@ const uid = () => randomUUID().replace(/-/g, "");
       check("پیش‌نمایش پیش‌نویس در دیالوگ باز می‌شود و HTML خام تزریق نمی‌کند", await until(async () => await page.evaluate(() => !!document.querySelector("#app-dialog[open] [data-preview] h2") && !document.querySelector("#app-dialog [data-preview] script"))));
       await page.click("#app-dialog [data-close-dialog]"); }
     check("هیچ localStorage‌ای برای داده‌های مدیریتی ساخته نشد", await page.evaluate(() => Object.keys(localStorage).filter((k) => /post|page|coupon|redirect|menu/i.test(k)).length === 0));
+    });
     check("خطای جاوااسکریپت صفحه نداشتیم", errs.length === 0, errs.join(" | "));
     // مشتری به API مدیریت دسترسی ندارد
     check("مشتری: ۴۰۳ روی API مدیریت محتوا", (await call("c1", "GET", "/api/admin/content/articles")).status === 403);
