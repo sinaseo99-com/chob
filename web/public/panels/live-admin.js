@@ -9,7 +9,7 @@
     /* فروشنده: فقط صفحهٔ «کوپن‌های من»؛ پیوند آن به منوی کناری افزوده می‌شود (صفحه‌های دیگر پنل فروشنده در live.js وصل‌اند) */
     const nav = document.querySelector('.sidebar-nav');
     if (nav && !nav.querySelector('a[href="/panel/coupons"]')) { const g = document.createElement('div'); g.className = 'nav-group'; const cur = C.route === 'panel/coupons'; g.innerHTML = `<a class="nav-main" href="/panel/coupons" title="کوپن‌ها"${cur ? ' aria-current="page"' : ''}><svg class="icon" aria-hidden="true"><use href="#i-wallet"></use></svg><span>کوپن‌های من</span></a>`; const m = nav.querySelector('a[href="/panel/messages"]')?.closest('.nav-group'); m ? m.before(g) : nav.append(g); }
-    if (C.route !== 'panel/coupons') return;
+    if (!['panel/coupons', 'panel/profile', 'panel/settings'].includes(C.route)) return;
   }
   const { esc, api, toast, dialog, closeDialog, field, formVals, errText, key, setErr, pill, when, ico, toRial, fa } = PL.h;
   const btn = (label, attrs = '', cls = 'secondary sm') => `<button ${/\btype=/.test(attrs) ? '' : 'type="button" '}class="btn ${cls}" ${attrs}>${label}</button>`;
@@ -287,6 +287,7 @@
       else if (k === 'tax') await taxSubmit(f);
       else if (k === 'rpt') rptSubmit(f);
       else if (k === 'ptax') await ptaxSubmit(f);
+      else if (['sprofile', 'slogo', 'saddr', 'slogoutall'].includes(k)) await sellerSubmit(k, f);
       else if (k === 'redirect') { const v = formVals(f); const r = await api('POST', '/api/admin/seo/redirects', { from: v.from.trim(), to: v.to.trim(), status: Number(v.status) }); if (!r.ok) setErr(f, errText(r)); else { toast('ریدایرکت ثبت شد.'); redirects(); } }
       else if (k === 'alt') { const r = await api('PUT', '/api/admin/media/' + f.dataset.id, { alt: formVals(f).alt }); toast(r.ok ? 'متن جایگزین ذخیره شد.' : errText(r)); }
       else if (k === 'media') { const file = f.file.files[0]; if (!file) return setErr(f, 'فایلی انتخاب نشده است.'); if (file.size > 2 * 1024 * 1024) return setErr(f, 'حجم تصویر باید حداکثر ۲ مگابایت باشد.'); const r = await api('POST', '/api/admin/media', { contentBase64: await b64(file), alt: formVals(f).alt, name: file.name }); if (!r.ok) setErr(f, errText(r)); else { toast('تصویر بارگذاری شد.'); media(); } }
@@ -343,7 +344,38 @@
   }
 
   /* ───── مسیریابی صفحه‌ها ───── */
-  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'panel/coupons': coupons, 'admin/readiness': readiness, 'admin/audit': auditPage, 'admin/users': usersPage, 'admin/customers': customersPage, 'admin/customers/detail': customerPage, 'admin/tools/health': healthPage, 'admin/reports': reports, 'admin/products/categories': () => taxPage(['categories', 'brands']), 'admin/products/tags': () => taxPage(['tags']), 'admin/products/attributes': () => taxPage(['attributes']) };
+
+  /* ───── پروفایل و تنظیمات فروشنده (مالک همان فروشگاه) ───── */
+  const mySeller = () => (PS.sellers || []).find((x) => x.slug === PS.mySeller);
+  const SRC = { custom: 'اختصاصی', custom_zero: 'اختصاصی (صفر)', default: 'پیش‌فرض سکو', default_missing: 'هنوز تعیین نشده', platform_exempt: 'معاف (فروشندهٔ سکو)', disabled: 'غیرفعال' };
+  const SUBS = { none: 'بدون اشتراک', active: 'فعال', expired: 'منقضی', exempt: 'معاف', suspended: 'معلق' };
+  const bp = (x) => (x === null || x === undefined ? 'تعیین نشده' : fa(x / 100) + '٪');
+  const fromRial = (r) => (BigInt(r) % 10n === 0n ? String(BigInt(r) / 10n) : '');
+  const tomanToRial = (v) => { const t = String(v).replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[,٬\s]/g, ''); return /^(0|[1-9]\d{0,15})$/.test(t) ? t + '0' : null; };
+  async function sellerProfile() {
+    mount(); loading(); const me = mySeller(); if (!me) { host.innerHTML = '<div class="alert error" role="alert">فروشندهٔ این حساب پیدا نشد.</div>'; return; }
+    const r = await api('GET', `/api/seller/${me.id}/profile`); if (!r.ok) return fail(r); const s = r.data.seller;
+    host.innerHTML = sect('مشخصات فروشگاه', `<form data-la-form="sprofile" data-sid="${esc(s.id)}" data-version="${esc(s.version)}" novalidate><div class="form-grid">${field('نام فروشگاه', 'name', s.name)}${field('شهر', 'city', s.city)}${field('هزینهٔ ارسال هر مرسوله (تومان؛ ۰ = رایگان)', 'shipping', fromRial(s.shippingRial), 'text', null, 'inputmode="numeric" dir="ltr"')}</div>${err('')}<button class="btn" type="submit">ذخیرهٔ مشخصات</button></form>`)
+      + sect('لوگوی فروشگاه', `<form data-la-form="slogo" data-sid="${esc(s.id)}" novalidate><div class="row"><img data-seller-logo src="/api/files/seller-logo/${encodeURIComponent(s.id)}?v=${esc(s.version)}" alt="لوگوی فعلی فروشگاه" width="96" height="96" style="object-fit:contain;border:1px solid var(--line,#ddd);border-radius:12px;background:#fff" onerror="this.hidden=true"><div class="field"><label for="slogo-file">فایل لوگو (JPG یا PNG، حداکثر ۱ مگابایت)</label><input id="slogo-file" name="file" type="file" accept="image/png,image/jpeg"></div></div>${err('')}<button class="btn" type="submit">بارگذاری لوگو</button></form>`);
+  }
+  async function sellerSettings() {
+    mount(); loading(); const me = mySeller(); if (!me) { host.innerHTML = '<div class="alert error" role="alert">فروشندهٔ این حساب پیدا نشد.</div>'; return; }
+    const [p, a] = await Promise.all([api('GET', `/api/seller/${me.id}/profile`), api('GET', `/api/seller/${me.id}/addresses`)]); if (!p.ok) return fail(p);
+    const s = p.data.seller, t = s.terms, ad = a.ok ? a.data.addresses : [];
+    const row = (k, v) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`;
+    const terms = `<div class="table-wrap"><table class="data-table" data-seller-terms><tbody>${row('کمیسیون مؤثر', `${bp(t.commission.bp)} · ${esc(SRC[t.commission.source] || t.commission.source)}`)}${row('بیعانه', t.deposit.enabled ? `${bp(t.deposit.bp)} · ${esc(SRC[t.deposit.source] || t.deposit.source)}` : 'غیرفعال')}${row('اشتراک', esc(SUBS[t.subscription] || t.subscription))}${row('تسویه', s.settlementEnabled ? 'فعال' : 'غیرفعال')}${row('وضعیت فروشگاه', esc(s.status))}</tbody></table></div><p class="small muted">این شرایط را مدیر سکو تعیین می‌کند و از این صفحه قابل تغییر نیست.</p>`;
+    const KINDS = [['origin', 'نشانی مبدأ ارسال'], ['warehouse', 'نشانی انبار'], ['returns', 'نشانی مرجوعی']];
+    const addrForm = ([k, label]) => { const c = ad.find((x) => x.kind === k) || {}; return `<form data-la-form="saddr" data-sid="${esc(s.id)}" data-kind="${k}" novalidate><h3 style="font-size:17px">${label}</h3><div class="form-grid">${field('استان', 'province', c.province || '')}${field('شهر', 'city', c.city || '')}${field('نشانی', 'address', c.address || '')}${field('کد پستی (۱۰ رقم)', 'postalCode', c.postalCode || '', 'text', null, 'inputmode="numeric" dir="ltr"')}</div>${err('')}<button class="btn secondary" type="submit">ذخیرهٔ ${label}</button></form>`; };
+    host.innerHTML = sect('شرایط مالی و وضعیت (فقط‌خواندنی)', terms) + sect('نشانی‌ها', KINDS.map(addrForm).join('<div class="divider"></div>')) + sect('نشست‌ها', `<p class="small">با خروج از همهٔ دستگاه‌ها، همهٔ نشست‌های باز این حساب بسته می‌شود.</p><form data-la-form="slogoutall" novalidate>${err('')}<button class="btn secondary" type="submit">خروج از همهٔ دستگاه‌ها</button></form>`);
+  }
+  async function sellerSubmit(k, f) {
+    const v = formVals(f), sid = f.dataset.sid;
+    if (k === 'sprofile') { const ship = tomanToRial(v.shipping); if (!v.name.trim() || !v.city.trim()) return setErr(f, 'نام و شهر را وارد کن.'); if (ship === null) return setErr(f, 'هزینهٔ ارسال باید عدد صحیح (تومان) باشد.'); const r = await api('PATCH', `/api/seller/${sid}/profile`, { name: v.name.trim(), city: v.city.trim(), shippingRial: ship }); if (!r.ok) return setErr(f, errText(r)); toast('مشخصات فروشگاه ذخیره شد.'); }
+    else if (k === 'slogo') { const file = f.file.files[0]; if (!file) return setErr(f, 'فایلی انتخاب نشده است.'); if (file.size > 1024 * 1024) return setErr(f, 'حجم لوگو باید حداکثر ۱ مگابایت باشد.'); const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(new Error('read')); fr.readAsDataURL(file); }); const r = await api('POST', `/api/seller/${sid}/logo`, { contentBase64: b64 }); if (!r.ok) return setErr(f, errText(r)); toast('لوگو ذخیره شد.'); const im = $('[data-seller-logo]'); if (im) { im.hidden = false; im.src = r.data.logoUrl + '?v=' + Date.now(); } }
+    else if (k === 'saddr') { if (!/^\d{10}$/.test(String(v.postalCode).trim()) && String(v.postalCode).trim()) return setErr(f, 'کد پستی باید ۱۰ رقم باشد.'); const body = { province: v.province.trim(), city: v.city.trim(), address: v.address.trim(), ...(String(v.postalCode).trim() ? { postalCode: String(v.postalCode).trim() } : {}) }; const r = await api('PUT', `/api/seller/${sid}/addresses/${f.dataset.kind}`, body); if (!r.ok) return setErr(f, errText(r)); toast('نشانی ذخیره شد.'); }
+    else if (k === 'slogoutall') { const r = await api('POST', '/api/auth/logout-all', {}); if (!r.ok) return setErr(f, errText(r)); location.href = '/login'; }
+  }
+  const LIVE = { 'admin/posts': postsList, 'admin/posts/new': postForm, 'admin/posts/edit': postForm, 'admin/pages': pagesList, 'admin/pages/new': pageForm, 'admin/pages/edit': pageForm, 'admin/comments': comments, 'admin/seo/redirects': redirects, 'admin/seo/404': notFound, 'admin/media': media, 'admin/appearance/menus': menus, 'admin/coupons': coupons, 'panel/coupons': coupons, 'admin/readiness': readiness, 'admin/audit': auditPage, 'admin/users': usersPage, 'admin/customers': customersPage, 'admin/customers/detail': customerPage, 'admin/tools/health': healthPage, 'admin/reports': reports, 'admin/products/categories': () => taxPage(['categories', 'brands']), 'admin/products/tags': () => taxPage(['tags']), 'admin/products/attributes': () => taxPage(['attributes']), 'panel/profile': sellerProfile, 'panel/settings': sellerSettings };
   /* صفحه‌هایی که بخش زنده‌شان بر صفحهٔ کیت افزوده می‌شود (نه جایگزین) یا از قبل در live.js وصل‌اند */
   const ADDON = { 'admin/settings': settings, 'admin/orders': overdue, 'admin/products/edit': productTax };
   const WIRED_ELSEWHERE = /^(admin|panel)$|^(admin|panel)\/orders(\/detail)?$|^admin\/finance\/|^panel\/(finance|settlements)|^(admin|panel)\/products(\/(new|edit))?$|^panel\/inventory$|^admin\/sellers(\/detail)?$/;

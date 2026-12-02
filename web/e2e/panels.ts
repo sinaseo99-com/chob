@@ -42,11 +42,13 @@ const uid = () => randomUUID().replace(/-/g, "");
     const page = await browser.newPage(); const errs: string[] = []; page.on("pageerror", (e) => errs.push(String(e).slice(0, 200))); diag = new Diag(page, RUN);
     await page.setViewport({ width: 1280, height: 900 });
     const as = async (who: keyof typeof ck) => { await page.deleteCookie(...(await page.cookies(BASE))); await page.setCookie({ name: ck[who].name, value: ck[who].value, url: BASE }); };
-    const open = async (path: string, sel: string) => { await page.goto(BASE + path, { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]", { timeout: 15000 }); await page.waitForSelector(sel, { timeout: 15000 }); };
+    const open = async (path: string, sel: string) => { try { await page.goto(BASE + path, { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]", { timeout: 15000 }); await page.waitForSelector(sel, { timeout: 15000 }); } catch (e) { await diag!.dump(`باز‌کردن ${path} (انتظار ${sel}) ناموفق: ${String(e).slice(0, 120)}`).catch(() => {}); throw e; } };
     const until = (fn: () => Promise<boolean>, ms = 5000) => diag!.until(fn, diag!.step, ms);
     const text = () => page.evaluate(() => document.body.innerText);
     const clickText = async (sel: string, label?: string) => { const ok = await page.evaluate((s, l) => { const el = [...document.querySelectorAll<HTMLElement>(s)].find((e) => !l || e.textContent!.includes(l)); if (!el) return false; el.click(); return true; }, sel, label ?? ""); if (!ok) throw new Error("دکمه پیدا نشد: " + sel + " " + (label ?? "")); };
     const fill = async (form: string, name: string, v: string) => { await page.$eval(`${form} [name=${name}]`, (e: any) => { e.value = ""; }); await page.type(`${form} [name=${name}]`, v); };
+    const formSubmit = (f: string) => page.click(`${f} button[type=submit]`);
+    const setVal = async (sel: string, v: string) => { await page.$eval(sel, (e: any, val: string) => { e.value = val; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }, v); };
     const dlgSubmit = async () => { await page.click("#app-dialog form[data-live-form] button[type=submit]"); };
     const dlgClosed = () => until(() => page.evaluate(() => !document.querySelector("#app-dialog[open]")));
     const detail = `/panel/orders/detail?id=${encodeURIComponent(ord.number)}`, adetail = `/admin/orders/detail?id=${encodeURIComponent(ord.number)}`;
@@ -123,15 +125,38 @@ const uid = () => randomUUID().replace(/-/g, "");
     check("فروشندهٔ دیگر کوپن آرام را در فهرست خود نمی‌بیند", !((await call("choob", "GET", "/api/panel/coupons")).json.coupons ?? []).some((x: any) => x.code === "SELLER5"));
     await as("admin"); await open("/admin/reports", "[data-live-admin]"); check("گزارش فروش از سرور (بدون برچسب وصل‌نشده)", !(await page.$("[data-unwired]")) && (await text()).includes("کمیسیون"));
     await open("/admin/products/categories", "[data-live-admin]"); check("دسته‌بندی‌ها از سرور و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")));
+    // ── پروفایل و تنظیمات فروشنده: ذخیرهٔ واقعی، لوگو، نشانی، شرایط فقط‌خواندنی، ایزولاسیون
+    await as("arman"); await open("/panel/profile", "form[data-la-form=sprofile]");
+    check("پروفایل از سرور و بدون برچسب وصل‌نشده", !(await page.$("[data-unwired]")) && (await page.$eval("form[data-la-form=sprofile] [name=name]", (e: any) => e.value)).includes("آرام"));
+    { const sid = (await db.pool.query<any>("SELECT id FROM sellers_sellers WHERE slug='arman'")).rows[0].id as string;
+      await setVal("form[data-la-form=sprofile] [name=city]", "اصفهان"); await setVal("form[data-la-form=sprofile] [name=shipping]", "۳۵۰۰۰۰"); await formSubmit("form[data-la-form=sprofile]");
+      check("مشخصات فروشگاه ذخیره شد (شهر و هزینهٔ ارسال به ریال در دیتابیس)", await until(async () => { const r = (await db.pool.query<any>("SELECT city, shipping_rial s FROM sellers_sellers WHERE id=$1", [sid])).rows[0]; return r.city === "اصفهان" && String(r.s) === "3500000"; }));
+      await open("/panel/profile", "form[data-la-form=sprofile]"); check("پس از بارگذاری دوباره همان مقدار می‌ماند", (await page.$eval("form[data-la-form=sprofile] [name=city]", (e: any) => e.value)) === "اصفهان" && (await page.$eval("form[data-la-form=sprofile] [name=shipping]", (e: any) => e.value)) === "350000");
+      await setVal("form[data-la-form=sprofile] [name=shipping]", "abc"); await formSubmit("form[data-la-form=sprofile]"); check("هزینهٔ ارسال نامعتبر در رابط خطا می‌دهد", await until(async () => !(await page.$eval("form[data-la-form=sprofile] [data-form-error]", (e: any) => e.hidden))));
+      const { writeFileSync } = await import("node:fs"); writeFileSync("/tmp/e2e-logo.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+      await (await page.$("form[data-la-form=slogo] input[type=file]"))!.uploadFile("/tmp/e2e-logo.png"); await formSubmit("form[data-la-form=slogo]");
+      check("لوگو بارگذاری و در دیتابیس ثبت شد", await until(async () => !!(await db.pool.query<any>("SELECT logo_key FROM sellers_sellers WHERE id=$1", [sid])).rows[0].logo_key));
+      const lg = await fetch(`${BASE}/api/files/seller-logo/${sid}`); check("لوگو عمومی سرو می‌شود (image/png)", lg.status === 200 && (lg.headers.get("content-type") ?? "").includes("image/png"));
+      await page.evaluate(() => { const i = document.querySelector("form[data-la-form=slogo] input[type=file]") as HTMLInputElement; i.value = ""; }); await formSubmit("form[data-la-form=slogo]"); check("ارسال بدون فایل خطا می‌دهد", await until(async () => !(await page.$eval("form[data-la-form=slogo] [data-form-error]", (e: any) => e.hidden))));
+      await open("/panel/settings", "[data-seller-terms]"); const terms = await page.$eval("[data-seller-terms]", (e) => e.textContent!);
+      check("شرایط مالی فقط‌خواندنی از سرور (کمیسیون، بیعانه، اشتراک، تسویه)", /کمیسیون/.test(terms) && /بیعانه/.test(terms) && /اشتراک/.test(terms) && !(await page.$("[data-seller-terms] input")));
+      await setVal("form[data-kind=origin] [name=province]", "تهران"); await setVal("form[data-kind=origin] [name=city]", "تهران"); await setVal("form[data-kind=origin] [name=address]", "خیابان آزمون پلاک ۱"); await setVal("form[data-kind=origin] [name=postalCode]", "1234567890"); await formSubmit("form[data-kind=origin]");
+      check("نشانی مبدأ ذخیره شد", await until(async () => Number((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_addresses WHERE seller_id=$1 AND kind='origin' AND postal_code='1234567890'", [sid])).rows[0].n) === 1));
+      await setVal("form[data-kind=warehouse] [name=province]", "تهران"); await setVal("form[data-kind=warehouse] [name=city]", "تهران"); await setVal("form[data-kind=warehouse] [name=address]", "خیابان انبار"); await setVal("form[data-kind=warehouse] [name=postalCode]", "123"); await formSubmit("form[data-kind=warehouse]");
+      check("کد پستی نامعتبر در رابط رد می‌شود و ذخیره نمی‌شود", await until(async () => !(await page.$eval("form[data-kind=warehouse] [data-form-error]", (e: any) => e.hidden))) && Number((await db.pool.query<any>("SELECT COUNT(*) n FROM seller_addresses WHERE seller_id=$1 AND kind='warehouse'", [sid])).rows[0].n) === 0);
+      await as("choob"); await open("/panel/profile", "form[data-la-form=sprofile]"); check("فروشندهٔ دیگر فقط پروفایل خودش را می‌بیند", (await page.$eval("form[data-la-form=sprofile] [name=name]", (e: any) => e.value)).includes("چوب") && (await call("choob", "PATCH", `/api/seller/${sid}/profile`, { city: "x" })).status === 404);
+      await as("arman"); }
     // ── سرریز افقی صفحه‌های تازه در موبایل (عنصر مقصر چاپ می‌شود)
     await page.setViewport({ width: 360, height: 800 });
-    for (const rt of ["/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/audit", "/admin/users", "/admin/customers", "/admin/reports", "/panel/coupons"]) {
+    for (const rt of ["/admin/products/categories", "/admin/products/tags", "/admin/products/attributes", "/admin/audit", "/admin/users", "/admin/customers", "/admin/reports", "/panel/coupons", "/panel/profile", "/panel/settings"]) {
       await as(rt.startsWith("/panel") ? "arman" : "admin"); await open(rt, "[data-live-admin]"); await page.waitForSelector("[data-live-admin] table, [data-live-admin] .card");
       const o = await page.evaluate(() => { const vw = document.documentElement.clientWidth; const bad = [...document.querySelectorAll<HTMLElement>("main *")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > vw + 1 || r.left < -1; }).filter((e) => !e.closest("td,th") || e.tagName === "TABLE").slice(0, 5).map((e) => e.tagName + "." + e.className + " r=" + Math.round(e.getBoundingClientRect().right) + " w=" + Math.round(e.getBoundingClientRect().width) + " ov=" + getComputedStyle(e).overflowX + " par=" + (e.parentElement?.tagName + "." + e.parentElement?.className + " pov=" + (e.parentElement ? getComputedStyle(e.parentElement).overflowX + "/" + Math.round(e.parentElement.getBoundingClientRect().width) + "/" + (e.parentElement.getAttribute("style") ?? "") : ""))); return { sw: document.documentElement.scrollWidth, vw, bad }; });
       check(`بدون سرریز افقی ۳۶۰px ${rt}`, o.sw <= o.vw, JSON.stringify(o));
     }
     await page.setViewport({ width: 1280, height: 900 });
     check("خطای جاوااسکریپت صفحه نداشتیم", errs.length === 0, errs.join(" | "));
+    await as("arman"); await open("/panel/settings", "form[data-la-form=slogoutall]"); await formSubmit("form[data-la-form=slogoutall]");
+    check("خروج از همهٔ دستگاه‌ها نشست را باطل می‌کند", await until(async () => (await call("arman", "GET", "/api/orders")).status === 401));
   } catch (e) { fail = true; console.log("✗ خطای اجرا", e); }
   finally { await browser.close(); api.kill(); srv.kill(); await db.drop().catch(() => {}); }
   const bad = results.filter((r) => !r.ok); console.log(`\npanels: ${results.length - bad.length}/${results.length} موفق`); process.exit(fail || bad.length ? 1 : 0);
