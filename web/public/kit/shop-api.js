@@ -196,11 +196,41 @@
     const ins = o.installation ? `<div class="alert mt" data-installation>${icon('info')}<span><strong>نصب/مونتاژ:</strong> ${o.installation.policy === 'fixed_price' ? 'مبلغ ثابت ' + money(o.installation.priceRial) : 'نیازمند استعلام'} · ${esc(o.installation.terms || '')} (${esc(o.installation.note)})</span></div>` : '';
     return `${sum}${rm}${ins}${opts}${cont}${hist}<p class="tiny mt">درگاه آزمایشی است؛ هیچ وجه واقعی جابه‌جا نمی‌شود.</p>`;
   }
+  const RET = { requested: 'در انتظار بررسی فروشنده', approved: 'تأیید شد؛ کالا را برای فروشنده ارسال کن', rejected: 'رد شد', received: 'کالا به دست فروشنده رسید؛ در حال بررسی', closed: 'بسته شد' };
+  function trackBox(g) {
+    const sh = g.shipment; if (!sh) return '';
+    const ev = (sh.events || []).map((e) => `<li><span class="small muted">${esc(when(e.at))}</span> · ${esc(e.note)}</li>`).join('');
+    return `<div class="mt" data-tracking="${esc(g.id)}"><h3 style="font-size:17px">پیگیری مرسوله</h3><p class="small">${esc(SHIP[g.shippingStatus] || sh.status)}${sh.carrier ? ' · ' + esc(sh.carrier) : ''}${sh.trackingCode ? ' · کد رهگیری <bdi dir="ltr" data-tracking-code>' + esc(sh.trackingCode) + '</bdi>' : ''}</p>${ev ? `<ul class="small" data-tracking-events>${ev}</ul>` : ''}</div>`;
+  }
+  async function loadReturnBoxes(order) {
+    const boxes = $$('[data-return-box]'); if (!boxes.length) return;
+    const r = await api('GET', '/api/returns'); const all = r.ok ? r.data.returns : [];
+    for (const box of boxes) {
+      const g = order.groups.find((x) => x.id === box.dataset.returnBox); if (!g) continue;
+      const mine = all.filter((x) => x.groupId === g.id);
+      const used = new Map(); for (const x of mine.filter((y) => y.status !== 'rejected')) for (const i of x.items) used.set(i.sku, (used.get(i.sku) || 0) + i.qty);
+      const left = g.items.map((i) => ({ sku: i.sku, title: i.title, max: i.qty - (used.get(i.sku) || 0) })).filter((i) => i.max > 0);
+      const list = mine.length ? `<ul class="small" data-return-list>${mine.map((x) => `<li data-return-status="${esc(x.status)}">مرجوعی ${esc(when(x.createdAt))} · ${esc(RET[x.status] || x.status)}${x.reviewNote ? ' · ' + esc(x.reviewNote) : ''} · ${x.items.map((i) => esc(i.title) + ' × ' + fa(i.qty)).join('، ')}</li>`).join('')}</ul>` : '';
+      const form = left.length ? `<form data-return-form="${esc(g.id)}" novalidate><h3 style="font-size:17px">درخواست مرجوعی</h3>${left.map((i) => `<div class="field"><label for="rq-${esc(g.id)}-${esc(i.sku)}">${esc(i.title)} (حداکثر ${fa(i.max)})</label><input id="rq-${esc(g.id)}-${esc(i.sku)}" type="number" min="0" max="${i.max}" value="0" inputmode="numeric" data-return-sku="${esc(i.sku)}"></div>`).join('')}<div class="field"><label for="rr-${esc(g.id)}">دلیل مرجوعی</label><textarea id="rr-${esc(g.id)}" name="reason" rows="3" required></textarea></div><p class="field-error" role="alert" aria-live="assertive" data-return-error></p><button class="btn soft" type="submit">ثبت درخواست مرجوعی</button></form>` : '<p class="small muted">همهٔ اقلام این مرسوله در مرجوعی‌ها لحاظ شده‌اند.</p>';
+      box.innerHTML = `<div class="divider"></div>${list}${form}`;
+    }
+  }
+  async function submitReturn(f) {
+    const err = f.querySelector('[data-return-error]'); err.textContent = '';
+    const items = [...f.querySelectorAll('[data-return-sku]')].map((x) => ({ sku: x.dataset.returnSku, qty: Number(normal(x.value)) })).filter((x) => x.qty > 0);
+    const reason = f.querySelector('[name=reason]').value.trim();
+    if (!items.length) { err.textContent = 'تعداد حداقل یک کالا را وارد کن.'; return; }
+    if (reason.length < 5) { err.textContent = 'دلیل مرجوعی را کامل‌تر بنویس (حداقل ۵ نویسه).'; return; }
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    const r = await api('POST', `/api/orders/${encodeURIComponent(orderQuery())}/returns`, { groupId: f.dataset.returnForm, idempotencyKey: ('r' + crypto.randomUUID()).replace(/-/g, '').slice(0, 40), reason, items });
+    btn.disabled = false; if (!r.ok) { err.textContent = r.message || 'ثبت نشد.'; return; }
+    toast('درخواست مرجوعی ثبت شد'); await renderOrder();
+  }
   function orderHtml(o) {
     const dead = o.status !== 'placed', cls = orderBadge(o);
     const hero = `<section class="status-hero ${cls}"><div class="status-circle">${icon(dead ? 'close' : 'clock')}</div><div><h2>${o.status === 'placed' ? (o.paymentStatus === 'paid' ? 'پرداخت کامل شد' : o.paymentStatus === 'deposit_paid' ? 'بیعانه پرداخت شد' : 'سفارش ثبت شد؛ در انتظار پرداخت') : o.status === 'expired' ? 'مهلت رزرو سفارش تمام شد' : 'سفارش لغو شد'}</h2><p>${o.status === 'placed' ? (o.paymentStatus === 'unpaid' ? `موجودی تا ${o.expiresAt ? esc(when(o.expiresAt)) : 'پایان مهلت رزرو'} برایت رزرو است و پس از آن خودکار آزاد می‌شود. برای ادامه یکی از روش‌های پرداخت (آزمایشی) را انتخاب کن.` : 'بخشی از مبلغ پرداخت شده است؛ برای تکمیل سفارش مانده را پرداخت کن.') : 'موجودی رزروشده آزاد شده است؛ در صورت نیاز دوباره از سبد سفارش بده.'}</p></div></section>`;
     const meta = `<div class="order-meta"><div><span>شماره سفارش</span><strong class="ltr">${esc(o.number)}</strong></div><div><span>تاریخ ثبت</span><strong>${esc(when(o.createdAt))}</strong></div><div><span>وضعیت پرداخت</span><strong>${esc(PAY[o.paymentStatus] || o.paymentStatus)}</strong></div><div><span>وضعیت سفارش</span><strong>${esc(ORD[o.status] || o.status)}</strong></div></div>`;
-    const groups = o.groups.map((g) => `<section class="checkout-block"><div class="row between mb"><h2 style="font-size:21px">${esc(g.seller.name)}</h2><span class="pill outline ltr">${esc(g.number)}</span></div><div class="order-lines">${g.items.map((i) => { const p = productBySlug(i.product); return `<div><img src="${img(p?.image)}" alt="${esc(i.title)}" width="1536" height="1024"><div><h3><a href="/p/${encodeURIComponent(i.product)}">${esc(i.title)}</a></h3><p class="tiny">${i.variant && i.variant !== 'پیش‌فرض' ? esc(i.variant) + ' · ' : ''}${fa(i.qty)} عدد · قیمت واحد ${money(i.unitPrice)}</p></div><span class="price">${money(i.lineTotal)}</span></div>`; }).join('')}</div><div class="divider"></div><div class="row wrap"><span class="pill outline">پرداخت: ${esc(PAY[g.paymentStatus] || g.paymentStatus)}</span><span class="pill outline">آماده‌سازی: ${esc(FUL[g.fulfillmentStatus] || g.fulfillmentStatus)}</span><span class="pill outline">ارسال: ${esc(SHIP[g.shippingStatus] || g.shippingStatus)}</span></div><div class="row between small mt"><span>ارسال این مرسوله</span><strong>${money(g.shipping)}</strong></div><div class="row between small mt"><span>مجموع این مرسوله</span><strong>${money(g.total)}</strong></div>${g.deposit.enabled ? `<p class="small muted mt">بیعانهٔ این فروشنده: ${money(g.deposit.rial)} (${fa(g.deposit.bp / 100)}٪)</p>` : ''}</section>`).join('');
+    const groups = o.groups.map((g) => `<section class="checkout-block"><div class="row between mb"><h2 style="font-size:21px">${esc(g.seller.name)}</h2><span class="pill outline ltr">${esc(g.number)}</span></div><div class="order-lines">${g.items.map((i) => { const p = productBySlug(i.product); return `<div><img src="${img(p?.image)}" alt="${esc(i.title)}" width="1536" height="1024"><div><h3><a href="/p/${encodeURIComponent(i.product)}">${esc(i.title)}</a></h3><p class="tiny">${i.variant && i.variant !== 'پیش‌فرض' ? esc(i.variant) + ' · ' : ''}${fa(i.qty)} عدد · قیمت واحد ${money(i.unitPrice)}</p></div><span class="price">${money(i.lineTotal)}</span></div>`; }).join('')}</div><div class="divider"></div><div class="row wrap"><span class="pill outline">پرداخت: ${esc(PAY[g.paymentStatus] || g.paymentStatus)}</span><span class="pill outline">آماده‌سازی: ${esc(FUL[g.fulfillmentStatus] || g.fulfillmentStatus)}</span><span class="pill outline">ارسال: ${esc(SHIP[g.shippingStatus] || g.shippingStatus)}</span></div><div class="row between small mt"><span>ارسال این مرسوله</span><strong>${money(g.shipping)}</strong></div><div class="row between small mt"><span>مجموع این مرسوله</span><strong>${money(g.total)}</strong></div>${g.deposit.enabled ? `<p class="small muted mt">بیعانهٔ این فروشنده: ${money(g.deposit.rial)} (${fa(g.deposit.bp / 100)}٪)</p>` : ''}${trackBox(g)}${g.shippingStatus === 'delivered' ? `<div class="mt" data-return-box="${esc(g.id)}"></div>` : ''}</section>`).join('');
     const a = o.address;
     const addr = `<section class="checkout-block"><h2>نشانی و دریافت‌کننده</h2><p>${esc(a.recipient)} · <bdi dir="ltr">${esc(a.mobile)}</bdi></p><p class="mt">${esc(a.city)}، ${esc(a.address)}</p><p class="small mt">کد پستی: <bdi dir="ltr">${esc(a.postalCode)}</bdi></p></section>`;
     const aside = `<aside class="summary"><h2>صورتحساب سفارش</h2><dl><dt>جمع کالاها</dt><dd>${money(o.subtotal)}</dd><dt>ارسال</dt><dd>${money(o.shipping)}</dd>${BigInt(o.discount || 0) > 0n ? `<dt>تخفیف${o.couponCode ? ' (کد ' + esc(o.couponCode) + ')' : ''}</dt><dd>− ${money(o.discount)}</dd>` : ''}</dl><div class="total-row"><strong>جمع نهایی</strong><span class="price">${money(o.total)}</span></div>${o.groups.some((g) => g.deposit.enabled) ? `<dl><dt>مجموع بیعانه (فروشندگان دارای بیعانه)</dt><dd>${money(o.deposit)}</dd></dl>` : ''}${o.status === 'placed' && o.paymentStatus === 'unpaid' ? '<button class="btn secondary block" type="button" data-cancel-order>لغو سفارش</button>' : ''}<button class="btn secondary block" data-print type="button">چاپ جزئیات سفارش</button>${payBox(o)}<p class="field-error" id="order-error" role="alert" aria-live="assertive"></p></aside>`;
@@ -224,6 +254,7 @@
     if (!r.ok) { root.innerHTML = `<div class="empty-state"><h2>سفارشی با این شناسه پیدا نشد</h2><p>شناسه را بررسی کن.</p><a class="btn" href="/order">فهرست سفارش‌های من</a></div>`; return; }
     const pr = new URLSearchParams(location.search).get('pay');
     root.innerHTML = (pr ? `<div class="alert" role="status" data-pay-result="${esc(pr)}">${pr === 'succeeded' ? 'پرداخت آزمایشی با موفقیت ثبت شد.' : pr === 'failed' ? 'پرداخت ناموفق بود؛ می‌توانی دوباره تلاش کنی.' : pr === 'unknown' ? 'نتیجهٔ پرداخت هنوز نامعلوم است؛ پس از بررسی، وضعیت خودکار به‌روز می‌شود.' : 'پرداخت در انتظار نتیجه است.'}</div>` : '') + orderHtml(r.data.order);
+    await loadReturnBoxes(r.data.order);
     document.title = 'سفارش ' + r.data.order.number + ' | خانه‌آرا';
   }
   async function startPay(btn) {
@@ -289,7 +320,8 @@
     const t = e.target; if (t && t.name === 'address' && t.closest('#checkout-form')) { addrChoice = t.value; const n = $('#new-address'); if (n) n.hidden = t.value !== 'new'; }
   }, true);
   window.addEventListener('submit', (e) => {
-    const f = e.target; if (!f || !f.id) return;
+    const f = e.target; if (f && f.matches && f.matches('[data-return-form]')) { e.preventDefault(); e.stopImmediatePropagation(); submitReturn(f); return; }
+    if (!f || !f.id) return;
     if (f.id === 'checkout-form') { e.preventDefault(); e.stopImmediatePropagation(); submitCheckout(f); }
     else if (f.id === 'tracking-form') { e.preventDefault(); e.stopImmediatePropagation(); findByNumber($('#tracking-code').value); }
   }, true);

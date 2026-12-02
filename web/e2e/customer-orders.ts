@@ -68,6 +68,32 @@ const uid = () => randomUUID().replace(/-/g, "");
     const d2 = (await call("c1", "GET", `/api/orders/${o.id}`)).json.order; check("API پس از پرداخت: due صفر، گزینهٔ پرداخت خالی، وضعیت پرداخت paid", d2.due === "0" && d2.paymentOptions.length === 0 && d2.paymentStatus === "paid" && d2.total === "2000" && d2.netPaid === "1000", JSON.stringify({ due: d2.due, ps: d2.paymentStatus, po: d2.paymentOptions }));
     await page.goto(BASE + "/order?order=" + o.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-order-due]", { timeout: 15000 });
     check("رابط مشتری پس از پرداخت: مانده صفر و دکمهٔ پرداخت نیست", (await page.$eval("[data-order-due]", (e) => !/[۱-۹]/.test(e.textContent!))) && (await page.$$("[data-pay-kind]")).length === 0);
+    // ── پیگیری مرسوله و مرجوعی مشتری (رابط واقعی ← API ← دیتابیس)
+    {
+      const rp = await mk("choob"); await call("c1", "PUT", "/api/cart/items", { product: rp.slug, sku: rp.sku, qty: 3 });
+      const o3 = (await call("c1", "POST", "/api/orders", { idempotencyKey: uid(), addressId: addr })).json.order;
+      const pay3 = async (kind: string) => { const st = await call("c1", "POST", `/api/orders/${o3.id}/payments`, { kind, idempotencyKey: uid() }); const a = st.json.payment.authority; await call("c1", "POST", `/api/sandbox-gateway/${a}/decide`, { outcome: "success" }); return call(null, "POST", "/api/payments/callback", { authority: a }); };
+      await pay3("deposit"); await pay3("remaining");
+      const G = (await db.pool.query<any>("SELECT id FROM orders_groups WHERE order_id=$1", [o3.id])).rows[0].id;
+      await call("choob", "POST", `/api/panel/groups/${G}/fulfillment`, { status: "ready" });
+      const sh = await call("choob", "POST", `/api/panel/groups/${G}/ship`, { carrier: "پست پیشتاز", trackingCode: "TRK12345" }); check("فروشنده مرسوله را با کد رهگیری ارسال کرد", sh.status === 201, String(sh.status));
+      await call("choob", "POST", `/api/panel/groups/${G}/tracking`, { note: "رسیده به مرکز تهران" });
+      await page.goto(BASE + "/order?order=" + o3.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-tracking]", { timeout: 15000 });
+      check("رابط مشتری: وضعیت ارسال، حامل، کد رهگیری و رویداد پیگیری دیده می‌شود", await page.$eval("[data-tracking]", (e) => /پست پیشتاز/.test(e.textContent!) && /رسیده به مرکز تهران/.test(e.textContent!)) && (await page.$eval("[data-tracking-code]", (e) => e.textContent)) === "TRK12345");
+      check("پیش از تحویل، فرم مرجوعی نیست", (await page.$$("[data-return-form]")).length === 0);
+      await call("choob", "POST", `/api/panel/groups/${G}/deliver`, {});
+      await page.goto(BASE + "/order?order=" + o3.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-return-form]", { timeout: 15000 });
+      const qtySel = `[data-return-sku="${rp.sku}"]`;
+      await page.click("[data-return-form] button[type=submit]"); check("مرجوعی بدون تعداد/دلیل در رابط خطا می‌دهد و چیزی ثبت نمی‌شود", await until(async () => /تعداد/.test(await page.$eval("[data-return-error]", (e) => e.textContent!))) && (await call("c1", "GET", "/api/returns")).json.returns.length === 0);
+      await setVal(qtySel, "2"); await setVal("[data-return-form] [name=reason]", "کالا با توضیحات مطابقت ندارد"); await page.click("[data-return-form] button[type=submit]");
+      check("درخواست مرجوعی ۲ از ۳ عدد از رابط ثبت شد و در لیست مشتری با وضعیت «در انتظار بررسی» است", await until(async () => (await page.$$("[data-return-list] li[data-return-status=requested]")).length === 1) && (await call("c1", "GET", "/api/returns")).json.returns[0].items[0].qty === 2);
+      check("فرم حداکثر ۱ عدد باقی‌مانده را اجازه می‌دهد", await page.$eval(qtySel, (e: any) => e.max === "1"));
+      await setVal(qtySel, "1"); { const rid = (await call("c1", "GET", "/api/returns")).json.returns[0].id; const ap = await call("choob", "POST", `/api/panel/returns/${rid}/approve`, { note: "تأیید شد" }); check("فروشنده مرجوعی را تأیید کرد", ap.status === 200, String(ap.status) + JSON.stringify(ap.json).slice(0, 120)); }
+      await page.goto(BASE + "/order?order=" + o3.id, { waitUntil: "networkidle0" }); await page.waitForSelector("[data-return-list]", { timeout: 15000 });
+      check("پس از تأیید فروشنده وضعیت جدید به مشتری نشان داده می‌شود", (await page.$$eval("[data-return-list] li", (l) => l.map((x) => x.getAttribute("data-return-status")))).includes("approved"));
+      await setVal(qtySel, "1"); await setVal("[data-return-form] [name=reason]", "تلاش مجدد"); await page.$eval(qtySel, (e: any) => { e.max = "9"; e.value = "2"; }); await page.click("[data-return-form] button[type=submit]");
+      check("مرجوعی بیش از تعداد باقی‌مانده را سرور رد می‌کند و پیام به مشتری می‌رسد", await until(async () => (await page.$eval("[data-return-error]", (e) => e.textContent!)).length > 0) && (await call("c1", "GET", "/api/returns")).json.returns.length === 1);
+    }
     for (const r of ship0) await db.pool.query("UPDATE sellers_sellers SET deposit_enabled = 0, deposit_bp = NULL, shipping_rial = $2 WHERE slug = $1", [r.slug, String(r.s)]);
     check("خطای جاوااسکریپت صفحه نداشتیم", errs.length === 0, errs.join(" | "));
   } catch (e) { fail = true; console.log("✗ خطای اجرا", e); }
