@@ -80,6 +80,10 @@ const uid = () => randomUUID().replace(/-/g, "");
     await dlgSubmit(); check("دریافت و بازرسی با تعداد سالم ثبت شد", await dlgClosed() && await until(async () => (await text()).includes("دریافت‌شده")));
     const stock = async () => Number((await db.pool.query<any>("SELECT i.on_hand AS n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku])).rows[0].n);
     check("موجودی فقط پس از دریافت+بازرسی سالم افزایش یافت (۹−۲+۱=۸)", (await stock()) === 8, String(await stock()));
+    { await open("/panel/inventory", `[data-inv-numbers="${pa.sku}"]`); const fan = (t: string) => Number(t.replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c))).replace(/[^0-9]/g, ""));
+      const ui = await page.$eval(`[data-inv-numbers="${pa.sku}"]`, (e) => ({ p: e.querySelector("[data-inv-physical]")!.textContent!, r: e.querySelector("[data-inv-reserved]")!.textContent!, s: e.querySelector("[data-inv-sellable]")!.textContent! }));
+      const dbv = (await db.pool.query<any>("SELECT i.on_hand h, i.reserved r FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [pa.sku])).rows[0];
+      check("موجودی فیزیکی، رزرو و قابل‌فروش در رابط فروشنده با دیتابیس برابر است (قابل فروش = فیزیکی − رزرو)", fan(ui.p) === Number(dbv.h) && fan(ui.r) === Number(dbv.r) && fan(ui.s) === Number(dbv.h) - Number(dbv.r), JSON.stringify({ ui, dbv })); }
     await as("admin"); await open(adetail, "[data-order-detail] .detail-hero");
     await clickText("[data-live-ret=close]"); await page.waitForSelector("#app-dialog form[data-live-form=ret-close]"); await dlgSubmit();
     check("بستن مرجوعی با «بازپرداخت» بدون بازپرداخت مرتبط رد می‌شود (پیام سرور)", await until(async () => page.evaluate(() => (document.querySelector("#app-dialog [data-form-error]")?.textContent ?? "").length > 3)) && await page.evaluate(() => !!document.querySelector("#app-dialog[open]")));
