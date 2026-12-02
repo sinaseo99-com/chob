@@ -209,6 +209,7 @@ const uid = () => randomUUID().replace(/-/g, "");
     await open("/admin/audit", "[data-live-admin] table"); check("لاگ ممیزی از سرور ردیف دارد و نشان «وصل‌نشده» ندارد", (await page.$$("[data-live-admin] tbody tr")).length > 0 && !(await page.$("[data-unwired]")));
     await open("/admin/users", "[data-live-admin] table"); { const tt = await text(); check("کاربران: موبایل ماسک‌شده است و شمارهٔ کامل دیده نمی‌شود", /09\d\d\*\*\*\d{4}/.test(tt) && !/09\d{9}/.test(tt)); }
     await open("/admin/customers", "[data-live-admin] table"); check("مشتریان از سرور و لینک جزئیات دارند", (await page.$$("[data-live-admin] tbody a")).length > 0);
+    check("ستون‌های مالی مشتریان دقیق‌اند: ناخالص، بازپرداخت، خالص دریافتی", await page.$$eval("[data-live-admin] thead th", (h) => { const t = h.map((x) => x.textContent!.trim()); return t.includes("پرداخت‌شدهٔ ناخالص") && t.includes("بازپرداخت") && t.includes("خالص دریافتی") && !t.includes("جمع پرداخت‌شده"); }));
     await open("/admin/tools/health", "[data-live-admin] table"); check("سلامت: API و پایگاه‌داده «سالم» زنده از سرور", (await text()).split("سالم").length >= 3);
     { const arts = (await call("admin", "GET", "/api/admin/content/articles")).json.articles; const aid = arts.find((x: any) => x.slug === "e2e-post-renamed")?.id ?? arts[0].id;
       await open(`/admin/posts/edit?id=${aid}`, "form[data-la-form=article]"); await page.waitForSelector("[data-hist=articles] table");

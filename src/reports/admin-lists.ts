@@ -23,12 +23,12 @@ export async function usersList(pool: Pool, p: Principal) {
 }
 export async function customersList(pool: Pool, p: Principal) {
   need(p);
-  const rows = (await pool.query<any>("SELECT u.id, u.mobile, u.display_name, u.status, u.created_at, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.payment_status IN ('paid','partial') THEN o.total_rial ELSE 0 END),0) AS paid_total FROM iam_users u JOIN iam_user_roles r ON r.user_id = u.id AND r.role = 'customer' LEFT JOIN orders_orders o ON o.user_id = u.id GROUP BY u.id ORDER BY u.created_at DESC, u.id LIMIT 500")).rows;
-  return { customers: rows.map((r) => ({ id: r.id, mobile: mask(r.mobile), name: r.display_name, status: r.status, createdAt: r.created_at, orders: Number(r.orders), paidTotalRial: String(r.paid_total) })) };
+  const rows = (await pool.query<any>("SELECT u.id, u.mobile, u.display_name, u.status, u.created_at, COUNT(o.id) AS orders, COALESCE(SUM(o.paid_rial),0) AS paid_gross, COALESCE(SUM(o.refunded_rial),0) AS refunded FROM iam_users u JOIN iam_user_roles r ON r.user_id = u.id AND r.role = 'customer' LEFT JOIN orders_orders o ON o.user_id = u.id GROUP BY u.id ORDER BY u.created_at DESC, u.id LIMIT 500")).rows;
+  return { customers: rows.map((r) => ({ id: r.id, mobile: mask(r.mobile), name: r.display_name, status: r.status, createdAt: r.created_at, orders: Number(r.orders), paidGrossRial: String(r.paid_gross), refundedRial: String(r.refunded), netReceivedRial: String(BigInt(r.paid_gross) - BigInt(r.refunded)) })) };
 }
 export async function customerDetail(pool: Pool, p: Principal, id: string) {
   need(p); const u = z.string().uuid().safeParse(id); if (!u.success) throw new HttpError(404, "not_found", "پیدا نشد.");
   const c = (await pool.query<any>("SELECT id, mobile, display_name, status, created_at, last_login_at FROM iam_users WHERE id = $1", [u.data])).rows[0]; if (!c) throw new HttpError(404, "not_found", "مشتری پیدا نشد.");
-  const o = (await pool.query<any>("SELECT id, seq, status, payment_status, total_rial, created_at FROM orders_orders WHERE user_id = $1 ORDER BY seq DESC LIMIT 50", [u.data])).rows;
-  return { id: c.id, mobile: mask(c.mobile), name: c.display_name, status: c.status, createdAt: c.created_at, lastLoginAt: c.last_login_at, orders: o.map((x) => ({ id: x.id, seq: String(x.seq), status: x.status, paymentStatus: x.payment_status, totalRial: String(x.total_rial), createdAt: x.created_at })) };
+  const o = (await pool.query<any>("SELECT id, seq, status, payment_status, total_rial, paid_rial, refunded_rial, created_at FROM orders_orders WHERE user_id = $1 ORDER BY seq DESC LIMIT 50", [u.data])).rows;
+  return { id: c.id, mobile: mask(c.mobile), name: c.display_name, status: c.status, createdAt: c.created_at, lastLoginAt: c.last_login_at, orders: o.map((x) => ({ id: x.id, seq: String(x.seq), status: x.status, paymentStatus: x.payment_status, totalRial: String(x.total_rial), paidRial: String(x.paid_rial), refundedRial: String(x.refunded_rial), netReceivedRial: String(BigInt(x.paid_rial) - BigInt(x.refunded_rial)), createdAt: x.created_at })) };
 }

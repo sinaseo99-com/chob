@@ -329,12 +329,12 @@
   }
   async function customersPage() {
     mount(); loading(); const r = await api('GET', '/api/admin/customers'); if (!r.ok) return fail(r);
-    host.innerHTML = sect('مشتریان', tbl([['نام', (x) => `<a href="/admin/customers/detail?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a>`], ['موبایل', (x) => ltr(x.mobile)], ['سفارش‌ها', (x) => fa(x.orders)], ['جمع پرداخت‌شده', (x) => PL.money(x.paidTotalRial)], ['وضعیت', (x) => esc(x.status)]], r.data.customers, 'مشتری‌ای نیست.'));
+    host.innerHTML = sect('مشتریان', tbl([['نام', (x) => `<a href="/admin/customers/detail?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a>`], ['موبایل', (x) => ltr(x.mobile)], ['سفارش‌ها', (x) => fa(x.orders)], ['پرداخت‌شدهٔ ناخالص', (x) => PL.money(x.paidGrossRial)], ['بازپرداخت', (x) => PL.money(x.refundedRial)], ['خالص دریافتی', (x) => PL.money(x.netReceivedRial)], ['وضعیت', (x) => esc(x.status)]], r.data.customers, 'مشتری‌ای نیست.'));
   }
   async function customerPage() {
     mount(); loading(); const id = q.get('id'); if (!id) { host.innerHTML = '<div class="alert error" role="alert">مشتری مشخص نشده است.</div>'; return; }
     const r = await api('GET', '/api/admin/customers/' + encodeURIComponent(id)); if (!r.ok) return fail(r); const c = r.data;
-    host.innerHTML = sect('مشتری', `<dl class="stat-strip"><span>نام</span><strong>${esc(c.name)}</strong></dl><dl class="stat-strip"><span>موبایل</span><strong>${ltr(c.mobile)}</strong></dl><dl class="stat-strip"><span>عضویت</span><strong>${when(c.createdAt)}</strong></dl>`) + sect('سفارش‌ها', tbl([['شمارهٔ سفارش', (x) => `<a href="/admin/orders/detail?id=${encodeURIComponent(x.id)}">${fa(x.seq)}</a>`], ['وضعیت', (x) => esc(x.status)], ['پرداخت', (x) => esc(x.paymentStatus)], ['مبلغ', (x) => PL.money(x.totalRial)], ['زمان', (x) => when(x.createdAt)]], c.orders, 'سفارشی ثبت نشده است.'));
+    host.innerHTML = sect('مشتری', `<dl class="stat-strip"><span>نام</span><strong>${esc(c.name)}</strong></dl><dl class="stat-strip"><span>موبایل</span><strong>${ltr(c.mobile)}</strong></dl><dl class="stat-strip"><span>عضویت</span><strong>${when(c.createdAt)}</strong></dl>`) + sect('سفارش‌ها', tbl([['شمارهٔ سفارش', (x) => `<a href="/admin/orders/detail?id=${encodeURIComponent(x.id)}">${fa(x.seq)}</a>`], ['وضعیت', (x) => esc(x.status)], ['پرداخت', (x) => esc(x.paymentStatus)], ['مبلغ سفارش', (x) => PL.money(x.totalRial)], ['پرداخت‌شده', (x) => PL.money(x.paidRial)], ['بازپرداخت', (x) => PL.money(x.refundedRial)], ['خالص دریافتی', (x) => PL.money(x.netReceivedRial)], ['زمان', (x) => when(x.createdAt)]], c.orders, 'سفارشی ثبت نشده است.'));
   }
   async function healthPage() {
     mount(); loading(); const [h, c] = await Promise.all([api('GET', '/api/admin/health'), api('GET', '/api/admin/readiness')]); if (!h.ok) return fail(h); const a = { ok: h.data.api.ok, data: h.data.api }, b = { ok: h.data.db.ok };
