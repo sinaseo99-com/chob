@@ -96,7 +96,15 @@
     if (!c || !c.groups.length) { root.innerHTML = `<div class="empty-state">${icon('cart')}<h2>سبدت منتظر انتخاب توست</h2><p>محصولاتی را که دوست داری ببین و انتخابت را به سبد اضافه کن.</p><a class="btn" href="/category">دیدن محصولات</a></div>`; return; }
     root.innerHTML = `<div class="commerce-layout"><div>${c.groups.map((g) => `<section class="cart-group"><header class="cart-group-head"><h2><a href="/s/${encodeURIComponent(g.seller.id)}">${esc(g.seller.name)}</a></h2>${depositNote(g)}</header>${g.items.map(cartLine).join('')}<div class="row between small muted" style="padding:15px 20px"><span>${icon('truck')} ارسال از ${esc(g.seller.city)}</span><span>${money(g.shipping)}</span></div></section>`).join('')}<div class="alert">${icon('info')}<span>مرسوله و شرایط تحویل هر فروشنده مستقل است.</span></div></div><aside class="summary">${summaryHtml(c, false)}</aside></div>`;
   }
-  async function changeQty(slug, sku, delta) {
+  /* تغییر تعداد پشت‌سرهم و به‌ترتیب اجرا می‌شود: هر عملیات تعداد را از آخرین پاسخ سرور حساب می‌کند (نه عکس قدیمی سبد)،
+     پس کلیک‌های سریع و پاسخ‌های نامرتب نتیجهٔ اشتباه نمی‌دهند. body[data-cart-busy] تا پایان همهٔ عملیات‌های در صف «۱» است. */
+  let qtyChain = Promise.resolve(), qtyPending = 0;
+  function changeQty(slug, sku, delta) {
+    qtyPending++; document.body.dataset.cartBusy = '1';
+    const run = () => changeQtyNow(slug, sku, delta).catch(() => {}).finally(() => { qtyPending--; if (!qtyPending) document.body.dataset.cartBusy = '0'; });
+    qtyChain = qtyChain.then(run, run); return qtyChain;
+  }
+  async function changeQtyNow(slug, sku, delta) {
     const cur = state.cart?.groups.flatMap((g) => g.items).find((i) => i.product === slug && i.sku === sku); if (!cur) return;
     const n = cur.qty + delta; if (n > 99) { toast('حداکثر ۹۹ عدد'); return; }
     const r = await api('PUT', '/api/cart/items', { product: slug, sku, qty: Math.max(0, n) });
