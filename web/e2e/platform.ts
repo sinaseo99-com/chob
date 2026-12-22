@@ -74,7 +74,7 @@ const uid = () => randomUUID().replace(/-/g, "");
     await as("c1"); await page.goto(BASE + "/account/messages", { waitUntil: "networkidle0" }); await page.waitForSelector("[data-msg-list]", { timeout: 15000 });
     check("پیام مشتری: فهرست حساب مشتری با ناخوانده", (await page.$eval("[data-msg-list]", (e) => e.textContent ?? "")).includes("جدید"));
     await page.click(`[data-msg-open="${st.json.id}"]`); await page.waitForSelector("form[data-msg-reply]", { timeout: 10000 });
-    check("پیام مشتری: پاسخ فروشنده در رشته دیده می‌شود", (await page.$eval("[data-msg-thread]", (e) => e.textContent ?? "")).includes("بله موجود است"));
+    check("پیام مشتری: پاسخ فروشنده در رشته دیده می‌شود", await until(async () => (await page.$eval("[data-msg-thread]", (e) => e.textContent ?? "")).includes("بله موجود است")));
     await page.type("#msg-body", "ممنون، ارسال کنید"); await page.setOfflineMode(true); await page.click("form[data-msg-reply] button[type=submit]");
     check("پیام مشتری: قطع اتصال ⇒ خطا و دکمهٔ تلاش دوباره", await until(async () => (await page.$("[data-msg-error]")) !== null));
     await page.setOfflineMode(false); await page.click("form[data-msg-reply] button[type=submit]");

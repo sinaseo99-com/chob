@@ -14,13 +14,13 @@ afterEach(() => vi.unstubAllEnvs());
 describe("robots.txt", () => {
   it("allowIndex خاموش (پیش‌فرض): همه چیز بسته و بدون sitemap", async () => {
     for (const f of [undefined, "0", "true", "yes"]) {
-      const { robots } = await load(f); const r = robots() as any;
+      const { robots } = await load(f); const r = (await robots()) as any;
       expect(r.rules).toEqual([{ userAgent: "*", disallow: "/" }]);
       expect(r.sitemap).toBeUndefined();
     }
   });
   it("allowIndex=1: صفحات عمومی باز، بخش‌های خصوصی بسته، sitemap اعلام می‌شود", async () => {
-    const { robots } = await load("1"); const r = robots() as any;
+    const { robots } = await load("1"); const r = (await robots()) as any;
     expect(r.rules[0].allow).toBe("/");
     expect(r.rules[0].disallow).toEqual(expect.arrayContaining(["/admin", "/panel", "/cart", "/checkout", "/account", "/pay", "/order", "/search"]));
     expect(r.sitemap).toMatch(/\/sitemap\.xml$/);
