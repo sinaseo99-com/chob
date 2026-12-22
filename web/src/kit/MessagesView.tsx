@@ -61,7 +61,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
       {err && <div role="alert" className="notice error" data-msg-error>{err} <button type="button" className="btn secondary sm" onClick={() => void load()}>تلاش دوباره</button></div>}
       {next && <button type="button" className="btn secondary sm" onClick={() => void older()} data-msg-older>پیام‌های قدیمی‌تر</button>}
       <ol style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }} aria-live="polite">
-        {msgs.map((m) => (<li key={m.id} className="panel" style={{ background: m.from === "customer" ? "#fff" : "var(--soft)" }}><div className="small muted">{m.from === "customer" ? "تو" : c?.sellerName ?? "فروشنده"} · {fa(m.createdAt)}</div><p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{m.body}</p></li>))}
+        {msgs.map((m) => (<li key={m.id} className="panel" style={{ background: m.from === "customer" ? "var(--paper)" : "var(--soft)" }}><div className="small muted">{m.from === "customer" ? "تو" : c?.sellerName ?? "فروشنده"} · {fa(m.createdAt)}</div><p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{m.body}</p></li>))}
       </ol>
       {c?.status === "closed" ? <p className="muted">این گفتگو بسته شده است.</p> : (
         <form onSubmit={send} noValidate data-msg-reply>
