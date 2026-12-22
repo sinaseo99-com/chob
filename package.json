@@ -26,7 +26,8 @@
     "web:start": "pnpm --filter homee-web start",
     "web:typecheck": "pnpm --filter homee-web typecheck",
     "web:e2e": "pnpm --filter homee-web e2e",
-    "db:seed": "tsx src/dev/seed.ts"
+    "db:seed": "tsx src/dev/seed.ts",
+    "requirements:matrix": "tsx scripts/gen-requirements-matrix.ts"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

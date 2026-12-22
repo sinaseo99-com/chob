@@ -1,0 +1,1392 @@
+{
+ "CAT-01": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/catalog/taxonomy.ts؛ src/catalog/routes.ts",
+  "evidence": "content.test «CRUD فقط مدیر؛ نامک یکتا؛ حذف مورد در حال استفاده…» (دسته/برچسب)",
+  "remaining": "درخت چندسطحی با آزمون عمق/جابه‌جایی و رابط مدیریت کامل"
+ },
+ "CAT-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کدی برای الگوی ویژگی هر دسته ساخته نشده",
+  "remaining": "الگو و اعتبارسنجی ویژگی بر اساس دسته"
+ },
+ "CAT-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کدی برای فیلد عددی با واحد (ابعاد) فراتر از ابعاد محصول نیست؛ catalog.test فقط اعتبار ابعاد را می‌سنجد",
+  "remaining": "واحد و تبدیل واحد"
+ },
+ "CAT-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/catalog/service.ts؛ db/migrations/0004",
+  "evidence": "catalog.test «تنوع‌ها: افزودن، قیمت اختصاصی، حذف=غیرفعال…»؛ «شکست ساخت به‌صورت اتمی برگشت می‌خورد»",
+  "remaining": "انتخاب‌گر تنوع در UI فروشگاه با داده زنده"
+ },
+ "CAT-05": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/catalog/service.ts",
+  "evidence": "catalog.test «SKU در محدودهٔ فروشنده یکتاست»؛ «فیلدهای نامعتبر: …SKU»",
+  "remaining": "—"
+ },
+ "CAT-06": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/catalog/service.ts؛ src/orders/service.ts",
+  "evidence": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا» (چند فروشنده در سبد)؛ صفحهٔ مقایسهٔ پیشنهادها آزموده نشده",
+  "remaining": "نمایش و رتبهٔ پیشنهاد چند فروشنده برای یک کالا"
+ },
+ "CAT-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کد تطبیق محصول یکسان بین فروشندگان وجود ندارد",
+  "remaining": "موتور تطبیق + تأیید مدیر"
+ },
+ "CAT-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "db/migrations/0004؛ src/inventory/stock.ts",
+  "evidence": "ساختار ست در پایگاه داده؛ آزمون پذیرش ست در catalog.test نیست",
+  "remaining": "رابط ساخت ست و آزمون موجودی اجزا"
+ },
+ "CAT-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts (رسانه)؛ src/storage/*",
+  "evidence": "content.test «PNG واقعی با تشخیص از محتوا…»؛ storage.test",
+  "remaining": "گالری محصول و پیوند به S3 واقعی"
+ },
+ "CAT-10": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/sellers/bulk.ts",
+  "evidence": "فقط ماژول بارگذاری دسته‌ای فروشنده؛ آزمون اختصاصی ندارد",
+  "remaining": "CSV محصول و آزمون پذیرش"
+ },
+ "CAT-11": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/catalog/service.ts (آمادگی انتشار)",
+  "evidence": "catalog.test «انتشار ناقص: ۴۲۲ با فهرست دقیق فیلدها»",
+  "remaining": "امتیاز کیفیت محتوا و صف بازبینی"
+ },
+ "CAT-12": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/catalog/service.ts؛ لاگ ممیزی",
+  "evidence": "catalog.test «هر تغییر در لاگ ممیزی ثبت می‌شود»؛ «دو ویرایش هم‌زمان با یک نسخه»",
+  "remaining": "نمایش تاریخچه و بازگردانی"
+ },
+ "SEL-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/applications/*",
+  "evidence": "applications.test «شروع idempotent؛ یک درخواست فعال برای هر کاربر»؛ «ذخیرهٔ گام در دستگاه ۱؛ ادامه از دستگاه ۲»",
+  "remaining": "—"
+ },
+ "SEL-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/applications/*؛ src/sellers/terms.ts",
+  "evidence": "applications.test «مدرک: نوع از محتوا…»؛ «پذیرش: hash لازم…»؛ «بازبینی تک‌تک مدارک با دلیل»",
+  "remaining": "متن قرارداد حقوقی واقعی (ورودی صاحب کسب‌وکار)"
+ },
+ "SEL-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/sellers/service.ts؛ src/applications/*",
+  "evidence": "catalog.test «فروشنده فقط نام/شهر/ارسال خودش…»؛ applications.test «نشانی‌های جدا، شخص تماس و لوگو»",
+  "remaining": "رابط پروفایل کارگاه در پنل فروشنده"
+ },
+ "SEL-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "نقش کارمند فروشنده ساخته نشده",
+  "remaining": "نقش و دسترسی کارمند"
+ },
+ "SEL-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کنترل دسته/منطقه فروشنده ساخته نشده",
+  "remaining": "قواعد مجاز بودن دسته/منطقه"
+ },
+ "SEL-06": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/catalog/service.ts",
+  "evidence": "catalog.test «فروشنده می‌سازد (انتشارِ مستقیم → در انتظار)، عم…»",
+  "remaining": "رابط صف تأیید مدیر"
+ },
+ "SEL-07": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "web/public/panels/live.js",
+  "evidence": "e2e panels: داشبورد با داده زنده؛ آزمون واحد API ندارد",
+  "remaining": "شاخص‌های اشتراک/مالی کامل"
+ },
+ "SEL-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/reports/service.ts",
+  "evidence": "finance-reports.test «اعداد با دیتابیس برابرند…»",
+  "remaining": "شاخص عملکرد پیشرفته"
+ },
+ "SEL-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/sellers/admin-ops.ts",
+  "evidence": "applications.test «تغییر بانک ⇒ تسویه بسته؛ تغییر هویت ⇒ فروش بسته»",
+  "remaining": "تعلیق دستی با تعیین تکلیف سفارش‌ها"
+ },
+ "SEL-10": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "فروشندهٔ منتخب پیاده‌سازی نشده",
+  "remaining": "قاعدهٔ انتخاب"
+ },
+ "INV-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "تنها یک انبار منطقی برای هر تنوع (inv_stock)",
+  "remaining": "چندانبار"
+ },
+ "INV-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/inventory/stock.ts",
+  "evidence": "catalog.test «onHand/reserved/available جدا هستند»؛ «کاتالوگ عمومی onHand/reserved را بیرون نمی‌دهد»",
+  "remaining": "—"
+ },
+ "INV-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/inventory/stock.ts؛ src/fulfillment/service.ts",
+  "evidence": "catalog.test «کاهش موجودی…»؛ fulfillment.test «ارسال فقط پس از پرداخت کامل»",
+  "remaining": "دفتر حرکت کامل با گزارش"
+ },
+ "INV-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/inventory/stock.ts؛ db/migrations/0004",
+  "evidence": "catalog.test «۳۰ رزرو هم‌زمان یک‌تایی روی ۱۰: دقیقاً ۱۰ موفق»؛ «قیدهای پایگاه داده»؛ orders.test «آخرین واحد موجودی»",
+  "remaining": "—"
+ },
+ "INV-05": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts (expire)",
+  "evidence": "orders.test «پس از موعد: وضعیت expired، رزرو آزاد»؛ «رقابت لغو و انقضا (۱۰ دور)»؛ «endpoint cron…»",
+  "remaining": "—"
+ },
+ "INV-06": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "db/migrations/0004",
+  "evidence": "ساختار ست؛ آزمون موجودی اجزا نیست",
+  "remaining": "آزمون پذیرش موجودی اجزا"
+ },
+ "INV-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "انتقال بین انبارها ساخته نشده",
+  "remaining": "INV-01 لازم است"
+ },
+ "INV-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "انبارگردانی ساخته نشده",
+  "remaining": "فرایند شمارش"
+ },
+ "INV-09": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "هشدار کمبود ساخته نشده",
+  "remaining": "آستانه و اعلان"
+ },
+ "INV-10": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/fulfillment/service.ts (restock)",
+  "evidence": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent»؛ payments.test «بازپرداخت با اقلام»",
+  "remaining": "رابط مرجوعی انبار"
+ },
+ "CST-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (گزینه‌های ساخت)"
+ },
+ "CST-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (قیمت گزینه)"
+ },
+ "CST-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (ابعاد آزاد)"
+ },
+ "CST-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (پیشنهاد نسخه‌دار)"
+ },
+ "CST-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (ظرفیت تولید)"
+ },
+ "CST-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (تقویم کاری)"
+ },
+ "CST-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (تأیید مشخصات)"
+ },
+ "CST-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ماژول سفارش ساخت پیاده‌سازی نشده",
+  "remaining": "ساخت کامل (پیشرفت ساخت)"
+ },
+ "ORD-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts؛ src/orders/routes.ts",
+  "evidence": "orders.test «سبد هر مشتری جداست…»؛ «ورود لازم است؛ ورودی اضافه (مثل قیمت از کلاینت) رد…»؛ «تنوع واقعی: قیمت تنوع از سرور»",
+  "remaining": "—"
+ },
+ "ORD-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts؛ db/migrations/0006",
+  "evidence": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا با حمل جدا»؛ «snapshot»؛ «وضعیت‌ها جدا»",
+  "remaining": "—"
+ },
+ "ORD-03": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts",
+  "evidence": "orders.test «کالای آرشیوشده پس از افزودن به سبد: ثبت سفارش ۴۰۹»؛ «نشانی دیگران… ۴۰۰»",
+  "remaining": "—"
+ },
+ "ORD-04": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/orders/service.ts (snapshot)",
+  "evidence": "orders.test «snapshot: تغییر بعدی قیمت…»",
+  "remaining": "نسخهٔ سفارش پس از ویرایش"
+ },
+ "ORD-05": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/fulfillment/service.ts",
+  "evidence": "fulfillment.test «ارسال فقط پس از پرداخت کامل و آماده‌سازی»",
+  "remaining": "تأیید صریح فروشنده با مهلت"
+ },
+ "ORD-06": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/service.ts؛ src/fulfillment/service.ts",
+  "evidence": "payments.test «بازپرداخت با اقلام: بیش از تعداد ممنوع»؛ fulfillment.test «بازپرداخت جزئی مرسولهٔ آماده‌شده»",
+  "remaining": "—"
+ },
+ "ORD-07": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/orders/remaining.ts؛ src/fulfillment/service.ts",
+  "evidence": "fulfillment.test «ارسال فقط…»؛ finance-hardening «نصب…»",
+  "remaining": "تحویل جزئی چندمرحله‌ای با آزمون"
+ },
+ "ORD-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ثبت سفارش توسط پشتیبان ساخته نشده",
+  "remaining": "نقش پشتیبان"
+ },
+ "ORD-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/fulfillment/service.ts (note/event)",
+  "evidence": "fulfillment.test «یادداشت‌ها فقط‌افزودنی»",
+  "remaining": "خط زمانی یکپارچه برای مشتری"
+ },
+ "ORD-10": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts",
+  "evidence": "orders.test «همان کلید ⇒ همان سفارش»؛ «دوبار کلیک هم‌زمان»؛ finance-hardening «کلید یکسان با payload متفاوت: تعارض صریح»",
+  "remaining": "—"
+ },
+ "PAY-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/shared/money.ts؛ قیود DB",
+  "evidence": "money.test؛ orders.test «پایگاه داده خودش از دست‌کاری مبالغ…»",
+  "remaining": "—"
+ },
+ "PAY-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «سفارش مختلط: …مبلغ از کلای…» (مبلغ فقط از سرور)؛ «تکرار با همان کلید»",
+  "remaining": "—"
+ },
+ "PAY-03": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/gateway.ts (sandbox)",
+  "evidence": "payments.test «کران امنیتی: sandbox decide…»؛ درگاه واقعی وصل نیست",
+  "remaining": "اعتبار و قرارداد درگاه واقعی (متغیرهای محیطی)"
+ },
+ "PAY-04": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «callback هم‌زمان ← فقط یک اثر مالی» (sandbox)",
+  "remaining": "وب‌هوک واقعی درگاه"
+ },
+ "PAY-05": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «نتیجهٔ نامعلوم ← unknown؛ پس از سررسید expired بدون اثر»",
+  "remaining": "—"
+ },
+ "PAY-06": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «ناموفق ← …امکان تلاش دوباره» (sandbox)",
+  "remaining": "استعلام وضعیت از درگاه واقعی"
+ },
+ "PAY-07": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «پرداخت پس از لغو/انقضا: وجه اعمال نمی‌شود، در unapplied» (sandbox)",
+  "remaining": "تطبیق با درگاه واقعی"
+ },
+ "PAY-08": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/service.ts؛ plan.ts",
+  "evidence": "payments.test «بیعانه ← باقی‌مانده: کمیسیون تجمعی-نسبی…»",
+  "remaining": "—"
+ },
+ "PAY-09": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/service.ts",
+  "evidence": "payments.test «بازپرداخت جزئی نسبی»؛ «بازپرداخت کامل مرسولهٔ ارسال‌نشده»؛ finance-hardening «رقابت بازپرداخت و پرداخت تسویه»",
+  "remaining": "—"
+ },
+ "PAY-10": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/reports.ts",
+  "evidence": "finance-reports.test «گروه سفارش: due/sellerNet/expectedNet…»",
+  "remaining": "رسید قابل چاپ"
+ },
+ "FIN-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/ledger.ts؛ src/sellers/terms.ts",
+  "evidence": "iam.test «کمیسیون: «صفر اختصاصی» با «استفاده از پیش‌فرض»…»؛ payments.test «کمیسیون تجمعی-نسبی»",
+  "remaining": "درصد کمیسیون تصمیم کسب‌وکار (پیشنهادی)"
+ },
+ "FIN-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/promo/service.ts",
+  "evidence": "fulfillment.test «کوپن پلتفرم‌محور…»؛ «کوپن فروشنده‌محور…»",
+  "remaining": "—"
+ },
+ "FIN-03": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/ledger.ts",
+  "evidence": "payments.test «بیعانه ← باقی‌مانده: …مجموع…»؛ finance-reports «پلتفرم متوازن»",
+  "remaining": "—"
+ },
+ "FIN-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/ledger.ts",
+  "evidence": "finance-reports.test «دفتر کل: ادمین همه‌چیز را می‌بیند؛ فروشنده فقط ر…»؛ foundation «لاگ فقط‌افزودنی»",
+  "remaining": "—"
+ },
+ "FIN-05": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/reports.ts",
+  "evidence": "finance-reports.test «جزئیات تسویه»",
+  "remaining": "صورت‌حساب چاپی/PDF"
+ },
+ "FIN-06": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/settlement.ts",
+  "evidence": "finance-reports.test «فروشنده held/eligible/settleabl…»؛ finance-hardening «مرجوعی باز، مغایرت… مهلت نگهداشت»",
+  "remaining": "—"
+ },
+ "FIN-07": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/settlement.ts (dry-run)",
+  "evidence": "payments.test «پیش‌نمایش (dry run)…»؛ finance-hardening «دو پرداخت هم‌زمان یک تسویه ⇒ یک سند payout»؛ انتقال بانکی واقعی انجام نمی‌شود",
+  "remaining": "اتصال بانکی/تأیید انسانی پرداخت واقعی"
+ },
+ "FIN-08": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/settlement.ts",
+  "evidence": "finance-hardening «مجوز تسویه فقط با پیش‌نیاز روشن می‌شود…»",
+  "remaining": "نتیجهٔ بانک واقعی"
+ },
+ "FIN-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/service.ts",
+  "evidence": "finance-hardening «بازپرداخت پس از تأیید و پیش از پرداخت: پرداخت مسد…»",
+  "remaining": "برگشت پس از تسویه‌شده"
+ },
+ "FIN-10": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/reports.ts؛ src/reports/service.ts",
+  "evidence": "finance-reports.test «خلاصهٔ مالی»",
+  "remaining": "گزارش درآمد مستقل با خروجی"
+ },
+ "SHP-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "پوشش مقصد فراتر از شهر فروشنده نیست",
+  "remaining": "جدول مناطق"
+ },
+ "SHP-02": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/orders/service.ts (shipping)",
+  "evidence": "orders.test «سه فروشنده ⇒ سه مرسوله با حمل جدا»",
+  "remaining": "تعرفهٔ حجیم"
+ },
+ "SHP-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "طبقه/آسانسور ساخته نشده",
+  "remaining": "فیلدها و هزینه"
+ },
+ "SHP-04": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/orders/remaining.ts",
+  "evidence": "finance-hardening «نصب: ارائه‌نشده رد؛ بدون شرایط آماده نیست؛ استعلام»",
+  "remaining": "سایر خدمات تحویل"
+ },
+ "SHP-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "استعلام حمل ساخته نشده",
+  "remaining": "—"
+ },
+ "SHP-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "پنجره تحویل ساخته نشده",
+  "remaining": "—"
+ },
+ "SHP-07": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/service.ts",
+  "evidence": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا»",
+  "remaining": "—"
+ },
+ "SHP-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "سند تحویل به حمل‌کننده ساخته نشده",
+  "remaining": "—"
+ },
+ "SHP-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/fulfillment/service.ts",
+  "evidence": "fulfillment.test «مرجوعی: فقط پس از تحویل»",
+  "remaining": "اثبات تحویل (کد/عکس)"
+ },
+ "SHP-10": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "عدم تحویل/نوبت مجدد ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/fulfillment/service.ts",
+  "evidence": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent؛ فروشند…»",
+  "remaining": "—"
+ },
+ "RMA-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "علت/مدارک ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "سیاست زمان خرید ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "تعیین مسئولیت ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جمع‌آوری/بررسی ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "تعویض جزئی ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ضمانت/تعمیر ساخته نشده",
+  "remaining": "—"
+ },
+ "RMA-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "بسته‌شدن پرونده ساخته نشده",
+  "remaining": "—"
+ },
+ "CMS-01": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+  "evidence": "content.test «ذخیرهٔ نسخه‌دار؛ عمق >۳ و پیوند خطرناک رد»",
+  "remaining": "قالب نوع‌صفحه"
+ },
+ "CMS-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "قواعد تقدم قالب ساخته نشده",
+  "remaining": "—"
+ },
+ "CMS-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+  "evidence": "content.test «بلوک ناشناس/HTML-پیوند خطرناک… رد می‌شود»",
+  "remaining": "کتابخانهٔ بلوک گسترده"
+ },
+ "CMS-04": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+  "evidence": "e2e cms: ویرایش صفحه با داده زنده",
+  "remaining": "ویرایشگر چیدمان بصری"
+ },
+ "CMS-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "تنظیم اندازه نمایش ساخته نشده",
+  "remaining": "—"
+ },
+ "CMS-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "منبع داده بلوک ساخته نشده",
+  "remaining": "—"
+ },
+ "CMS-07": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test (بلوک‌های مجاز؛ ناحیه خرید حفاظت‌شده)",
+  "remaining": "اتصال کامل به سبد"
+ },
+ "CMS-08": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «فقط مدیر می‌سازد؛ پیش‌نویس عمومی دیده نمی‌شود»",
+  "remaining": "—"
+ },
+ "CMS-09": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/revisions.ts",
+  "evidence": "content.test «هر ذخیره نسخه می‌سازد؛ بازگردانی نسخهٔ جدید «پی…»",
+  "remaining": "—"
+ },
+ "CMS-10": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «زمان‌بندی: بدون تاریخ رد؛ پیش از سررسید منتشر نم…»؛ «تأخیر cron…»",
+  "remaining": "—"
+ },
+ "CMS-11": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "هدر/فوتر/منو قابل ویرایش ساخته نشده",
+  "remaining": "—"
+ },
+ "CMS-12": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts؛ src/storage/*",
+  "evidence": "content.test «ثبت عمومی؛ اعتبارسنجی؛ سقف ساعتی…»؛ «PNG واقعی»",
+  "remaining": "فرم‌ساز"
+ },
+ "BLG-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «نویسنده: ساخت و نمایش در مقاله»",
+  "remaining": "—"
+ },
+ "BLG-02": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «بلوک ناشناس/HTML… رد می‌شود»",
+  "remaining": "ویرایشگر غنی کامل"
+ },
+ "BLG-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "فهرست مطالب ساخته نشده",
+  "remaining": "—"
+ },
+ "BLG-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «زمان‌بندی…»؛ «تأخیر cron: مقالهٔ موعدرسیده با اولین خواندن عمومی…»",
+  "remaining": "—"
+ },
+ "BLG-05": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "بلوک محصول مجاز است؛ آزمون اختصاصی نیست",
+  "remaining": "نمایش قیمت/موجودی زنده"
+ },
+ "BLG-06": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «تغییر نامک مقالهٔ منتشرشده ریدایرکت ۳۰۱ می‌سازد»",
+  "remaining": "پیشنهاد پیوند داخلی"
+ },
+ "BLG-07": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts",
+  "evidence": "content.test «نظر در انتظار می‌ماند تا مدیر تأیید کند؛ سقف ساع…»",
+  "remaining": "—"
+ },
+ "BLG-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/readiness.ts",
+  "evidence": "foundation «مقدار تعیین‌نشده مانع آمادگی انتشار است»",
+  "remaining": "کنترل کیفیت متن"
+ },
+ "SEO-01": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts (فیلدهای متا)",
+  "evidence": "content.test (متا در مقاله/صفحه)",
+  "remaining": "الگوی متا"
+ },
+ "SEO-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/slug.ts؛ service.ts",
+  "evidence": "content.test «نامک فارسی ساخته می‌شود…»؛ «تغییر نامک فارسی ریدایرکت می‌سازد»؛ «ریدایرکت اعمال و شمارش می‌شود؛ حلقه…»",
+  "remaining": "—"
+ },
+ "SEO-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "web/src/app/*",
+  "evidence": "canonical در صفحات؛ آزمون واحد ندارد",
+  "remaining": "آزمون canonical"
+ },
+ "SEO-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/api/server.ts (robots)",
+  "evidence": "robots.test «allowIndex خاموش… noindex,nofollow»؛ «allowIndex=1: index,follow»",
+  "remaining": "—"
+ },
+ "SEO-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "سیاست فیلتر ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "ProductGroup ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "Offer معتبر ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "نقد واقعی ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-09": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "Breadcrumb/Article ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-10": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/content/service.ts (sitemap)",
+  "evidence": "content.test «نقشهٔ سایت فقط منتشرشده و ایندکس‌پذیر را دارد»",
+  "remaining": "—"
+ },
+ "SEO-11": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "رندر/صفحه‌بندی سئو ساخته نشده",
+  "remaining": "—"
+ },
+ "SEO-12": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts (404 beacon)",
+  "evidence": "content.test «بیکن ۴۰۴ می‌شمارد…»",
+  "remaining": "Search Console واقعی (اتصال بیرونی)"
+ },
+ "DSN-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/styles/tokens.css؛ components.css/base.css فقط var(--…) می‌خوانند",
+  "evidence": "e2e/run.ts: بررسی ایستا «هیچ رنگ خامی (hex/rgb) خارج از tokens.css نیست» روی همهٔ css/tsx اپ",
+  "remaining": "رنگ/نام برند نمونه‌اند (تصمیم باز)؛ با تعیین برند فقط tokens.css عوض می‌شود"
+ },
+ "DSN-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/components/ProductCard.tsx",
+  "evidence": "e2e: ترتیب تصویر←عنوان←فروشنده←قیمت←تحویل در خانه، دسته و جست‌وجو یکسان (یک جزء مشترک)",
+  "remaining": "صفحهٔ فروشنده/پیشنهادهای مشابه در بسته‌های بعد از همین جزء استفاده کنند؛ آزمون را تکرار کنید"
+ },
+ "DSN-03": {
+  "progress": "پایه UI آزموده‌شده",
+  "location": "web/src/components/Gallery.tsx",
+  "evidence": "e2e: بندانگشتی تصویر و alt را عوض می‌کند؛ بزرگ‌نمایی با کیبورد باز/بسته می‌شود؛ همهٔ تصاویر width/height/alt دارند",
+  "remaining": "اتصال تصویر به تنوع/کالای درست و «تصویر اندازه‌گذاری» به داده کاتالوگ بسته ۲ وابسته است؛ فعلاً فقط تصویر SVG نمونه"
+ },
+ "DSN-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/components/VariantPicker.tsx",
+  "evidence": "e2e: تنوع ناموجود غیرفعال با متن «ناموجود»؛ انتخاب = رنگ + نام + ✓ + وضعیت؛ تغییر انتخاب قیمت/وضعیت را عوض می‌کند؛ axe بدون تخلف",
+  "remaining": "خواندن تنوع از کاتالوگ در بسته ۲؛ قیمت/موجودی نهایی همچنان از سرور"
+ },
+ "DSN-05": {
+  "progress": "پایه UI آزموده‌شده",
+  "location": "web/src/components/CompareTable.tsx، /compare",
+  "evidence": "e2e: جدول مقایسه با واحد سانتی‌متر/ماه/تومان، سرایند scope، پیمایش با کیبورد؛ axe بدون تخلف",
+  "remaining": "ویژگی‌ها و واحدها باید از قالب ویژگی دسته (بسته ۲) بیایند؛ هزینه نصب/حمل به بسته ۴"
+ },
+ "DSN-06": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/styles/*.css، web/e2e/run.ts",
+  "evidence": "e2e: ۹ مسیر × ۵ عرض (۳۶۰، ۳۹۰، ۷۶۸، ۱۰۲۴، ۱۴۴۰) بدون سرریز افقی (scrollWidth و نقطه‌به‌نقطهٔ عناصر). این آزمون سه خطای واقعی (پنل، جست‌وجوی هدر) را پیدا کرد و رفع شد",
+  "remaining": "هر صفحهٔ جدید باید به فهرست ROUTES آزمون اضافه شود"
+ },
+ "DSN-07": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/styles/base.css (.ltr، bdi)، components/Money.tsx",
+  "evidence": "e2e: lang=fa/dir=rtl؛ SKU و تلفن direction=ltr و unicode-bidi=isolate؛ قیمت داخل bdi؛ فونت Vazirmatn بارگذاری می‌شود",
+  "remaining": "بازبینی بصری با متن واقعی کاتالوگ در بسته ۲"
+ },
+ "DSN-08": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/components/Dialogs.tsx، Gallery.tsx (dialog بومی)",
+  "evidence": "e2e با کیبورد در Chrome: منوی موبایل، کشوی فیلتر، بزرگ‌نمایی گالری و مودال: باز شدن با Enter، نشت‌نکردن فوکوس به صفحه (۱۲ Tab)، بستن با Esc، بازگشت فوکوس به دکمهٔ بازکننده؛ اولین Tab = «رفتن به محتوا»",
+  "remaining": "هر مودال/کشوی جدید باید از همین اجزا ساخته و در آزمون اضافه شود"
+ },
+ "DSN-09": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده در بسته ۱",
+  "location": "web/src/components/States.tsx، SampleForm.tsx، app/error.tsx، not-found.tsx",
+  "evidence": "e2e: حالت خالی با اقدام، خطا (علت + اقدام + تلاش دوباره)، ۴۰۴، اسکلت بارگذاری، و فرم با خطا مقادیر را نگه می‌دارد و aria-invalid/پیام مرتبط دارد",
+  "remaining": "پیام‌های واقعی هر فرم/ماژول با ساخت آن ماژول"
+ },
+ "DSN-10": {
+  "progress": "پایه UI آزموده‌شده",
+  "location": "web/src/components/ProductCard.tsx، Gallery.tsx",
+  "evidence": "e2e: همهٔ img ابعاد width/height و alt دارند؛ تصاویر پایین صفحه lazy؛ تصویر اصلی fetchpriority=high",
+  "remaining": "«اندازه مناسب» (چندین اندازه/فرمت) به خط‌لولهٔ پردازش تصویر و آداپتر فایل بسته ۲ وابسته است؛ فعلاً SVG سبک نمونه"
+ },
+ "SRC-01": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "web/public/kit/app.js (normal)",
+  "evidence": "نرمال‌سازی ی/ک و ارقام در مرورگر؛ آزمون واحد ندارد",
+  "remaining": "جستجوی سروری"
+ },
+ "SRC-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "SRC-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+  "remaining": "موتور جستجو"
+ },
+ "ACC-01": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/iam/*",
+  "evidence": "iam.test «کد تصادفی…»؛ otp-atomic.test؛ پیامک sandbox",
+  "remaining": "پیامک واقعی"
+ },
+ "ACC-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/iam/routes.ts",
+  "evidence": "iam.test «مشتری ۲ با تغییر شناسه نشانی مشتری ۱ را نه می‌بین»",
+  "remaining": "—"
+ },
+ "ACC-03": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/orders/routes.ts",
+  "evidence": "orders.test «مالکیت: سفارش مشتری دیگر ۴۰۴»",
+  "remaining": "رابط مشتری"
+ },
+ "ACC-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "رسید/فاکتور ساخته نشده",
+  "remaining": "—"
+ },
+ "ACC-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "علاقه‌مندی/مقایسه سمت سرور ساخته نشده",
+  "remaining": "—"
+ },
+ "ACC-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "درخواست خدمات ساخته نشده",
+  "remaining": "—"
+ },
+ "ACC-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "نظر خریدار تأییدشده ساخته نشده",
+  "remaining": "—"
+ },
+ "ACC-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "حریم خصوصی (حذف/خروجی) ساخته نشده",
+  "remaining": "—"
+ },
+ "MKT-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/promo/service.ts",
+  "evidence": "fulfillment.test «ساخت: فروشنده فقط برای فروشگاه خودش»؛ «قواعد: …حداقل…»",
+  "remaining": "—"
+ },
+ "MKT-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/promo/service.ts",
+  "evidence": "fulfillment.test «هم‌زمانی: سقف کل = ۱…»؛ «انقضای سفارش، استفادهٔ کوپن را برمی‌گرداند»",
+  "remaining": "—"
+ },
+ "MKT-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "تجمیع تخفیف ساخته نشده",
+  "remaining": "—"
+ },
+ "MKT-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کمپین/بنر ساخته نشده",
+  "remaining": "—"
+ },
+ "MKT-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مجموعه محصول ساخته نشده",
+  "remaining": "—"
+ },
+ "MKT-06": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/iam/sms.ts (sandbox)",
+  "evidence": "otp-atomic «sandbox معتبر است؛ real و ناشناخته راه‌اندازی را متوق…»",
+  "remaining": "ارائه‌دهندهٔ پیامک واقعی"
+ },
+ "MKT-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "پیام بازاریابی ساخته نشده",
+  "remaining": "رضایت و ارائه‌دهنده"
+ },
+ "MKT-08": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "گزارش کمپین ساخته نشده",
+  "remaining": "—"
+ },
+ "BI-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "رویداد قیف ساخته نشده",
+  "remaining": "—"
+ },
+ "BI-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "خرید معتبر برای تحلیل ساخته نشده",
+  "remaining": "—"
+ },
+ "BI-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/reports/service.ts",
+  "evidence": "finance-reports «خلاصهٔ مالی»",
+  "remaining": "گزارش سود"
+ },
+ "BI-04": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/reports/service.ts",
+  "evidence": "finance-reports «فروشنده…»",
+  "remaining": "—"
+ },
+ "BI-05": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "کیفیت کاتالوگ ساخته نشده",
+  "remaining": "—"
+ },
+ "BI-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "جستجوی بی‌نتیجه ثبت نمی‌شود",
+  "remaining": "—"
+ },
+ "BI-07": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/reports/service.ts",
+  "evidence": "finance-hardening «بازهٔ نامعتبر رد»",
+  "remaining": "تقویم شمسی"
+ },
+ "BI-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/reports/admin-lists.ts",
+  "evidence": "content «فقط مدیر؛ موبایل ماسک؛ ممیزی صفحه‌بندی»",
+  "remaining": "خروجی CSV/تطبیق"
+ },
+ "SEC-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/iam/routes.ts؛ src/catalog/routes.ts",
+  "evidence": "iam.test «مشتری ۲ با تغییر شناسه…»؛ «فروشنده ۱ با تغییر شناسهٔ فروشنده در URL…»؛ catalog «فروشنده ۱ با تغییر شناسه/نامک»",
+  "remaining": "—"
+ },
+ "SEC-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/iam/*",
+  "evidence": "iam.test «ماتریس نقش × مسیر»؛ «نقش‌ها… از روی پایگاه داده»",
+  "remaining": "—"
+ },
+ "SEC-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/iam/*",
+  "evidence": "iam.test (نقش مدیر)",
+  "remaining": "احراز دومرحله‌ای مدیر"
+ },
+ "SEC-04": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/iam/service.ts",
+  "evidence": "otp-atomic.test «۱۲ درخواست هم‌زمان…»؛ «سقف IP…»؛ iam «کد منقضی رد می‌شود»",
+  "remaining": "پیامک واقعی (اتصال بیرونی)"
+ },
+ "SEC-05": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/iam/service.ts",
+  "evidence": "iam.test «توکن نشست خام در پایگاه داده نیست»؛ «نشست منقضی…»؛ «CSRF…»",
+  "remaining": "—"
+ },
+ "SEC-06": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/api/server.ts؛ src/content/service.ts",
+  "evidence": "iam.test «ورودی اضافه یا نادرست ۴۰۰»؛ content «HTML-پیوند خطرناک رد»",
+  "remaining": "—"
+ },
+ "SEC-07": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/applications/validate.ts؛ src/content/service.ts",
+  "evidence": "applications.test «SVG/HTML رد»؛ content «PNG واقعی با تشخیص از محتوا»",
+  "remaining": "اسکن بدافزار"
+ },
+ "SEC-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/shared/config.ts",
+  "evidence": "iam.test «کد ثابت در staging/production رد»؛ هیچ راز در مخزن",
+  "remaining": "چرخش کلید (راهنمای عملیات)"
+ },
+ "SEC-09": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/settings/service.ts؛ لاگ ممیزی",
+  "evidence": "foundation «تنظیمات و لاگ تغییرات فقط‌افزودنی‌اند»؛ iam «هر تغییر شرایط در لاگ ممیزی»",
+  "remaining": "—"
+ },
+ "SEC-10": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "داده عکس منزل ساخته نشده",
+  "remaining": "—"
+ },
+ "OPS-01": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/shared/config.ts",
+  "evidence": "foundation «در production آداپتر sandbox و پایگاه محلی رد می‌شود»؛ iam «در staging…»",
+  "remaining": "—"
+ },
+ "OPS-02": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/db/migrate.ts؛ db/migrations",
+  "evidence": "foundation «اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره»؛ «فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود»",
+  "remaining": "—"
+ },
+ "OPS-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "docs/OPERATIONS.md",
+  "evidence": "روش پشتیبان/بازیابی مستند؛ آزموده روی محیط واقعی نیست",
+  "remaining": "اجرای واقعی روی DB اصلی"
+ },
+ "OPS-04": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "—",
+  "evidence": "مانیتورینگ بیرونی وصل نیست",
+  "remaining": "سرویس مانیتورینگ"
+ },
+ "OPS-05": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/api/server.ts",
+  "evidence": "api.test «سلامت و اتصال پایگاه داده»",
+  "remaining": "جمع‌آوری مرکزی خطا"
+ },
+ "OPS-06": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/content/service.ts (کش ۵ ثانیه)",
+  "evidence": "e2e cms pollPub",
+  "remaining": "—"
+ },
+ "OPS-07": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "آزمون بار اجرا نشده",
+  "remaining": "—"
+ },
+ "OPS-08": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "docs/OPERATIONS.md",
+  "evidence": "مستند شده",
+  "remaining": "آموزش تعاملی"
+ },
+ "INT-01": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/gateway.ts؛ src/iam/sms.ts؛ src/storage/adapter.ts",
+  "evidence": "storage.test؛ otp-atomic «sandbox معتبر است؛ real…»؛ درگاه real وصل نیست",
+  "remaining": "اتصال واقعی (متغیرهای محیطی)"
+ },
+ "INT-02": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "src/payments/routes.ts",
+  "evidence": "payments.test «کران امنیتی…»",
+  "remaining": "امضای وب‌هوک واقعی"
+ },
+ "INT-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "صف خطا/تلاش مجدد ساخته نشده",
+  "remaining": "—"
+ },
+ "INT-04": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "—",
+  "evidence": "اتصال انبار/حسابداری بیرونی نیست",
+  "remaining": "—"
+ },
+ "INT-05": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/dev/seed.ts؛ src/sellers/bulk.ts",
+  "evidence": "catalog «seedCatalog دوباره بی‌اثر است»",
+  "remaining": "واردسازی واقعی"
+ },
+ "INT-06": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "docs/API.md",
+  "evidence": "مسیرها مستندند",
+  "remaining": "قرارداد OpenAPI"
+ },
+ "ADV-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ ساخته نشده",
+  "remaining": "—"
+ },
+ "ADV-02": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ ساخته نشده",
+  "remaining": "—"
+ },
+ "ADV-03": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ ساخته نشده",
+  "remaining": "—"
+ },
+ "ADV-04": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ ساخته نشده",
+  "remaining": "—"
+ },
+ "ADV-05": {
+  "status": "نیازمند اتصال بیرونی",
+  "progress": "نیازمند اتصال بیرونی",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ نیازمند ارائه‌دهندهٔ اقساط",
+  "remaining": "—"
+ },
+ "ADV-06": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "مرحلهٔ ۷؛ ساخته نشده",
+  "remaining": "—"
+ },
+ "SEL-11": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/sellers/activation.ts؛ src/payments/plan.ts",
+  "evidence": "iam.test «بیعانه: کلید فعال‌سازی مستقل…»؛ payments.test «سفارش مختلط»",
+  "remaining": "درصد بیعانه تصمیم کسب‌وکار است (پیشنهادی)"
+ },
+ "PAY-11": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/payments/plan.ts",
+  "evidence": "payments.test «سفارش مختلط: گزینه‌های بیعانه/کامل»",
+  "remaining": "—"
+ },
+ "FIN-11": {
+  "status": "آزموده‌شده",
+  "progress": "آزموده‌شده",
+  "location": "src/sellers/terms.ts",
+  "evidence": "iam.test «کمیسیون…»؛ otp-atomic «تغییر کمیسیون یا اشتراک «own»…»؛ applications «بدون تغییر/پیش‌فرض/اختصاصی صفر»",
+  "remaining": "—"
+ },
+ "SUB-01": {
+  "status": "تکمیل‌نشده",
+  "progress": "تکمیل‌نشده",
+  "location": "—",
+  "evidence": "اشتراک خاموش (پیشنهادی)؛ finance-hardening «اشتراک: فعال‌سازی به‌ظاهر موفق ممنوع تا زیرساخت…»",
+  "remaining": "تصمیم قیمت"
+ },
+ "SUB-02": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/sellers/*",
+  "evidence": "applications «اشتراک با زمان شروع/پایان»",
+  "remaining": "تمدید خودکار"
+ },
+ "SUB-03": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/payments/ledger.ts",
+  "evidence": "otp-atomic «تغییر کمیسیون یا اشتراک «own»…»",
+  "remaining": "—"
+ },
+ "OPS-09": {
+  "status": "ساخته‌شده",
+  "progress": "ساخته‌شده",
+  "location": "src/fulfillment/service.ts",
+  "evidence": "fulfillment.test «یادداشت‌ها فقط‌افزودنی؛ فروشنده فقط مرسولهٔ خو…»",
+  "remaining": "تفکیک مسئول"
+ }
+}
