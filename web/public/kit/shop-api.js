@@ -113,6 +113,13 @@
     const run = () => changeQtyNow(slug, sku, delta).catch(() => {}).finally(() => { qtyPending--; if (!qtyPending) document.body.dataset.cartBusy = '0'; });
     qtyChain = qtyChain.then(run, run); return qtyChain;
   }
+  /* رفتن به صفحهٔ دیگر (مثلاً تسویه) تا پایان تغییرهای تعدادِ در صف معطل می‌شود؛ وگرنه صفحهٔ بعد سبدِ نیمه‌به‌روز را می‌خواند. */
+  document.addEventListener('click', (e) => {
+    if (!qtyPending || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const a = e.target instanceof Element ? e.target.closest('a[href]') : null; if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    const h = a.getAttribute('href') || ''; if (!h || h[0] === '#' || /^(mailto|tel|javascript):/i.test(h)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); qtyChain.then(() => { location.href = a.href; });
+  }, true);
   async function changeQtyNow(slug, sku, delta) {
     const cur = state.cart?.groups.flatMap((g) => g.items).find((i) => i.product === slug && i.sku === sku); if (!cur) return;
     const n = cur.qty + delta; if (n > 99) { toast('حداکثر ۹۹ عدد'); return; }

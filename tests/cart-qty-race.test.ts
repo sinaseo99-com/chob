@@ -52,4 +52,15 @@ describe("تعداد سبد: سریال‌بودن عملیات و درستی ن
     t.click("[data-cq='1'][data-sku='S1']"); t.click("[data-cr][data-sku='S1']"); await t.idle();
     expect(t.server().qty).toBe(0); expect(t.w.document.body.dataset.cartBusy).toBe("0"); // نشانگر پایان عملیات
   });
+  it("رفتن به تسویه تا پایان تغییرهای تعدادِ در صف معطل می‌شود (سبد نیمه‌به‌روز خوانده نشود)", async () => {
+    const t = boot((n) => (n === 1 ? 30 : 1)); await t.ready();
+    const doc = t.w.document; const a = doc.createElement("a"); a.href = "/checkout"; a.id = "go"; doc.body.append(a);
+    let reached = 0; doc.addEventListener("click", (ev: Event) => { reached++; ev.preventDefault(); }); // آنچه به مرحلهٔ حبابی می‌رسد (و ناوبری jsdom را می‌بندد)
+    t.click("[data-cq='1'][data-sku='S1']");
+    a.dispatchEvent(new t.w.MouseEvent("click", { bubbles: true, cancelable: true })); // وسط عملیات: باید نگه داشته شود
+    expect(reached).toBe(0);
+    await t.idle();
+    a.dispatchEvent(new t.w.MouseEvent("click", { bubbles: true, cancelable: true })); // بیکار: عبور آزاد
+    expect(reached).toBe(1);
+  });
 });
