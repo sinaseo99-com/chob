@@ -68,19 +68,25 @@ async function assemble(q: Queryable, rows: PRow[]): Promise<ProductDto[]> {
   const by = new Map<string, VariantDto[]>();
   for (const v of vs.rows) (by.get(v.product_id) ?? by.set(v.product_id, []).get(v.product_id)!).push({ id: v.id, name: v.name, sku: v.sku, price: v.price_rial === null ? null : v.price_rial.toString(), onHand: v.on_hand, reserved: v.reserved, available: v.on_hand - v.reserved, isDefault: !!v.is_default, status: v.status });
   // تصاویر آپلودی (گالری فروشنده): اگر باشند جای نام‌های تصویر کیت را می‌گیرند؛ ترتیب = position؛ اولین = تصویر اصلی
-  const up = new Map<string, { url: string; alt: string }[]>();
-  const ur = await q.query<{ product_id: string; media_id: string; alt: string }>(`SELECT product_id, media_id, alt FROM catalog_product_images WHERE product_id IN (${ids.map((_, i) => "$" + (i + 1)).join(",")}) ORDER BY position, id`, ids);
-  for (const u of ur.rows) (up.get(u.product_id) ?? up.set(u.product_id, []).get(u.product_id)!).push({ url: `/api/files/media/${u.media_id}`, alt: u.alt });
+  const up = new Map<string, { url: string; alt: string; variantId: string | null }[]>();
+  const ur = await q.query<{ product_id: string; media_id: string; alt: string; variant_id: string | null }>(`SELECT product_id, media_id, alt, variant_id FROM catalog_product_images WHERE product_id IN (${ids.map((_, i) => "$" + (i + 1)).join(",")}) ORDER BY position, id`, ids);
+  for (const u of ur.rows) (up.get(u.product_id) ?? up.set(u.product_id, []).get(u.product_id)!).push({ url: `/api/files/media/${u.media_id}`, alt: u.alt, variantId: u.variant_id });
   return rows.map((r) => {
     const variants = by.get(r.id) ?? []; const active = variants.filter((v) => v.status === "active");
     const prices = active.map((v) => BigInt(v.price ?? r.price_rial.toString()));
     const low = prices.length ? prices.reduce((a, b) => (b < a ? b : a)) : r.price_rial;
     let gallery: string[] = []; try { gallery = JSON.parse(r.gallery) as string[]; } catch { /* خالی */ }
-    const uploads = up.get(r.id) ?? []; let galleryAlts: string[] | undefined; if (uploads.length) { gallery = uploads.map((u) => u.url); galleryAlts = uploads.map((u) => u.alt); }
+    const uploads = up.get(r.id) ?? []; let galleryAlts: string[] | undefined; let variantGallery: Record<string, { gallery: string[]; galleryAlts: string[] }> | undefined;
+    if (uploads.length) {
+      // عمومی = تصاویر بدون تنوع (اگر نبود، همهٔ تصاویر)؛ هر تنوع = تصاویر خودش به ترتیب (اولین = اصلی)، وگرنه fallback به عمومی در کلاینت
+      const shared = uploads.filter((u) => !u.variantId), base = shared.length ? shared : uploads;
+      gallery = base.map((u) => u.url); galleryAlts = base.map((u) => u.alt);
+      for (const v of variants) { const own = uploads.filter((u) => u.variantId === v.id); if (own.length) (variantGallery ??= {})[v.sku] = { gallery: own.map((u) => u.url), galleryAlts: own.map((u) => u.alt) }; }
+    }
     let extra: Record<string, string | boolean> = {}; try { extra = JSON.parse(r.extra) as Record<string, string | boolean>; } catch { /* خالی */ }
     return { id: r.slug, uuid: r.id, title: r.title, category: r.cat_slug, categoryName: r.cat_title, seller: r.seller_slug, price: low.toString(), basePrice: r.price_rial.toString(), baseOnHand: variants.find((v) => v.isDefault)?.onHand ?? 0, baseReserved: variants.find((v) => v.isDefault)?.reserved ?? 0, baseAvailable: variants.find((v) => v.isDefault)?.available ?? 0, onHand: active.reduce((n, v) => n + v.onHand, 0), reserved: active.reduce((n, v) => n + v.reserved, 0), available: active.reduce((n, v) => n + v.available, 0), image: uploads.length ? uploads[0]!.url : r.image, gallery: gallery.length ? gallery : [r.image], galleryAlts, ready: !!r.ready, material: r.material, color: r.color, style: r.style,
       width: r.width_cm, height: r.height_cm, depth: r.depth_cm, stock: active.reduce((n, v) => n + v.available, 0), sku: (variants.find((v) => v.isDefault) ?? variants[0])?.sku ?? "", status: r.status, description: r.description,
-      seoTitle: r.seo_title, seoDescription: r.seo_description, seoKeyword: r.seo_keyword, version: r.version, isSample: !!r.is_sample, variants, extra };
+      seoTitle: r.seo_title, seoDescription: r.seo_description, seoKeyword: r.seo_keyword, version: r.version, isSample: !!r.is_sample, variants, extra, ...(variantGallery ? { variantGallery } : {}) };
   });
 }
 

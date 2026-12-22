@@ -83,6 +83,36 @@ describe("گالری چندتصویری", () => {
   });
 });
 
+describe("تصویر هر تنوع محصول", () => {
+  it("اتصال تصویر به تنوع، مالکیت، دادهٔ عمومی (اصلی/ترتیب/alt)، fallback و حذف", async () => {
+    const mk = async () => { const p = await mkProduct(arman, "arman"); const prod = (await call("GET", `/api/panel/products/${p.slug}`, { cookie: arman })).json().product;
+      const up = await call("PATCH", `/api/panel/products/${p.slug}`, { cookie: arman, body: { title: prod.title, category: "sofa", status: "published", price: "100000000", sku: p.sku, onHand: 5, seenOnHand: 5, material: "چوب راش", width: 50, height: 90, depth: 40, variants: [{ name: "قرمز", sku: p.sku + "-R", onHand: 3 }, { name: "آبی", sku: p.sku + "-B", onHand: 3 }], version: prod.version } }); expect(up.statusCode, up.body).toBe(200); return p; };
+    const p = await mk(); const base = `/api/panel/products/${p.slug}/images`;
+    const vs = (await call("GET", `/api/panel/products/${p.slug}`, { cookie: arman })).json().product.variants as { id: string; sku: string }[]; const red = vs.find((v) => v.sku.endsWith("-R"))!, blue = vs.find((v) => v.sku.endsWith("-B"))!;
+    const ids: string[] = []; for (let i = 0; i < 4; i++) { const r = await call("POST", base, { cookie: arman, body: { contentBase64: png(50 + i), alt: "alt" + i, name: `v${i}.png` } }); expect(r.statusCode, r.body).toBe(201); ids.push(r.json().images[i].id); }
+    // ۰: عمومی، ۱ و ۲: قرمز (به ترتیب)، ۳: آبی
+    for (const [i, v] of [[1, red.id], [2, red.id], [3, blue.id]] as const) { const r = await call("PATCH", `${base}/${ids[i]}`, { cookie: arman, body: { variantId: v } }); expect(r.statusCode, r.body).toBe(200); }
+    expect((await call("GET", base, { cookie: arman })).json().images.map((x: any) => x.variantId)).toEqual([null, red.id, red.id, blue.id]);
+    // مالکیت: فروشندهٔ دیگر نه محصول را می‌بیند نه تنوع را می‌بندد؛ تنوع محصول دیگر رد می‌شود
+    expect((await call("PATCH", `${base}/${ids[0]}`, { cookie: choob, body: { variantId: red.id } })).statusCode).toBe(404);
+    const other = await mk(); const ov = (await call("GET", `/api/panel/products/${other.slug}`, { cookie: arman })).json().product.variants[0];
+    expect((await call("PATCH", `${base}/${ids[0]}`, { cookie: arman, body: { variantId: ov.id } })).statusCode).toBe(404);
+    expect((await call("PATCH", `${base}/${ids[0]}`, { cookie: arman, body: {} })).statusCode).toBe(400);
+    // دادهٔ عمومی: گالری عمومی = بدون تنوع؛ تنوع قرمز = دو تصویر خودش (اولین اصلی) و alt همان؛ آبی = یکی
+    const pub = (await call("GET", "/api/catalog")).json().products.find((x: any) => x.id === p.slug);
+    expect(pub.gallery).toHaveLength(1); expect(pub.galleryAlts).toEqual(["alt0"]);
+    expect(pub.variantGallery[red.sku].galleryAlts).toEqual(["alt1", "alt2"]); expect(pub.variantGallery[red.sku].gallery[0]).toMatch(/^\/api\/files\/media\//); expect(pub.variantGallery[blue.sku].galleryAlts).toEqual(["alt3"]);
+    // ترتیب تصویر تنوع از ترتیب گالری می‌آید
+    expect((await call("PUT", base + "/order", { cookie: arman, body: { ids: [ids[0], ids[2], ids[1], ids[3]] } })).statusCode).toBe(200);
+    expect((await call("GET", "/api/catalog")).json().products.find((x: any) => x.id === p.slug).variantGallery[red.sku].galleryAlts).toEqual(["alt2", "alt1"]);
+    // حذف تصویر آبی ⇒ آبی بدون تصویر اختصاصی (fallback عمومی: کلید حذف می‌شود)؛ برداشتن اتصال ⇒ عمومی
+    expect((await call("DELETE", `${base}/${ids[3]}`, { cookie: arman })).statusCode).toBe(200);
+    let pub2 = (await call("GET", "/api/catalog")).json().products.find((x: any) => x.id === p.slug); expect(pub2.variantGallery[blue.sku]).toBeUndefined();
+    expect((await call("PATCH", `${base}/${ids[1]}`, { cookie: arman, body: { variantId: null } })).statusCode).toBe(200);
+    pub2 = (await call("GET", "/api/catalog")).json().products.find((x: any) => x.id === p.slug); expect(pub2.galleryAlts).toEqual(["alt0", "alt1"]); expect(pub2.variantGallery[red.sku].galleryAlts).toEqual(["alt2"]);
+  });
+});
+
 describe("پیام‌های فروشنده", () => {
   it("گفتگو، خوانده‌شدن، پاسخ و کنترل دسترسی", async () => {
     const st = await call("POST", "/api/messages", { cookie: c1, body: { seller: "arman", subject: "پرسش دربارهٔ ارسال", body: "ارسال به اصفهان چند روزه است؟" } }); expect(st.statusCode, st.body).toBe(201); const id = st.json().id;
@@ -269,7 +299,8 @@ describe("قرارداد نقشهٔ سایت: یک منبع قواعد، lastmod
       const after = (await call("GET", "/api/site/sitemap-entries")).json().entries.find((e: any) => e.path === `/p/${selfC.slug}`).lastmod; expect(Date.parse(after)).toBeGreaterThan(Date.parse(lm(selfC.slug)));
       // فروشنده: فعال و دارای محصول پذیرفته‌شده؛ تعلیق ⇒ خارج
       expect(paths).toContain("/s/arman"); await db.pool.query("UPDATE sellers_sellers SET status = 'suspended' WHERE slug = 'arman'");
-      expect((await call("GET", "/api/site/sitemap-entries")).json().entries.some((e: any) => e.path.startsWith("/p/") || e.path === "/s/arman")).toBe(false); await db.pool.query("UPDATE sellers_sellers SET status = 'active' WHERE slug = 'arman'");
+      try { const sus = (await call("GET", "/api/site/sitemap-entries")).json().entries.map((e: any) => e.path); expect(sus).not.toContain("/s/arman"); expect(sus).not.toContain(`/p/${selfC.slug}`); }
+      finally { await db.pool.query("UPDATE sellers_sellers SET status = 'active' WHERE slug = 'arman'"); }
       // تطبیق: loc های XML = فهرست API = خروجی نقشهٔ وب
       const ent = (await call("GET", "/api/site/sitemap-entries")).json().entries as { path: string; kind: any; lastmod: string | null }[];
       const xml = (await call("GET", "/api/seo/sitemap.xml")).body; const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);

@@ -10,9 +10,9 @@ import { makeStore } from "../storage/adapter.js";
 export const MAX_IMAGES = 12;
 const ID = (v: unknown) => { const x = z.string().uuid().safeParse(v); if (!x.success) throw new HttpError(404, "not_found", "پیدا نشد."); return x.data; };
 const Up = z.object({ contentBase64: z.string().min(8).max(2_800_000), alt: z.string().trim().max(200).default(""), name: z.string().trim().max(160).default("") }).strict();
-const dto = (r: any) => ({ id: r.id as string, url: `/api/files/media/${r.media_id}`, alt: r.alt as string, position: Number(r.position) });
+const dto = (r: any) => ({ id: r.id as string, url: `/api/files/media/${r.media_id}`, alt: r.alt as string, position: Number(r.position), variantId: (r.variant_id ?? null) as string | null });
 export async function listImages(pool: Pool, productId: string) {
-  return (await pool.query<any>("SELECT id, media_id, alt, position FROM catalog_product_images WHERE product_id = $1 ORDER BY position, id", [productId])).rows.map(dto);
+  return (await pool.query<any>("SELECT id, media_id, alt, position, variant_id FROM catalog_product_images WHERE product_id = $1 ORDER BY position, id", [productId])).rows.map(dto);
 }
 export async function productImages(d: Deps, p: Principal, slug: string) { const pr = await getOne(d.pool, p, slug); return { images: await listImages(d.pool, pr.uuid), max: MAX_IMAGES }; }
 export async function publicImages(pool: Pool, slug: string) {
@@ -41,12 +41,19 @@ export async function addImage(d: Deps, p: Principal, slug: string, body: unknow
   return { images: await listImages(d.pool, pr.uuid) };
 }
 export async function setAlt(d: Deps, p: Principal, slug: string, imageId: string, body: unknown, requestId?: string) {
-  const pr = await getOne(d.pool, p, slug); const b = z.object({ alt: z.string().trim().max(200) }).strict().parse(body);
+  const pr = await getOne(d.pool, p, slug);
+  const b = z.object({ alt: z.string().trim().max(200).optional(), variantId: z.string().uuid().nullable().optional() }).strict().refine((x) => x.alt !== undefined || x.variantId !== undefined, "alt یا variantId لازم است").parse(body);
   await tx(d.pool, async (q) => {
-    const r = await q.query("UPDATE catalog_product_images SET alt = $3 WHERE id = $1 AND product_id = $2", [ID(imageId), pr.uuid, b.alt]);
-    if (!r.rowCount) throw new HttpError(404, "not_found", "پیدا نشد.");
-    await q.query("UPDATE media_files SET alt = $2 WHERE id = (SELECT media_id FROM catalog_product_images WHERE id = $1)", [imageId, b.alt]);
-    await audit(q, { actor: p.userId, action: "catalog.image_alt", entity: "product", entityId: pr.uuid, after: { imageId }, requestId });
+    const id = ID(imageId);
+    const cur = (await q.query<any>("SELECT id, media_id FROM catalog_product_images WHERE id = $1 AND product_id = $2 FOR UPDATE", [id, pr.uuid])).rows[0];
+    if (!cur) throw new HttpError(404, "not_found", "پیدا نشد.");
+    if (b.alt !== undefined) { await q.query("UPDATE catalog_product_images SET alt = $2 WHERE id = $1", [id, b.alt]); await q.query("UPDATE media_files SET alt = $2 WHERE id = $1", [cur.media_id, b.alt]); }
+    if (b.variantId !== undefined) {
+      // تنوع باید متعلق به همین محصول باشد (تنوع محصول دیگر/فروشندهٔ دیگر = ۴۰۴ هم‌شکل، بدون افشا)
+      if (b.variantId !== null && !(await q.query<any>("SELECT 1 FROM catalog_variants WHERE id = $1 AND product_id = $2", [b.variantId, pr.uuid])).rows[0]) throw new HttpError(404, "variant_not_found", "تنوع پیدا نشد.");
+      await q.query("UPDATE catalog_product_images SET variant_id = $2 WHERE id = $1", [id, b.variantId]);
+    }
+    await audit(q, { actor: p.userId, action: b.variantId !== undefined ? "catalog.image_variant" : "catalog.image_alt", entity: "product", entityId: pr.uuid, after: { imageId: id, ...(b.variantId !== undefined ? { variantId: b.variantId } : {}) }, requestId });
   });
   return { images: await listImages(d.pool, pr.uuid) };
 }

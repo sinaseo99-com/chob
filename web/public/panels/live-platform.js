@@ -22,14 +22,21 @@
 
   /* ───── گالری محصول (بخش افزوده به صفحهٔ ویرایش محصول) ───── */
   let galSlug = null;
+  document.addEventListener('change', async (e) => {
+    const sel = e.target.closest && e.target.closest('select[data-lp-var]'); if (!sel || !galSlug) return;
+    sel.disabled = true; const r = await api('PATCH', `/api/panel/products/${encodeURIComponent(galSlug)}/images/${sel.dataset.id}`, { variantId: sel.value || null });
+    if (!r.ok) { toast(errText(r)); } else toast('تصویر به تنوع انتخاب‌شده وصل شد.');
+    gallery();
+  });
   async function gallery() {
     galSlug = q.get('id'); if (!galSlug) return;
     let g = $('[data-gallery]'); if (!g) { g = document.createElement('div'); g.dataset.gallery = '1'; main.append(g); }
     const r = await api('GET', `/api/panel/products/${encodeURIComponent(galSlug)}/images`);
     if (!r.ok) { g.innerHTML = `<div class="alert error" role="alert">${esc(errText(r))}</div>`; return; }
-    const imgs = r.data.images;
+    const imgs = r.data.images; const pr = await api('GET', `/api/panel/products/${encodeURIComponent(galSlug)}`); const vars = pr.ok ? (pr.data.product.variants || []) : [];
+    const varSel = (m, i) => vars.length ? `<label class="small">تصویر برای: <select data-lp-var data-id="${m.id}" aria-label="تنوعِ تصویر ${fa(i + 1)}"><option value="">همهٔ تنوع‌ها (عمومی)</option>${vars.map((v) => `<option value="${esc(v.id)}"${m.variantId === v.id ? ' selected' : ''}>${esc(v.name)} · ${esc(v.sku)}</option>`).join('')}</select></label>` : '';
     g.innerHTML = sect('گالری تصاویر محصول', `<form data-lp-form="gimg" novalidate>${field('فایل (JPG/PNG/WebP، حداکثر ۲ مگابایت)', 'file', '', 'file', null, 'accept="image/jpeg,image/png,image/webp" required')}${field('متن جایگزین (alt)', 'alt', '', 'text', null, 'maxlength="200"')}${err()}${btn('افزودن تصویر', 'type="submit"', 'primary')} <span class="hint">حداکثر ${fa(r.data.max)} تصویر؛ ${fa(imgs.length)} ثبت شده.</span></form>`
-      + (imgs.length ? `<ol class="g3" data-gallery-list style="list-style:none;padding:0">${imgs.map((m, i) => `<li class="card" style="padding:10px" data-gimg="${m.id}"><img src="${esc(m.url)}" alt="${esc(m.alt)}" style="width:100%;height:140px;object-fit:cover"><p class="small">جایگاه ${fa(i + 1)}</p><form data-lp-form="galt" data-id="${m.id}" class="row">${`<input name="alt" value="${esc(m.alt)}" aria-label="متن جایگزین تصویر ${fa(i + 1)}" maxlength="200">`}${btn('ذخیرهٔ alt', 'type="submit"')}</form><div class="row">${btn('↑ بالاتر', `data-lp="gup" data-id="${m.id}"${i === 0 ? ' disabled' : ''}`)}${btn('↓ پایین‌تر', `data-lp="gdown" data-id="${m.id}"${i === imgs.length - 1 ? ' disabled' : ''}`)}${btn('حذف', `data-lp="gdel" data-id="${m.id}"`, 'danger sm')}</div></li>`).join('')}</ol>` : '<p>هنوز تصویری در گالری نیست.</p>'));
+      + (imgs.length ? `<ol class="g3" data-gallery-list style="list-style:none;padding:0">${imgs.map((m, i) => `<li class="card" style="padding:10px" data-gimg="${m.id}"><img src="${esc(m.url)}" alt="${esc(m.alt)}" style="width:100%;height:140px;object-fit:cover"><p class="small">جایگاه ${fa(i + 1)}</p><form data-lp-form="galt" data-id="${m.id}" class="row">${`<input name="alt" value="${esc(m.alt)}" aria-label="متن جایگزین تصویر ${fa(i + 1)}" maxlength="200">`}${btn('ذخیرهٔ alt', 'type="submit"')}</form>${varSel(m, i)}<div class="row">${btn('↑ بالاتر', `data-lp="gup" data-id="${m.id}"${i === 0 ? ' disabled' : ''}`)}${btn('↓ پایین‌تر', `data-lp="gdown" data-id="${m.id}"${i === imgs.length - 1 ? ' disabled' : ''}`)}${btn('حذف', `data-lp="gdel" data-id="${m.id}"`, 'danger sm')}</div></li>`).join('')}</ol>` : '<p>هنوز تصویری در گالری نیست.</p>'));
     g.dataset.ids = JSON.stringify(imgs.map((m) => m.id));
   }
 

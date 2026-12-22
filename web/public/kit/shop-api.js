@@ -63,6 +63,15 @@
     state.cart = r.data.cart; setCount(state.cart.itemCount); toast('به سبد خرید اضافه شد');
   }
 
+  /* تصاویر تنوع انتخاب‌شده (اولین = اصلی)؛ تنوع بدون تصویر اختصاصی ⇒ گالری عمومی محصول. */
+  function showVariantGallery(p, v) {
+    const main = $('#gallery-main-image'), th = $('#gallery-thumbnails'); if (!main || !th) return;
+    const vg = p.variantGallery && p.variantGallery[v.sku]; const g = vg ? vg.gallery : p.gallery, alts = vg ? vg.galleryAlts : p.galleryAlts; if (!g || !g.length) return;
+    const src = (n) => (/^\//.test(n) ? n : img(n));
+    main.src = src(g[0]); main.alt = (alts && alts[0]) || p.title;
+    th.innerHTML = g.map((n, i) => `<button class="gallery-thumb ${i ? '' : 'active'}" data-gallery="${esc(n)}" aria-label="نمای ${fa(i + 1)} ${esc(p.title)}" aria-pressed="${!i}"><img src="${esc(src(n))}" alt="${esc((alts && alts[i]) || 'نمای ' + fa(i + 1))}" width="1536" height="1024"></button>`).join('');
+    document.body.dataset.variantGallery = v.sku;
+  }
   /* ───── صفحهٔ محصول: انتخاب تنوع واقعی ───── */
   function initProductVariants() {
     const root = $('[data-product-detail]'); if (!root) return;
@@ -73,7 +82,7 @@
     wrap.innerHTML = `<label for="variant-select">انتخاب تنوع</label><select id="variant-select">${vs.map((v) => `<option value="${esc(v.sku)}"${v.stock ? '' : ' disabled'}>${esc(v.name)}${v.stock ? '' : ' (ناموجود)'}</option>`).join('')}</select><span class="small muted" id="variant-note" aria-live="polite"></span>`;
     host.prepend(wrap);
     const sel = $('#variant-select', wrap), price = (v) => v.price || p.basePrice || p.price;
-    const apply = () => { const v = vs.find((x) => x.sku === sel.value) || vs[0]; $$('[data-current-price]').forEach((x) => { x.innerHTML = money(price(v)); }); $$('[data-current-sku]').forEach((x) => { x.textContent = v.sku; }); $('#variant-note', wrap).textContent = v.stock ? '' : 'این تنوع فعلاً ناموجود است.'; };
+    const apply = () => { const v = vs.find((x) => x.sku === sel.value) || vs[0]; showVariantGallery(p, v); $$('[data-current-price]').forEach((x) => { x.innerHTML = money(price(v)); }); $$('[data-current-sku]').forEach((x) => { x.textContent = v.sku; }); $('#variant-note', wrap).textContent = v.stock ? '' : 'این تنوع فعلاً ناموجود است.'; };
     const firstOk = vs.find((v) => v.stock); if (firstOk) sel.value = firstOk.sku;
     sel.addEventListener('change', apply); apply();
   }
