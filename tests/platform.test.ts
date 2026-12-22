@@ -5,6 +5,7 @@ import { freshDb } from "./helpers.js";
 import { up } from "../src/db/migrate.js";
 import { renewDue } from "../src/platform/subscriptions.js";
 import { buildServer } from "../src/api/server.js";
+import { toMetadata } from "../web/src/lib/sitemap-contract.js";
 import { seedDev, seedCatalog, SEED_MOBILES as M } from "../src/dev/seed.js";
 
 /** گالری چندتصویری، پیام‌ها، تنظیمات سئو/ظاهر، درون‌ریزی/برون‌بری و اشتراک sandbox: دیتابیس → API (بدون ماک). */
@@ -238,6 +239,49 @@ describe("سئو: خروجی واقعی sitemap و پیکربندی عمومی",
     const cur = (await call("GET", "/api/admin/site-config/seo", { cookie: admin })).json();
     const w = await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: cur.version, value: { ...cur.value, siteName: "نام آزمایشی", titleTemplate: "%title% – %site%", defaultDescription: "توضیح پیش‌فرض آزمایشی" } } }); expect(w.statusCode, w.body).toBe(200);
     const after = (await call("GET", "/api/site/public-config")).json(); expect(after.seo).toMatchObject({ siteName: "نام آزمایشی", titleTemplate: "%title% – %site%" }); expect(after.stored.seo).toBe(true); expect(JSON.stringify(after)).not.toMatch(/secret|token|password/i);
+  });
+});
+
+describe("قرارداد نقشهٔ سایت: یک منبع قواعد، lastmod معتبر، تطبیق XML و نقشهٔ وب", () => {
+  it("noindex/canonical دیگر/فروشندهٔ غیرفعال/نامعتبر/غیرمنتشر خارج؛ نامک فارسی و canonical خود داخل؛ XML و نقشهٔ وب یکسان", async () => {
+    process.env.NEXT_PUBLIC_ALLOW_INDEX = "1";
+    try {
+      const c0 = (await call("GET", "/api/admin/site-config/seo", { cookie: admin })).json(); await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: c0.version, value: { ...c0.value, indexing: "inherit" } } });
+      const faA = await call("POST", "/api/admin/content/articles", { cookie: admin, body: { slug: "راهنمای-خرید-مبل", title: "راهنمای خرید مبل", body: "متن", status: "published" } }); expect(faA.statusCode, faA.body).toBe(201);
+      const noA = await call("POST", "/api/admin/content/articles", { cookie: admin, body: { slug: "post-noindex-x", title: "مقالهٔ بدون ایندکس", body: "متن", status: "published", noindex: true } }); expect(noA.statusCode, noA.body).toBe(201);
+      const cnA = await call("POST", "/api/admin/content/articles", { cookie: admin, body: { slug: "post-canon-x", title: "مقالهٔ canonical دیگر", body: "متن", status: "published", canonical: "/blog/somewhere" } }); expect(cnA.statusCode, cnA.body).toBe(201);
+      const noidx = await mkProduct(arman, "arman"); await db.pool.query("UPDATE catalog_products SET extra = $2 WHERE slug = $1", [noidx.slug, JSON.stringify({ noindex: true })]);
+      const other = await mkProduct(arman, "arman"); await db.pool.query("UPDATE catalog_products SET extra = $2 WHERE slug = $1", [other.slug, JSON.stringify({ canonical: ORIGIN + "/p/somewhere-else" })]);
+      const selfC = await mkProduct(arman, "arman"); await db.pool.query("UPDATE catalog_products SET extra = $2 WHERE slug = $1", [selfC.slug, JSON.stringify({ canonical: `${ORIGIN}/p/${selfC.slug}` })]);
+      const foreign = await mkProduct(arman, "arman"); await db.pool.query("UPDATE catalog_products SET extra = $2 WHERE slug = $1", [foreign.slug, JSON.stringify({ canonical: `https://evil.example/p/${foreign.slug}` })]);
+      const draft = await mkProduct(arman, "arman", { status: "draft" });
+      const past = "2026-03-04 05:06:07.000000"; await db.pool.query("UPDATE catalog_products SET updated_at = $2 WHERE slug = $1", [selfC.slug, past]);
+      await db.pool.query("UPDATE catalog_products SET updated_at = '2999-01-01 00:00:00' WHERE slug = $1", [foreign.slug]); // آینده ⇒ lastmod ندارد
+      const j = (await call("GET", "/api/site/sitemap-entries")).json(); expect(j.open).toBe(true);
+      const paths: string[] = j.entries.map((e: any) => e.path);
+      expect(paths).toContain("/blog/" + encodeURIComponent("راهنمای-خرید-مبل")); expect(paths).not.toContain("/blog/post-noindex-x"); expect(paths).not.toContain("/blog/post-canon-x"); expect(paths).toContain(`/p/${selfC.slug}`);
+      for (const bad of [noidx.slug, other.slug, foreign.slug, draft.slug]) expect(paths, bad).not.toContain(`/p/${bad}`);
+      const lm = (slug: string) => j.entries.find((e: any) => e.path === `/p/${slug}`)?.lastmod;
+      expect(lm(selfC.slug)).toBe("2026-03-04T05:06:07.000Z");
+      const j2 = (await call("GET", "/api/site/sitemap-entries")).json(); expect(j2.entries.find((e: any) => e.path === `/p/${selfC.slug}`).lastmod).toBe(lm(selfC.slug)); // با گذشت زمان درخواست تغییر نمی‌کند
+      // تغییر واقعی محصول ⇒ lastmod جلو می‌رود
+      for (const st of ["archived", "published"]) { const cur = (await call("GET", `/api/panel/products/${selfC.slug}`, { cookie: admin })).json().product; const r = await call("POST", `/api/panel/products/${selfC.slug}/status`, { cookie: admin, body: { status: st, version: cur.version } }); expect(r.statusCode, r.body).toBe(200); }
+      const after = (await call("GET", "/api/site/sitemap-entries")).json().entries.find((e: any) => e.path === `/p/${selfC.slug}`).lastmod; expect(Date.parse(after)).toBeGreaterThan(Date.parse(lm(selfC.slug)));
+      // فروشنده: فعال و دارای محصول پذیرفته‌شده؛ تعلیق ⇒ خارج
+      expect(paths).toContain("/s/arman"); await db.pool.query("UPDATE sellers_sellers SET status = 'suspended' WHERE slug = 'arman'");
+      expect((await call("GET", "/api/site/sitemap-entries")).json().entries.some((e: any) => e.path.startsWith("/p/") || e.path === "/s/arman")).toBe(false); await db.pool.query("UPDATE sellers_sellers SET status = 'active' WHERE slug = 'arman'");
+      // تطبیق: loc های XML = فهرست API = خروجی نقشهٔ وب
+      const ent = (await call("GET", "/api/site/sitemap-entries")).json().entries as { path: string; kind: any; lastmod: string | null }[];
+      const xml = (await call("GET", "/api/seo/sitemap.xml")).body; const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+      const web = toMetadata(ent, (p) => ORIGIN + p).map((u) => u.url);
+      expect(locs).toEqual(ent.map((e) => ORIGIN + e.path)); expect(web).toEqual(locs);
+      expect(new Set(locs).size).toBe(locs.length);
+      for (const m of [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)]) expect(Date.parse(m[1]!)).toBeLessThanOrEqual(Date.now());
+      // بسته‌بودن از پنل ⇒ هر دو خروجی خالی
+      const c1_ = (await call("GET", "/api/admin/site-config/seo", { cookie: admin })).json(); await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: c1_.version, value: { ...c1_.value, indexing: "closed" } } });
+      expect((await call("GET", "/api/site/sitemap-entries")).json()).toEqual({ open: false, entries: [] }); expect((await call("GET", "/api/seo/sitemap.xml")).statusCode).toBe(404);
+      await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: c1_.version + 1, value: { ...c1_.value, indexing: "inherit" } } });
+    } finally { delete process.env.NEXT_PUBLIC_ALLOW_INDEX; }
   });
 });
 

@@ -13,5 +13,5 @@
     "types": ["node"]
   },
   "include": ["src", "scripts", "spikes", "tests", "vitest.config.ts"],
-  "exclude": ["tests/robots.test.ts"]
+  "exclude": ["tests/robots.test.ts", "tests/site-outage.test.ts"]
 }

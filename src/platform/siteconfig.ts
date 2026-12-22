@@ -59,15 +59,52 @@ export async function robotsText(pool: Pool, allowIndex: boolean, origin: string
   return `User-agent: *\nAllow: /\n${[...new Set(base)].map((x) => `Disallow: ${x}`).join("\n")}\nSitemap: ${origin}/sitemap.xml\n`;
 }
 const xe = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]!));
+export type SitemapKind = "home" | "category" | "blog" | "product" | "seller" | "article" | "page";
+export interface SitemapEntry { path: string; kind: SitemapKind; lastmod: string | null }
+/** زمان تغییر معتبر: مقدار تهی، نامعتبر یا آینده ⇒ null (هرگز زمان درخواست/ساخت جایگزین نمی‌شود). */
+export function validLastmod(v: unknown, now = new Date()): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  const d = v instanceof Date ? v : new Date(String(v).includes("T") || String(v).endsWith("Z") ? String(v) : String(v).replace(" ", "T") + "Z");
+  const t = d.getTime(); if (!Number.isFinite(t) || t <= Date.UTC(2000, 0, 1) || t > now.getTime()) return null;
+  return d.toISOString();
+}
+/** canonical تهی یا اشاره‌کننده به همین نشانی ⇒ پذیرفته؛ نشانی دیگر ⇒ ناپذیرفته. */
+export function canonicalIsSelf(canonical: unknown, ownPath: string, origin: string): boolean {
+  if (canonical === null || canonical === undefined || canonical === "") return true;
+  if (typeof canonical !== "string") return false;
+  try {
+    const u = canonical.startsWith("/") ? new URL(canonical, origin) : new URL(canonical);
+    if (u.origin !== new URL(origin).origin) return false;
+    const same = (x: string) => { try { return decodeURIComponent(x).normalize("NFC"); } catch { return x; } };
+    return same(u.pathname.replace(/\/+$/, "") || "/") === same(ownPath);
+  } catch { return false; }
+}
+/** تنها منبع قواعد پذیرش URL در نقشهٔ سایت: XML و نقشهٔ سایت وب هر دو از همین فهرست ساخته می‌شوند. */
+export async function sitemapEntries(pool: Pool, allowIndex: boolean, origin: string): Promise<{ open: boolean; entries: SitemapEntry[] }> {
+  const { value } = await readSeo(pool);
+  if (!allowIndex || value.indexing === "closed") return { open: false, entries: [] };
+  const entries: SitemapEntry[] = [{ path: "/", kind: "home", lastmod: null }, { path: "/category", kind: "category", lastmod: null }, { path: "/blog", kind: "blog", lastmod: null }];
+  const now = new Date();
+  // محصول: منتشرشده، غیرنمونه، فروشندهٔ فعال، دست‌کم یک تنوع فعال، نامک معتبر، بدون noindex و canonical به نشانی دیگر.
+  const prods = (await pool.query<any>("SELECT p.slug, p.extra, p.updated_at, s.id AS sid FROM catalog_products p JOIN sellers_sellers s ON s.id = p.seller_id WHERE p.status = 'published' AND p.is_sample = 0 AND s.status = 'active' AND EXISTS (SELECT 1 FROM catalog_variants v WHERE v.product_id = p.id AND v.status = 'active') ORDER BY p.slug")).rows;
+  const sellerIds = new Set<string>();
+  for (const r of prods) {
+    if (!isSlug(r.slug)) continue;
+    let x: Record<string, unknown> = {}; try { x = JSON.parse(r.extra) as Record<string, unknown>; } catch { /* خالی */ }
+    if (x.noindex === true || !canonicalIsSelf(x.canonical, PATHS.product(r.slug), origin)) continue;
+    sellerIds.add(r.sid);
+    if (value.sitemap.products) entries.push({ path: PATHS.product(r.slug), kind: "product", lastmod: validLastmod(r.updated_at, now) });
+  }
+  // فروشنده: فعال، نامک معتبر و دست‌کم یک محصول پذیرفته‌شده در نقشه
+  if (value.sitemap.products) for (const r of (await pool.query<any>("SELECT id, slug FROM sellers_sellers WHERE status = 'active' ORDER BY slug")).rows) if (sellerIds.has(r.id) && isSlug(r.slug)) entries.push({ path: PATHS.seller(r.slug), kind: "seller", lastmod: null });
+  // مقاله/صفحه: منتشرشده، noindex و canonical دیگر خارج‌اند
+  if (value.sitemap.articles) for (const r of (await pool.query<any>("SELECT slug, canonical, COALESCE(updated_at, published_at) AS lm FROM content_articles WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug) && canonicalIsSelf(r.canonical, PATHS.article(r.slug), origin)) entries.push({ path: PATHS.article(r.slug), kind: "article", lastmod: validLastmod(r.lm, now) });
+  if (value.sitemap.pages) for (const r of (await pool.query<any>("SELECT slug, updated_at AS lm FROM content_pages WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug)) entries.push({ path: PATHS.page(r.slug), kind: "page", lastmod: validLastmod(r.lm, now) });
+  return { open: true, entries };
+}
 export async function sitemapXml(pool: Pool, allowIndex: boolean, origin: string) {
-  const { value } = await readSeo(pool); if (!allowIndex || value.indexing === "closed") return null;
-  const urls: string[] = [];
-  // فقط منتشرشده، غیرنمونه، فروشندهٔ فعال، تنوع فعال، نامک معتبر؛ پیش‌نویس/آرشیو/خصوصی/خراب هرگز.
-  if (value.sitemap.products) for (const r of (await pool.query<any>("SELECT p.slug FROM catalog_products p JOIN sellers_sellers s ON s.id = p.seller_id WHERE p.status = 'published' AND p.is_sample = 0 AND s.status = 'active' AND EXISTS (SELECT 1 FROM catalog_variants v WHERE v.product_id = p.id AND v.status = 'active') ORDER BY p.slug")).rows) if (isSlug(r.slug)) urls.push(PATHS.product(r.slug));
-  // مقاله/صفحه: noindex و canonical به نشانی دیگر خارج‌اند (canonical خالی یا همان نشانی خودش پذیرفته است)
-  if (value.sitemap.articles) for (const r of (await pool.query<any>("SELECT slug, canonical FROM content_articles WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug) && (!r.canonical || r.canonical === PATHS.article(r.slug) || r.canonical === origin + PATHS.article(r.slug))) urls.push(PATHS.article(r.slug));
-  if (value.sitemap.pages) for (const r of (await pool.query<any>("SELECT slug FROM content_pages WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug)) urls.push(PATHS.page(r.slug));
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${xe(origin + u)}</loc></url>`).join("\n")}\n</urlset>\n`;
+  const { open, entries } = await sitemapEntries(pool, allowIndex, origin); if (!open) return null;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.map((e) => `<url><loc>${xe(origin + e.path)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`;
 }
 /** پیکربندی عمومیِ بدون راز برای رندر سمت سرور سایت (سئو + ظاهر + نشانی رسانه‌ها). */
 export async function publicConfig(pool: Pool) {

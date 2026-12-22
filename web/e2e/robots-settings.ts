@@ -25,6 +25,8 @@ else {
   try {
     const base = `http://127.0.0.1:${PORT}`;
     for (let i = 0; i < 60; i++) { try { if ((await fetch(base + "/robots.txt")).ok) break; } catch {} await wait(500); }
+    // محصولات seed «نمونه»اند و عمداً وارد sitemap نمی‌شوند؛ برای سنجش قاعدهٔ /p/ یک محصول منتشرشده را واقعی علامت می‌زنیم
+    await db.pool.query("UPDATE catalog_products SET is_sample = 0 WHERE slug = (SELECT slug FROM (SELECT p.slug FROM catalog_products p JOIN sellers_sellers s ON s.id = p.seller_id WHERE p.status = 'published' AND s.status = 'active' AND EXISTS (SELECT 1 FROM catalog_variants v WHERE v.product_id = p.id AND v.status = 'active') ORDER BY p.slug LIMIT 1) t)");
     const put = (v: object) => db.pool.query("INSERT INTO site_config(ckey, cvalue, version) VALUES ('seo', $1, 1) ON DUPLICATE KEY UPDATE cvalue = VALUES(cvalue), version = version + 1", [JSON.stringify(v)]);
     await put({ disallowPaths: ["/tmp-private"], sitemap: { products: true, articles: true, pages: true } }); await wait(3500);
     const r2 = await (await fetch(base + "/robots.txt")).text(); check("مسیر مسدود افزوده‌شده در robots.txt و Sitemap دارد", /Disallow: \/tmp-private/.test(r2) && /Sitemap:/i.test(r2), r2);

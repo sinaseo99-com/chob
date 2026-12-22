@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
 import { abs, orgLd, websiteLd } from "@/lib/seo";
 import { JsonLd } from "@/components/Bits";
-import { siteConfig, indexable } from "@/lib/site-config";
+import { siteSnapshot, indexable } from "@/lib/site-config";
 import { kitProducts, kitSellers, kitArticles, kitAuthor, type KitProduct, type KitArticle } from "./catalog";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -41,13 +41,16 @@ export { kitProducts, kitSellers, kitArticles };
 
 /** تنظیمات ذخیره‌شدهٔ سئو را روی متای ساخته‌شده اعمال می‌کند: قالب عنوان، نام سایت، توضیح پیش‌فرض، تصویر OG، نوع کارت و بسته‌بودن ایندکس. */
 export async function withSite(m: Metadata, o: { home?: boolean; hasImage?: boolean; explicit?: boolean } = {}): Promise<Metadata> {
-  const c = await siteConfig(); if (!c || !c.stored.seo) return m;
+  const snap = await siteSnapshot(), c = snap.cfg;
+  // تنظیمات در دسترس نیست (و تنظیم معتبر قابل‌اتکایی نداریم) ⇒ پاسخ محدودکننده، نه «ایندکس‌پذیر»
+  if (brand.allowIndex && snap.status === "unavailable") return { ...m, robots: { index: false, follow: false } };
+  if (!c || !c.stored.seo) return m;
   const site = c.seo.siteName || brand.name, abs0 = (m.title as { absolute?: string } | undefined)?.absolute;
   const raw = abs0 ? abs0.replace(new RegExp(`\\s*\\|\\s*${brand.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : "";
   const tpl = (t: string) => c.seo.titleTemplate.replace(/%title%/g, t).replace(/%site%|%siteName%/g, site).replace(/\s+/g, " ").trim();
   const title = raw && !o.explicit ? tpl(raw) : abs0; const desc = o.home && c.seo.defaultDescription ? c.seo.defaultDescription : (m.description || c.seo.defaultDescription || undefined);
   const img = !o.hasImage && c.ogImageUrl ? [{ url: abs(c.ogImageUrl) }] : (m.openGraph?.images as never);
   const og = m.openGraph ? { ...m.openGraph, siteName: site, title: title ?? m.openGraph.title, description: desc ?? m.openGraph.description, images: img } : undefined;
-  const closed = !indexable(c);
+  const closed = !indexable(snap);
   return { ...m, title: title ? { absolute: title } : m.title, description: desc, openGraph: og as Metadata["openGraph"], twitter: m.twitter ? { ...m.twitter, card: c.seo.twitterCard, title: title ?? (m.twitter as { title?: string }).title, images: (img as never) ?? (m.twitter as { images?: never }).images } as Metadata["twitter"] : undefined, ...(closed ? { robots: { index: false, follow: false } } : {}) };
 }

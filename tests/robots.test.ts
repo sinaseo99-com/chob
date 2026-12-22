@@ -4,12 +4,14 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 
 const load = async (flag: string | undefined) => {
   vi.resetModules();
+  // API پیکربندی: تنظیمی ذخیره نشده (stored=false) ⇒ رفتار پیش‌فرض باز؛ قطع API رفتار جدا دارد (tests/site-outage.test.ts)
+  vi.doMock("@/lib/api-server", () => ({ apiFetch: async () => ({ status: 200, json: async () => ({ seo: { siteName: "", titleTemplate: "%title%", defaultDescription: "", twitterCard: "summary_large_image", indexing: "inherit", disallowPaths: [], sitemap: { products: true, articles: true, pages: true } }, appearance: {}, stored: { seo: false, appearance: false }, ogImageUrl: null, logoUrl: null }) }) }));
   if (flag === undefined) vi.stubEnv("NEXT_PUBLIC_ALLOW_INDEX", ""); else vi.stubEnv("NEXT_PUBLIC_ALLOW_INDEX", flag);
   const robots = (await import("@/app/robots")).default;
   const { kitSeo } = await import("@/kit/seo");
   return { robots, kitSeo };
 };
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/api-server"); });
 
 describe("robots.txt", () => {
   it("allowIndex خاموش (پیش‌فرض): همه چیز بسته و بدون sitemap", async () => {
