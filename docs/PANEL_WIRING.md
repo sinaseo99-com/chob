@@ -11,3 +11,7 @@
 | انجام‌نشده | گالری چندتصویری آپلودی محصول (فعلاً فقط نام‌های ثابت `ImageName`)؛ پیام‌های فروشنده؛ صفحه‌های تنظیمات SEO/ظاهر/ماژول/ورود-خروج داده | `src/catalog/service.ts`؛ برچسب `data-unwired` |
 
 اشتراک: زیرساخت (طرح، صورتحساب دوره‌ای، لغو/تمدید) ساخته نشده؛ `PUT /api/admin/settings/subscription_sales_enabled` با `on` پاسخ ۴۰۹ `infrastructure_missing` می‌دهد (آزموده). درصدها/مبلغ‌های کمیسیون، بیعانه و اشتراک «پیشنهادی» می‌مانند تا مالک تأیید کند.
+
+## ماژول‌های پلتفرم (migration 0024) — گالری، پیام، سئو/ظاهر، درون‌ریزی، اشتراک
+فایل UI: `web/public/panels/live-platform.js` (بعد از live-admin.js). مسیرها: گالری روی `*/products/edit?id=`; `/panel/messages`; `/admin/seo/{general,appearance,social,robots,sitemap,bulk}`; `/admin/appearance/customize`; `/panel/import-export` و `/admin/subscriptions` (extra.ts)؛ `/panel/subscription` فقط‌خواندنی قبلی را عوض کرد.
+API: `src/platform/*`. پیام سمت مشتری فقط API دارد (UI فروشگاه نه). تنظیمات ظاهر/سئو هنوز روی کیت ایستای فروشگاه اعمال نمی‌شود. اشتراک فقط sandbox.

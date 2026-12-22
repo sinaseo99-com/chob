@@ -2,11 +2,11 @@
  "total": 199,
  "counts": {
   "tested": 42,
-  "built_unaccepted": 66,
-  "incomplete": 76,
+  "built_unaccepted": 67,
+  "incomplete": 75,
   "external": 15
  },
  "tested_pct": 21.1,
- "tested_plus_built_pct": 54.3,
- "tested_plus_built_plus_external_pct": 61.8
+ "tested_plus_built_pct": 54.8,
+ "tested_plus_built_plus_external_pct": 62.3
 }

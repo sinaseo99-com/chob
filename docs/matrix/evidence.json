@@ -702,10 +702,10 @@
   "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
  },
  "SEO-10": {
-  "category": "tested",
-  "location": "src/content/service.ts (sitemap)",
-  "tests": "content.test «نقشهٔ سایت فقط منتشرشده و ایندکس‌پذیر را دارد»",
-  "defect": ""
+  "category": "built_unaccepted",
+  "location": "src/platform/siteconfig.ts (sitemapXml، robotsText)",
+  "tests": "tests/platform.test.ts (robots/sitemap)",
+  "defect": "lastmod ندارد؛ sitemap.xml/robots.ts استاتیک Next هنوز به این API وصل نشده"
  },
  "SEO-11": {
   "category": "incomplete",
@@ -1170,22 +1170,22 @@
   "defect": ""
  },
  "SUB-01": {
-  "category": "incomplete",
-  "location": "—؛ web/public/panels/live-admin.js (sellerSubscription، فقط‌خواندنی)",
-  "tests": "اشتراک خاموش (پیشنهادی)؛ finance-hardening «اشتراک: فعال‌سازی به‌ظاهر موفق ممنوع تا زیرساخت…»؛ web/e2e/panels.ts (صفحهٔ sandbox؛ فعال‌سازی فروش ۴۰۹)",
-  "defect": "پلن/دوره/امکانات قابل‌تنظیم و صورت‌حساب فروشنده ساخته نشده؛ فقط وضعیت فقط‌خواندنی (معیار پذیرش کامل نیست)"
+  "category": "built_unaccepted",
+  "location": "db/migrations/0024_platform_modules.up.sql؛ src/platform/subscriptions.ts؛ web/public/panels/live-platform.js",
+  "tests": "tests/platform.test.ts (اشتراک)؛ web/e2e/platform.ts (UI→API→DB→بازخوانی)",
+  "defect": "sandbox است؛ مبلغ/دوره پیشنهادی‌اند و فروش واقعی تا تأیید مالک خاموش؛ پرداخت واقعی صورتحساب نیست"
  },
  "SUB-02": {
   "category": "built_unaccepted",
-  "location": "src/sellers/*",
-  "tests": "applications «اشتراک با زمان شروع/پایان»",
-  "defect": "تمدید خودکار"
+  "location": "src/platform/subscriptions.ts (renewDue)",
+  "tests": "tests/platform.test.ts (تمدید فقط با صورتحساب پرداخت‌شده و یک‌بار؛ اجرای هم‌زمان؛ انقضا)",
+  "defect": "تمدید با پرداخت واقعی آزموده نشده؛ زمان‌بندی خودکار renewDue به cron وصل نشده است"
  },
  "SUB-03": {
-  "category": "built_unaccepted",
-  "location": "src/payments/ledger.ts",
-  "tests": "otp-atomic «تغییر کمیسیون یا اشتراک «own»…»",
-  "defect": "بخشی از معیار پذیرش آزموده یا تکمیل نشده"
+  "category": "tested",
+  "location": "src/platform/subscriptions.ts",
+  "tests": "tests/platform.test.ts (subscription_state و commission_bp بدون تغییر؛ بدون سند مالی)",
+  "defect": ""
  },
  "OPS-09": {
   "category": "built_unaccepted",
