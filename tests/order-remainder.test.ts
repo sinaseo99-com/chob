@@ -96,3 +96,65 @@ describe("رگرسیون ماندهٔ سفارش چندمرسوله (دو مرس
     await setSeller("arman", `deposit_enabled = 0, deposit_bp = NULL, shipping_rial = ${ship0.arman}`); await setSeller("choob", `deposit_enabled = 0, deposit_bp = NULL, shipping_rial = ${ship0.choob}`);
   });
 });
+
+const refundReq = (orderId: string, body: Record<string, unknown>) => call("POST", `/api/admin/orders/${orderId}/refunds`, { cookie: admin, body: { reason: "بازپرداخت آزمون رگرسیون", idempotencyKey: uid(), ...body } });
+/** سفارش تک‌فروشنده (آرام) با ارسال صفر، بیعانهٔ ۳۰٪ و اقلام مشخص */
+async function oneSeller(price: string, qty: number) {
+  await setSeller("arman", "deposit_enabled = 1, deposit_bp = 3000, shipping_rial = 0");
+  const p = await mk("arman", { price }); await put(c2, p.slug, p.sku, qty);
+  const o = (await call("POST", "/api/orders", { cookie: c2, body: { idempotencyKey: uid(), addressId: addr.c2 } })).json().order;
+  return { o, p, g: await groupOf(o.id, "مبلمان آرام") };
+}
+
+describe("بازپرداخت جزئی، لغو بخشی از اقلام و تعهد باقی‌مانده (انواع تعدیل مستقل)", () => {
+  it("۱۰۰۰ ریال سفارش، ۳۰۰ بیعانه، ۱ ریال بازپرداخت جبرانی: مرسولهٔ فعال می‌ماند، مانده ۷۰۰ و ادامهٔ پرداخت ممکن", async () => {
+    const { o, g } = await oneSeller("1000", 1); expect(String(g.total_rial)).toBe("1000");
+    await payOk(c2, o.id, "deposit");
+    expect((await refundReq(o.id, { groupId: g.id, amount: "1" })).statusCode).toBe(201);
+    let od = await getOrder(c2, o.id); const og = od.groups[0];
+    expect(og.refunded).toBe("1"); expect(og.paid).toBe("300"); expect(og.adjusted).toBe("0"); expect(og.commitment).toBe("1000"); expect(og.due).toBe("700");
+    expect(od.due).toBe("700"); expect(od.paymentOptions).toEqual([{ kind: "remaining", amount: "700" }]); expect(od.paymentStatus).toBe("deposit_paid"); expect(od.total).toBe("1000");
+    expect(String((await groupOf(o.id, "مبلمان آرام")).fulfillment_status)).not.toBe("cancelled");
+    await payOk(c2, o.id, "remaining");
+    od = await getOrder(c2, o.id); expect(od.due).toBe("0"); expect(od.paymentStatus).toBe("paid"); expect(od.paid).toBe("1000"); expect(od.refunded).toBe("1"); expect(od.netPaid).toBe("999");
+  });
+  it("لغو کامل همچنان ماندهٔ صفر دارد و تکرار با همان کلید سند و اثر موجودی دوباره نمی‌سازد", async () => {
+    const { o, p, g } = await oneSeller("1000", 2); await payOk(c2, o.id, "deposit");
+    const before = await reservedOf(p.sku);
+    const key = uid(); const r1 = await refundReq(o.id, { groupId: g.id, idempotencyKey: key }); expect(r1.statusCode, JSON.stringify(r1.json())).toBe(201);
+    const od = await getOrder(c2, o.id); expect(od.due).toBe("0"); expect(od.paymentOptions).toEqual([]); expect(od.groups[0].due).toBe("0"); expect(od.total).toBe("2000"); expect(od.groups[0].adjusted).toBe("2000");
+    const after = await reservedOf(p.sku); expect(after).toBe(before - 2);
+    const entries = await cnt("SELECT COUNT(*) n FROM fin_txns WHERE kind = 'refund'");
+    const r2 = await refundReq(o.id, { groupId: g.id, idempotencyKey: key }); expect(r2.statusCode).toBe(200); expect(r2.json().replayed).toBe(true);
+    expect(await cnt("SELECT COUNT(*) n FROM pay_refunds WHERE order_id = $1", [o.id])).toBe(1);
+    expect(await cnt("SELECT COUNT(*) n FROM fin_txns WHERE kind = 'refund'")).toBe(entries); expect(await reservedOf(p.sku)).toBe(after);
+  });
+  it("لغو بخشی از اقلام: موجودی و تعهد همان بخش اصلاح می‌شود (بیعانه‌شده، با بازپرداخت کمتر از تعدیل)", async () => {
+    const { o, p, g } = await oneSeller("500", 2); expect(String(g.total_rial)).toBe("1000");
+    await payOk(c2, o.id, "deposit"); // ۳۰۰
+    const before = await reservedOf(p.sku);
+    const r = await refundReq(o.id, { groupId: g.id, items: [{ sku: p.sku, qty: 1 }], amount: "100" }); expect(r.statusCode, JSON.stringify(r.json())).toBe(201);
+    expect(await reservedOf(p.sku)).toBe(before - 1);
+    const od = await getOrder(c2, o.id); const og = od.groups[0];
+    expect(og.adjusted).toBe("500"); expect(og.commitment).toBe("500"); expect(og.refunded).toBe("100"); expect(od.total).toBe("1000");
+    expect(og.due, "تعهد ۵۰۰ − (پرداخت ۳۰۰ − بازگشت ۱۰۰)").toBe("300"); expect(od.paymentOptions).toEqual([{ kind: "remaining", amount: "300" }]);
+    expect(String((await groupOf(o.id, "مبلمان آرام")).fulfillment_status)).not.toBe("cancelled");
+    const dup = await refundReq(o.id, { groupId: g.id, items: [{ sku: p.sku, qty: 2 }], amount: "1" }); expect(dup.statusCode, "بیش از تعداد باقی‌مانده").toBe(409);
+    await payOk(c2, o.id, "remaining"); const fin = await getOrder(c2, o.id); expect(fin.due).toBe("0"); expect(fin.paymentStatus).toBe("paid"); expect(fin.paid).toBe("600"); expect(fin.netPaid).toBe("500");
+  });
+  it("لغو بخشی از اقلام پس از پرداخت کامل: بازپرداخت معادل، مانده صفر و وضعیت paid", async () => {
+    const { o, p, g } = await oneSeller("500", 2); await payOk(c2, o.id, "full");
+    expect((await refundReq(o.id, { groupId: g.id, items: [{ sku: p.sku, qty: 1 }], amount: "500" })).statusCode).toBe(201);
+    const od = await getOrder(c2, o.id); expect(od.due).toBe("0"); expect(od.paymentStatus).toBe("paid"); expect(od.groups[0].commitment).toBe("500"); expect(od.netPaid).toBe("500"); expect(od.paymentOptions).toEqual([]);
+  });
+  it("بازپرداخت یک فروشنده مرسولهٔ فروشندهٔ دیگر را مختل نمی‌کند", async () => {
+    await setSeller("arman", "deposit_enabled = 1, deposit_bp = 3000, shipping_rial = 0"); await setSeller("choob", "deposit_enabled = 1, deposit_bp = 3000, shipping_rial = 0");
+    const pa = await mk("arman", { price: "1000" }), pc = await mk("choob", { price: "1000" }); await put(c2, pa.slug, pa.sku, 1); await put(c2, pc.slug, pc.sku, 1);
+    const o = (await call("POST", "/api/orders", { cookie: c2, body: { idempotencyKey: uid(), addressId: addr.c2 } })).json().order;
+    const A = await groupOf(o.id, "مبلمان آرام"); await payOk(c2, o.id, "deposit");
+    expect((await refundReq(o.id, { groupId: A.id, amount: "1" })).statusCode).toBe(201);
+    const od = await getOrder(c2, o.id); expect(od.groups.find((x: any) => x.id === A.id).due).toBe("700"); expect(od.due).toBe("1400"); expect(od.paymentOptions).toEqual([{ kind: "remaining", amount: "1400" }]);
+    await payOk(c2, o.id, "remaining"); expect((await getOrder(c2, o.id)).due).toBe("0");
+    await setSeller("arman", "deposit_enabled = 0, deposit_bp = NULL"); await setSeller("choob", "deposit_enabled = 0, deposit_bp = NULL");
+  });
+});

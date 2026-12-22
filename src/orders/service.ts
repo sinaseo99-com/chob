@@ -13,7 +13,7 @@ import { audit, HttpError, type Principal } from "../iam/service.js";
 import * as stock from "../inventory/stock.js";
 import { evaluate, redeem, voidRedemption } from "../promo/service.js";
 import { shipmentOf } from "../fulfillment/service.js";
-import { paymentOptions, groupDue, orderDue } from "../payments/plan.js";
+import { paymentOptions, groupDue, orderDue, commitment } from "../payments/plan.js";
 import { effectiveCommission, effectiveDeposit, platformDefaults, type SellerRow } from "../sellers/terms.js";
 
 export const MAX_QTY = 99;
@@ -129,7 +129,7 @@ const groupDto = (g: any, items: any[], withTerms: boolean, ships?: Map<string, 
   id: g.id, number: g.number, seller: { id: g.seller_id, name: g.seller_name }, subtotal: s(g.subtotal_rial), shipping: s(g.shipping_rial), total: s(g.total_rial),
   discount: s(g.discount_rial), deposit: { enabled: !!g.deposit_enabled, bp: g.deposit_bp, rial: s(g.deposit_rial) },
   ...(withTerms ? { commission: { bp: g.commission_bp, source: g.commission_source, rial: s(g.commission_rial), base: g.commission_base, depositBase: g.deposit_base, basisState: g.basis_state } } : {}),
-  paid: s(g.paid_rial), refunded: s(g.refunded_rial), due: s(groupDue(g)), netPaid: s(BigInt(g.paid_rial) - BigInt(g.refunded_rial)), commissionPaid: s(g.commission_paid_rial), commissionRefunded: s(g.commission_refunded_rial),
+  paid: s(g.paid_rial), refunded: s(g.refunded_rial), due: s(groupDue(g)), adjusted: s(g.adjusted_rial), commitment: s(commitment(g)), netPaid: s(BigInt(g.paid_rial) - BigInt(g.refunded_rial)), commissionPaid: s(g.commission_paid_rial), commissionRefunded: s(g.commission_refunded_rial),
   expectedNet: s(BigInt(g.total_rial) - BigInt(g.commission_rial)),
   sellerNet: s(BigInt(g.paid_rial) - BigInt(g.commission_paid_rial) - (BigInt(g.refunded_rial) - BigInt(g.commission_refunded_rial))), paymentStatus: g.payment_status, fulfillmentStatus: g.fulfillment_status, shippingStatus: g.shipping_status, items: items.filter((i) => i.group_id === g.id).map(itemDto) });
 const orderDto = (x: NonNullable<Awaited<ReturnType<typeof loadOrder>>>, forSeller?: string[]) => {

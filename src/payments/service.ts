@@ -14,7 +14,7 @@ import * as stock from "../inventory/stock.js";
 import { expireStaleOrders } from "../orders/service.js";
 import type { AppConfig } from "../shared/config.js";
 import { gatewayFor } from "./gateway.js";
-import { planFor } from "./plan.js";
+import { commitment, effectivePaid, groupDue, planFor } from "./plan.js";
 import { post, sellerPayable } from "./ledger.js";
 
 const s = (v: unknown) => String(v);
@@ -34,10 +34,11 @@ const cum = (total: bigint, num: bigint, den: bigint) => (den === 0n ? 0n : (tot
 
 const paymentDto = (p: any) => ({ id: p.id, orderId: p.order_id, kind: p.kind, amount: s(p.amount_rial), status: p.status, authority: p.authority, redirectUrl: p.status === "pending" || p.status === "unknown" ? `/pay/sandbox?authority=${p.authority}` : null, late: !!p.late, unapplied: s(p.unapplied_rial), failureCode: p.failure_code, expiresAt: p.expires_at, verifiedAt: p.verified_at });
 
-function groupStatus(g: { total_rial: bigint; paid_rial: bigint; refunded_rial: bigint; deposit_enabled: unknown }) {
-  const total = BigInt(g.total_rial), paid = BigInt(g.paid_rial), ref = BigInt(g.refunded_rial);
+function groupStatus(g: { total_rial: bigint; paid_rial: bigint; refunded_rial: bigint; adjusted_rial?: bigint; reversed_rial?: bigint; deposit_enabled: unknown }) {
+  const paid = BigInt(g.paid_rial), ref = BigInt(g.refunded_rial), need = commitment(g);
   if (paid > 0n && ref === paid) return "refunded";
-  if (paid === total) return "paid";
+  if (need === 0n) return paid > 0n ? "refunded" : "unpaid"; // همهٔ تعهد با لغو/مرجوعی کاسته شده
+  if (effectivePaid(g) >= need) return "paid"; // بازپرداخت جبرانی وضعیت «پرداخت‌شده» را عوض نمی‌کند
   return paid > 0n ? "deposit_paid" : "unpaid";
 }
 function orderStatus(groups: { payment_status: string }[]) {
@@ -48,7 +49,7 @@ function orderStatus(groups: { payment_status: string }[]) {
 }
 
 async function syncStatuses(q: Queryable, orderId: string) {
-  const gs = (await q.query<any>("SELECT id, total_rial, paid_rial, refunded_rial, deposit_enabled FROM orders_groups WHERE order_id = $1 ORDER BY id", [orderId])).rows;
+  const gs = (await q.query<any>("SELECT id, total_rial, paid_rial, refunded_rial, adjusted_rial, reversed_rial, deposit_enabled FROM orders_groups WHERE order_id = $1 ORDER BY id", [orderId])).rows;
   for (const g of gs) await q.query("UPDATE orders_groups SET payment_status = $2 WHERE id = $1", [g.id, groupStatus(g)]);
   const st = orderStatus(gs.map((g: any) => ({ payment_status: groupStatus(g) })));
   const paid = gs.reduce((n: bigint, g: any) => n + BigInt(g.paid_rial), 0n), ref = gs.reduce((n: bigint, g: any) => n + BigInt(g.refunded_rial), 0n);
@@ -117,7 +118,7 @@ async function applySuccess(pool: Pool, paymentId: string, ref: string | undefin
     const lines: Parameters<typeof post>[4] = []; let applied = 0n;
     for (const a of allocs) {
       const g = groups.find((x: any) => x.id === a.group_id)!; const want = BigInt(a.amount_rial);
-      const use = open ? (want < BigInt(g.total_rial) - BigInt(g.paid_rial) ? want : BigInt(g.total_rial) - BigInt(g.paid_rial)) : 0n;
+      const room = groupDue(g); const use = open ? (want < room ? want : room) : 0n; // سقف: تعهد باقی‌مانده پس از تعدیل
       if (use <= 0n) continue;
       const after = BigInt(g.paid_rial) + use;
       const commPart = cum(BigInt(g.commission_rial), after, BigInt(g.total_rial)) - BigInt(g.commission_paid_rial);
@@ -244,7 +245,19 @@ export async function refund(pool: Pool, p: Principal, orderId: string, body: un
         if (kind === "cancel" && reserved) { await stock.release(q, w.item.variant_id, w.qty, { reason: "بازپرداخت " + o.number, ref: o.number, actor: p.userId }); mode = "released"; }
         await q.query("INSERT INTO pay_refund_lines(refund_id, item_id, qty, restocked) VALUES ($1,$2,$3,$4)", [id, w.item.id, w.qty, mode]);
       }
-      await q.query("UPDATE orders_groups SET refunded_rial = $2, commission_refunded_rial = commission_refunded_rial + $3 WHERE id = $1", [g.id, after, cPart]);
+      // اثر مالی مستقل هر نوع: لغو/مرجوعی تعهدِ همان اقلام را کم می‌کند و پرداختِ مربوط را برمی‌گرداند؛ بازپرداخت جبرانی هیچ‌کدام را تغییر نمی‌دهد.
+      // total_rial بازنویسی نمی‌شود؛ تعدیل در adjusted_rial و بازگشت پرداخت در reversed_rial ثبت می‌شود (نگاه کنید به plan.ts).
+      let adjThis = 0n;
+      if (kind === "cancel" || kind === "goods") {
+        const room = BigInt(g.total_rial) - BigInt(g.adjusted_rial);
+        const touched = want.filter((w) => w.qty > 0);
+        const allGone = items.length > 0 && items.every((it: any) => (done.get(it.id) ?? 0) + (touched.find((w) => w.item.id === it.id)?.qty ?? 0) >= it.qty);
+        const lineValue = touched.reduce((n, w) => n + BigInt(w.item.unit_price_rial) * BigInt(w.qty), 0n);
+        adjThis = touched.length === 0 ? 0n : (allGone || (full && reserved)) ? room : (lineValue < room ? lineValue : room);
+      }
+      const revThis = amount < adjThis ? amount : adjThis;
+      await q.query("UPDATE pay_refunds SET adjusted_rial = $2 WHERE id = $1", [id, adjThis]);
+      await q.query("UPDATE orders_groups SET refunded_rial = $2, commission_refunded_rial = commission_refunded_rial + $3, adjusted_rial = adjusted_rial + $4, reversed_rial = reversed_rial + $5 WHERE id = $1", [g.id, after, cPart, adjThis, revThis]);
       await post(q, "refund", id, `بازپرداخت سفارش ${o.number}`, [{ account: "seller_payable", sellerId: g.seller_id, groupId: g.id, debit: sPart }, { account: "platform_commission", groupId: g.id, debit: cPart }, { account: "gateway_funds", credit: amount }]);
       if (full && reserved) await q.query("UPDATE orders_groups SET fulfillment_status = 'cancelled' WHERE id = $1", [g.id]);
       await syncStatuses(q, oid);
