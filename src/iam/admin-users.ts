@@ -11,12 +11,20 @@ export const StatusIn = z.object({ status: z.enum(["active", "blocked"]), reason
 export const RoleIn = z.object({ action: z.enum(["grant", "revoke"]), reason: z.string().trim().min(5).max(300) }).strict();
 
 const activeAdmins = async (q: Queryable, exceptUser?: string) => Number((await q.query<{ n: number }>(`SELECT COUNT(*) AS n FROM iam_user_roles r JOIN iam_users u ON u.id = r.user_id WHERE r.role = 'admin' AND u.status = 'active'${exceptUser ? " AND u.id <> $1" : ""}`, exceptUser ? [exceptUser] : [])).rows[0]!.n);
+/** قفل مشترک دیتابیسی (همهٔ نمونه‌های API): همیشه نخستین قفل تراکنش است تا ترتیب قفل‌ها یکسان بماند (guard ← کاربر هدف).
+ *  پس از گرفتن قفل، مجوز عامل (هنوز مدیرِ فعال؟) دوباره بررسی می‌شود؛ مدیری که هم‌زمان مسدود/تنزل شده دیگر عمل نمی‌کند. */
+const guard = async (q: Queryable, actor: string) => {
+  await q.query("SELECT id FROM iam_admin_guard WHERE id = 1 FOR UPDATE");
+  const ok = (await q.query("SELECT 1 FROM iam_users u JOIN iam_user_roles r ON r.user_id = u.id AND r.role = 'admin' WHERE u.id = $1 AND u.status = 'active'", [actor])).rows[0];
+  if (!ok) throw new HttpError(403, "forbidden", "دسترسی ندارید.");
+};
 const lockUser = async (q: Queryable, id: string) => { const u = (await q.query<any>("SELECT id, status FROM iam_users WHERE id = $1 FOR UPDATE", [id])).rows[0]; if (!u) throw new HttpError(404, "not_found", "کاربر پیدا نشد."); return u; };
 const isAdmin = async (q: Queryable, id: string) => !!(await q.query("SELECT 1 FROM iam_user_roles WHERE user_id = $1 AND role = 'admin'", [id])).rows[0];
 
 export async function setUserStatus(pool: Pool, p: Principal, userId: string, body: unknown, requestId?: string) {
   need(p); const id = Id.safeParse(userId); if (!id.success) throw new HttpError(404, "not_found", "کاربر پیدا نشد."); const b = StatusIn.parse(body);
   return tx(pool, async (q) => {
+    await guard(q, p.userId);
     const u = await lockUser(q, id.data);
     if (u.status === b.status) throw new HttpError(409, "no_change", "وضعیت کاربر همین است.");
     if (b.status === "blocked") {
@@ -33,6 +41,7 @@ export async function setUserStatus(pool: Pool, p: Principal, userId: string, bo
 export async function setAdminRole(pool: Pool, p: Principal, userId: string, body: unknown, requestId?: string) {
   need(p); const id = Id.safeParse(userId); if (!id.success) throw new HttpError(404, "not_found", "کاربر پیدا نشد."); const b = RoleIn.parse(body);
   return tx(pool, async (q) => {
+    await guard(q, p.userId);
     const u = await lockUser(q, id.data); const has = await isAdmin(q, id.data);
     if (b.action === "grant") {
       if (u.status !== "active") throw new HttpError(409, "user_blocked", "به کاربر مسدود نقش داده نمی‌شود.");
