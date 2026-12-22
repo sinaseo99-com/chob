@@ -227,6 +227,31 @@ describe("درون‌ریزی و برون‌بری", () => {
   });
 });
 
+describe("درون‌ریزی/برون‌بری نسخهٔ مدیر: دامنهٔ فروشندهٔ صریح و مجوز", () => {
+  it("فقط مدیر؛ فروشندهٔ ناموجود ۴۰۴؛ دامنه همان فروشنده (SKU فروشندهٔ دیگر خطا)؛ اعمال با نام مدیر ممیزی می‌شود", async () => {
+    const a = await sid("arman"), ch = await sid("choob"); const p = await mkProduct(arman, "arman", { price: "100000000" }), other = await mkProduct(choob, "choob", { price: "100000000" });
+    // مجوز: فروشنده/مشتری/بی‌ورود به مسیر مدیر نمی‌رسند
+    expect((await call("GET", `/api/admin/sellers/${a}/export/variants.csv`, { cookie: arman })).statusCode).toBe(403);
+    expect((await call("GET", `/api/admin/sellers/${a}/export/variants.csv`, { cookie: c1 })).statusCode).toBe(403);
+    expect((await call("GET", `/api/admin/sellers/${a}/export/variants.csv`)).statusCode).toBe(401);
+    expect((await call("GET", `/api/admin/sellers/${randomUUID()}/export/variants.csv`, { cookie: admin })).statusCode).toBe(404);
+    expect((await call("GET", `/api/admin/sellers/not-a-uuid/export/variants.csv`, { cookie: admin })).statusCode).toBe(404);
+    // مدیر فقط از مسیر مدیر (با فروشندهٔ صریح) کار می‌کند؛ مسیر فروشنده برای او همچنان ۴۰۳ است
+    expect((await call("GET", `/api/seller/${a}/export/variants.csv`, { cookie: admin })).statusCode).toBe(403);
+    const exp = await call("GET", `/api/admin/sellers/${a}/export/variants.csv`, { cookie: admin }); expect(exp.statusCode).toBe(200); expect(exp.body).toContain(p.sku); expect(exp.body).not.toContain(other.sku);
+    const csv = ["sku,price_rial,on_hand", `${p.sku},130000000,7`, `${other.sku},1,1`].join("\n");
+    const pv = await call("POST", `/api/admin/sellers/${a}/import/preview`, { cookie: admin, body: { csv } }); expect(pv.statusCode, pv.body).toBe(200);
+    const j = pv.json(); expect(j).toMatchObject({ totalRows: 2, changed: 1, errorCount: 1 }); expect(j.errors[0].line).toBe(3); // SKU فروشندهٔ دیگر در دامنهٔ arman پذیرفته نمی‌شود
+    // job متعلق به فروشندهٔ دیگر را نمی‌توان با sid دیگر اعمال کرد
+    expect((await call("POST", `/api/admin/sellers/${ch}/import/${j.id}/apply`, { cookie: admin, body: { skipInvalid: true } })).statusCode).toBe(404);
+    expect((await call("POST", `/api/admin/sellers/${a}/import/${j.id}/apply`, { cookie: arman, body: { skipInvalid: true } })).statusCode).toBe(403);
+    const ap = await call("POST", `/api/admin/sellers/${a}/import/${j.id}/apply`, { cookie: admin, body: { skipInvalid: true } }); expect(ap.statusCode, ap.body).toBe(200); expect(ap.json().applied).toBe(1);
+    expect(Number((await sql("SELECT on_hand n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [p.sku]))[0].n)).toBe(7);
+    expect(Number((await sql("SELECT on_hand n FROM inventory_stock i JOIN catalog_variants v ON v.id = i.variant_id WHERE v.sku = $1", [other.sku]))[0].n)).toBe(5); // فروشندهٔ دیگر دست‌نخورده
+    const au = await sql("SELECT actor_id FROM ops_audit_log WHERE action LIKE 'import%' ORDER BY id DESC LIMIT 1"); const adminId = (await sql("SELECT id FROM iam_users WHERE mobile = $1", [M.admin]))[0].id; expect(au[0]?.actor_id).toBe(adminId);
+  });
+});
+
 describe("اتمی‌بودن اعمال درون‌ریزی", () => {
   const snap = async (sku: string) => { const r = (await sql("SELECT v.price_rial vp, p.version, i.on_hand, i.reserved, (SELECT COUNT(*) FROM inventory_movements m WHERE m.variant_id = v.id) mv FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id JOIN inventory_stock i ON i.variant_id = v.id WHERE v.sku = $1", [sku]))[0]; return JSON.stringify([String(r.vp), r.version, r.on_hand, r.reserved, Number(r.mv)]); };
   it("رزرو پس از پیش‌نمایش بالا رفته: ردیف کاملاً رد می‌شود و هیچ اثر جزئی (قیمت، نسخه، موجودی، دفتر) نمی‌ماند؛ ردیف سالم هم‌کار اعمال می‌شود", async () => {

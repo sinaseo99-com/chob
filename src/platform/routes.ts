@@ -43,6 +43,15 @@ export function registerPlatformApi(app: FastifyInstance, d: Deps, g: Guards) {
   app.get("/api/seller/:sid/export/variants.csv", async (req, reply) => reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", "attachment; filename=variants.csv").send(await imp.exportCsv(P, g.needUser(req), par(req, "sid"))));
   app.post("/api/seller/:sid/import/preview", { bodyLimit: 512 * 1024 }, async (req) => imp.preview(P, g.needUser(req), par(req, "sid"), req.body, req.id));
   app.post("/api/seller/:sid/import/:job/apply", async (req) => imp.apply(P, g.needUser(req), par(req, "sid"), par(req, "job"), req.body, req.id));
+  // ── درون‌ریزی/برون‌بری نسخهٔ مدیر: دامنه همیشه یک فروشندهٔ صریح و موجود؛ مجوز فقط admin؛ هر اعمال با نام مدیر ممیزی می‌شود ──
+  const asSeller = async (req: FastifyRequest): Promise<Principal> => {
+    const a = g.needAdmin(req), sid = par(req, "sid");
+    if (!z.string().uuid().safeParse(sid).success || !(await P.query("SELECT 1 FROM sellers_sellers WHERE id = $1", [sid])).rows[0]) throw new HttpError(404, "not_found", "فروشنده پیدا نشد.");
+    return { ...a, sellerIds: [sid] }; // فقط همین فروشنده؛ مدیر بدون انتخاب فروشنده هیچ دامنه‌ای ندارد
+  };
+  app.get("/api/admin/sellers/:sid/export/variants.csv", async (req, reply) => reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", "attachment; filename=variants.csv").send(await imp.exportCsv(P, await asSeller(req), par(req, "sid"))));
+  app.post("/api/admin/sellers/:sid/import/preview", { bodyLimit: 512 * 1024 }, async (req) => imp.preview(P, await asSeller(req), par(req, "sid"), req.body, req.id));
+  app.post("/api/admin/sellers/:sid/import/:job/apply", async (req) => imp.apply(P, await asSeller(req), par(req, "sid"), par(req, "job"), req.body, req.id));
   // ── اشتراک (sandbox) ──
   app.get("/api/admin/subscription/plans", async (req) => sub.listPlans(P, g.needAdmin(req)));
   app.post("/api/admin/subscription/plans", async (req, reply) => reply.code(201).send(await sub.createPlan(P, g.needAdmin(req), req.body, req.id)));
