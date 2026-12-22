@@ -22,7 +22,7 @@ export const SETTING_KEYS = {
 export const BUSINESS_KEYS = ["business_legal_name", "business_registration_no", "business_national_id", "business_address", "business_phone"] as const;
 type Key = keyof typeof SETTING_KEYS;
 /** زیرساخت لازم برای فروش اشتراک (طرح/صورتحساب دوره‌ای/لغو/تمدید) هنوز ساخته نشده است؛ تا آن زمان فعال‌سازی «on» رد می‌شود و هیچ‌جا اثری ندارد. */
-export const SUBSCRIPTION_INFRA = { ready: false, missing: ["subscription_plans", "recurring_billing", "renewal_and_cancellation", "subscription_terms"] } as const;
+export const SUBSCRIPTION_INFRA = { ready: false, missing: ["real_invoice_payment", "subscription_terms", "owner_approval"] } as const;
 /** مقدار مؤثرِ فروش اشتراک: همیشه false تا زیرساخت آماده شود، حتی اگر دادهٔ قدیمی «on» داشته باشد. */
 export const subscriptionSalesEnabled = async (_q: Queryable): Promise<boolean> => SUBSCRIPTION_INFRA.ready as boolean;
 /** تنظیم‌هایی که اثر مالی/حقوقی دارند: پیشنهاد هیچ اثری ندارد و فقط تأیید صریح مدیر (confirm) آن را فعال می‌کند. */
