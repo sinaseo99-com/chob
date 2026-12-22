@@ -162,7 +162,7 @@ const uid = () => randomUUID().replace(/-/g, "");
       await open("/admin/users/roles", "[data-live-admin]"); check("صفحهٔ نقش‌ها شمار واقعی را نشان می‌دهد و وصل‌نشده نیست", !(await page.$("[data-unwired]")) && (await text()).includes("مدیر") && (await text()).includes("مشتری")); }
     // ── اشتراک فروشنده: فقط‌خواندنی و sandbox (فروش واقعی غیرفعال)
     { await as("arman"); await open("/panel/subscription", "[data-subscription-sandbox]"); const t = await text();
-      check("صفحهٔ اشتراک وضعیت واقعی را نشان می‌دهد و فروش را غیرفعال اعلام می‌کند", !(await page.$("[data-unwired]")) && t.includes("غیرفعال است") && !!(await page.$("[data-subscription-state]")) && !(await page.$("form")));
+      check("صفحهٔ اشتراک وضعیت واقعی را نشان می‌دهد و فروش را غیرفعال اعلام می‌کند", !(await page.$("[data-unwired]")) && t.includes("خاموش است") && !!(await page.$("[data-subscription-state]")) && !(await page.$("form")));
       const r = await call("admin", "PUT", "/api/admin/settings/subscription_sales_enabled", { expectedVersion: 0, value: "on", confirm: true });
       check("فعال‌سازی فروش اشتراک در API رد می‌شود (infrastructure_missing)", r.status === 409); }
     // ── سرریز افقی صفحه‌های تازه در موبایل (عنصر مقصر چاپ می‌شود)
