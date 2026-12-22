@@ -161,8 +161,11 @@ const uid = () => randomUUID().replace(/-/g, "");
     // ── آمادگی انتشار و صفحه‌های وصل‌نشده
     await section("آمادگی انتشار و صفحه‌های وصل‌نشده", async () => {
     await open("/admin/readiness", "[data-live-admin] table"); { const tt = await text(); check("آمادگی انتشار از سرور: sandbox پرداخت/پیامک و هویت تجاری تنظیم‌نشده", tt.includes("sandbox") && tt.includes("تنظیم‌نشده") && (await page.$$("main input[type=checkbox]")).length === 0, tt.slice(0, 400)); }
-    await page.goto(BASE + "/admin/modules", { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]");
-    check("صفحهٔ وصل‌نشده برچسب «به سرور وصل نیست» دارد", await page.evaluate(() => !!document.querySelector("[data-unwired]")), await page.evaluate(() => (document.querySelector("main")?.innerText ?? "").slice(0, 300) + " route=" + (window as any).PANEL_CONFIG?.route));
+    await page.goto(BASE + "/admin/modules", { waitUntil: "networkidle0" }); await page.waitForSelector("body[data-ready=true]"); await page.waitForSelector("[data-module=catalog]", { timeout: 10000 });
+    check("صفحهٔ وصل‌شده (modules) دیگر برچسب «وصل‌نیست» ندارد", await page.evaluate(() => !document.querySelector("[data-unwired]")));
+    // منطق برچسب هنوز کار می‌کند: همان اسکریپت با مسیر ناشناخته (که وصل نیست) دوباره اجرا می‌شود
+    await page.evaluate(async () => { (window as any).PANEL_CONFIG.route = "admin/zz-unwired"; await new Promise<void>((res, rej) => { const s = document.createElement("script"); s.src = "/panels/live-admin.js?x=" + Date.now(); s.onload = () => res(); s.onerror = () => rej(new Error("load")); document.body.append(s); }); });
+    check("صفحهٔ وصل‌نشده برچسب «به سرور وصل نیست» دارد", await page.waitForSelector("[data-unwired]", { timeout: 8000 }).then(() => true, () => false), await page.evaluate(() => (document.querySelector("main")?.innerText ?? "").slice(0, 300) + " route=" + (window as any).PANEL_CONFIG?.route));
     });
     // ── گزینه‌های خالی فرم‌ها (بدون نویسنده/تصویر/برند/فروشنده/رسانهٔ بلوک) از رابط واقعی
     await section("گزینه‌های خالی فرم‌ها", async () => {
