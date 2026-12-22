@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "e2e": "tsx e2e/run.ts",
     "e2e:robots": "tsx e2e/robots-html.ts",
+    "e2e:robots-settings": "tsx e2e/robots-settings.ts",
     "e2e:sell": "tsx e2e/sell.ts",
     "e2e:embedded": "tsx e2e/embedded.ts",
     "e2e:panels": "tsx e2e/panels.ts",
