@@ -1,1196 +1,1196 @@
 {
- "CAT-01": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/taxonomy.ts؛ src/catalog/routes.ts",
-  "tests": "content.test «CRUD فقط مدیر؛ نامک یکتا؛ حذف مورد در حال استفاده…» (دسته/برچسب)",
-  "defect": "درخت چندسطحی با آزمون عمق/جابه‌جایی و رابط مدیریت کامل"
- },
- "CAT-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کدی برای الگوی ویژگی هر دسته ساخته نشده",
-  "defect": "الگو و اعتبارسنجی ویژگی بر اساس دسته"
- },
- "CAT-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کدی برای فیلد عددی با واحد (ابعاد) فراتر از ابعاد محصول نیست؛ catalog.test فقط اعتبار ابعاد را می‌سنجد",
-  "defect": "واحد و تبدیل واحد"
- },
- "CAT-04": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/service.ts؛ db/migrations/0004",
-  "tests": "catalog.test «تنوع‌ها: افزودن، قیمت اختصاصی، حذف=غیرفعال…»؛ «شکست ساخت به‌صورت اتمی برگشت می‌خورد»",
-  "defect": "انتخاب‌گر تنوع در UI فروشگاه با داده زنده"
- },
- "CAT-05": {
-  "category": "tested",
-  "location": "src/catalog/service.ts",
-  "tests": "catalog.test «SKU در محدودهٔ فروشنده یکتاست»؛ «فیلدهای نامعتبر: …SKU»",
-  "defect": ""
- },
- "CAT-06": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/service.ts؛ src/orders/service.ts",
-  "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا» (چند فروشنده در سبد)؛ صفحهٔ مقایسهٔ پیشنهادها آزموده نشده",
-  "defect": "نمایش و رتبهٔ پیشنهاد چند فروشنده برای یک کالا"
- },
- "CAT-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کد تطبیق محصول یکسان بین فروشندگان وجود ندارد",
-  "defect": "موتور تطبیق + تأیید مدیر"
- },
- "CAT-08": {
-  "category": "built_unaccepted",
-  "location": "db/migrations/0004؛ src/inventory/stock.ts",
-  "tests": "ساختار ست در پایگاه داده؛ آزمون پذیرش ست در catalog.test نیست",
-  "defect": "رابط ساخت ست و آزمون موجودی اجزا"
- },
- "CAT-09": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts (رسانه)؛ src/storage/*",
-  "tests": "content.test «PNG واقعی با تشخیص از محتوا…»؛ storage.test",
-  "defect": "گالری محصول و پیوند به S3 واقعی"
- },
- "CAT-10": {
-  "category": "built_unaccepted",
-  "location": "src/sellers/bulk.ts",
-  "tests": "فقط ماژول بارگذاری دسته‌ای فروشنده؛ آزمون اختصاصی ندارد",
-  "defect": "CSV محصول و آزمون پذیرش"
- },
- "CAT-11": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/service.ts (آمادگی انتشار)",
-  "tests": "catalog.test «انتشار ناقص: ۴۲۲ با فهرست دقیق فیلدها»",
-  "defect": "امتیاز کیفیت محتوا و صف بازبینی"
- },
- "CAT-12": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/service.ts؛ لاگ ممیزی",
-  "tests": "catalog.test «هر تغییر در لاگ ممیزی ثبت می‌شود»؛ «دو ویرایش هم‌زمان با یک نسخه»",
-  "defect": "نمایش تاریخچه و بازگردانی"
- },
- "SEL-01": {
-  "category": "tested",
-  "location": "src/applications/*",
-  "tests": "applications.test «شروع idempotent؛ یک درخواست فعال برای هر کاربر»؛ «ذخیرهٔ گام در دستگاه ۱؛ ادامه از دستگاه ۲»",
-  "defect": ""
- },
- "SEL-02": {
-  "category": "built_unaccepted",
-  "location": "src/applications/*؛ src/sellers/terms.ts",
-  "tests": "applications.test «مدرک: نوع از محتوا…»؛ «پذیرش: hash لازم…»؛ «بازبینی تک‌تک مدارک با دلیل»",
-  "defect": "متن قرارداد حقوقی واقعی (ورودی صاحب کسب‌وکار)"
- },
- "SEL-03": {
-  "category": "tested",
-  "location": "src/sellers/service.ts؛ src/applications/*؛ web/public/panels/live-admin.js (sellerProfile/logo/addresses)",
-  "tests": "catalog.test «فروشنده فقط نام/شهر/ارسال خودش…»؛ applications.test «نشانی‌های جدا، شخص تماس و لوگو»؛ web/e2e/panels.ts (پروفایل، لوگو، نشانی، ایزولاسیون)",
-  "defect": ""
- },
- "SEL-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "نقش کارمند فروشنده ساخته نشده",
-  "defect": "نقش و دسترسی کارمند"
- },
- "SEL-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کنترل دسته/منطقه فروشنده ساخته نشده",
-  "defect": "قواعد مجاز بودن دسته/منطقه"
- },
- "SEL-06": {
-  "category": "built_unaccepted",
-  "location": "src/catalog/service.ts",
-  "tests": "catalog.test «فروشنده می‌سازد (انتشارِ مستقیم → در انتظار)، عم…»",
-  "defect": "رابط صف تأیید مدیر"
- },
- "SEL-07": {
-  "category": "built_unaccepted",
-  "location": "web/public/panels/live.js",
-  "tests": "e2e panels: داشبورد با داده زنده؛ آزمون واحد API ندارد",
-  "defect": "شاخص‌های اشتراک/مالی کامل"
- },
- "SEL-08": {
-  "category": "built_unaccepted",
-  "location": "src/reports/service.ts",
-  "tests": "finance-reports.test «اعداد با دیتابیس برابرند…»",
-  "defect": "شاخص عملکرد پیشرفته"
- },
- "SEL-09": {
-  "category": "built_unaccepted",
-  "location": "src/sellers/admin-ops.ts",
-  "tests": "applications.test «تغییر بانک ⇒ تسویه بسته؛ تغییر هویت ⇒ فروش بسته»",
-  "defect": "تعلیق دستی با تعیین تکلیف سفارش‌ها"
- },
- "SEL-10": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "فروشندهٔ منتخب پیاده‌سازی نشده",
-  "defect": "قاعدهٔ انتخاب"
- },
- "INV-01": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "تنها یک انبار منطقی برای هر تنوع (inv_stock)",
-  "defect": "چندانبار"
- },
- "INV-02": {
-  "category": "tested",
-  "location": "src/inventory/stock.ts",
-  "tests": "catalog.test «onHand/reserved/available جدا هستند»؛ «کاتالوگ عمومی onHand/reserved را بیرون نمی‌دهد»",
-  "defect": ""
- },
- "INV-03": {
-  "category": "built_unaccepted",
-  "location": "src/inventory/stock.ts؛ src/fulfillment/service.ts",
-  "tests": "catalog.test «کاهش موجودی…»؛ fulfillment.test «ارسال فقط پس از پرداخت کامل»",
-  "defect": "دفتر حرکت کامل با گزارش"
- },
- "INV-04": {
-  "category": "tested",
-  "location": "src/inventory/stock.ts؛ db/migrations/0004",
-  "tests": "catalog.test «۳۰ رزرو هم‌زمان یک‌تایی روی ۱۰: دقیقاً ۱۰ موفق»؛ «قیدهای پایگاه داده»؛ orders.test «آخرین واحد موجودی»",
-  "defect": ""
- },
- "INV-05": {
-  "category": "tested",
-  "location": "src/orders/service.ts (expire)",
-  "tests": "orders.test «پس از موعد: وضعیت expired، رزرو آزاد»؛ «رقابت لغو و انقضا (۱۰ دور)»؛ «endpoint cron…»",
-  "defect": ""
- },
- "INV-06": {
-  "category": "built_unaccepted",
-  "location": "db/migrations/0004",
-  "tests": "ساختار ست؛ آزمون موجودی اجزا نیست",
-  "defect": "آزمون پذیرش موجودی اجزا"
- },
- "INV-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "انتقال بین انبارها ساخته نشده",
-  "defect": "INV-01 لازم است"
- },
- "INV-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "انبارگردانی ساخته نشده",
-  "defect": "فرایند شمارش"
- },
- "INV-09": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "هشدار کمبود ساخته نشده",
-  "defect": "آستانه و اعلان"
- },
- "INV-10": {
-  "category": "built_unaccepted",
-  "location": "src/fulfillment/service.ts (restock)",
-  "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent»؛ payments.test «بازپرداخت با اقلام»",
-  "defect": "رابط مرجوعی انبار"
- },
- "CST-01": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (گزینه‌های ساخت)"
- },
- "CST-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (قیمت گزینه)"
- },
- "CST-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (ابعاد آزاد)"
- },
- "CST-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (پیشنهاد نسخه‌دار)"
- },
- "CST-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (ظرفیت تولید)"
- },
- "CST-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (تقویم کاری)"
- },
- "CST-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (تأیید مشخصات)"
- },
- "CST-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
-  "defect": "ساخت کامل (پیشرفت ساخت)"
- },
- "ORD-01": {
-  "category": "tested",
-  "location": "src/orders/service.ts؛ src/orders/routes.ts",
-  "tests": "orders.test «سبد هر مشتری جداست…»؛ «ورود لازم است؛ ورودی اضافه (مثل قیمت از کلاینت) رد…»؛ «تنوع واقعی: قیمت تنوع از سرور»",
-  "defect": ""
- },
- "ORD-02": {
-  "category": "tested",
-  "location": "src/orders/service.ts؛ db/migrations/0006",
-  "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا با حمل جدا»؛ «snapshot»؛ «وضعیت‌ها جدا»",
-  "defect": ""
- },
- "ORD-03": {
-  "category": "tested",
-  "location": "src/orders/service.ts",
-  "tests": "orders.test «کالای آرشیوشده پس از افزودن به سبد: ثبت سفارش ۴۰۹»؛ «نشانی دیگران… ۴۰۰»",
-  "defect": ""
- },
- "ORD-04": {
-  "category": "built_unaccepted",
-  "location": "src/orders/service.ts (snapshot)",
-  "tests": "orders.test «snapshot: تغییر بعدی قیمت…»",
-  "defect": "نسخهٔ سفارش پس از ویرایش"
- },
- "ORD-05": {
-  "category": "built_unaccepted",
-  "location": "src/fulfillment/service.ts",
-  "tests": "fulfillment.test «ارسال فقط پس از پرداخت کامل و آماده‌سازی»",
-  "defect": "تأیید صریح فروشنده با مهلت"
- },
- "ORD-06": {
-  "category": "tested",
-  "location": "src/payments/service.ts؛ src/fulfillment/service.ts",
-  "tests": "payments.test «بازپرداخت با اقلام: بیش از تعداد ممنوع»؛ fulfillment.test «بازپرداخت جزئی مرسولهٔ آماده‌شده»؛ tests/order-remainder.test.ts «لغو بخشی از اقلام» (موجودی و تعهد همان بخش)",
-  "defect": ""
- },
- "ORD-07": {
-  "category": "built_unaccepted",
-  "location": "src/orders/remaining.ts؛ src/fulfillment/service.ts",
-  "tests": "fulfillment.test «ارسال فقط…»؛ finance-hardening «نصب…»",
-  "defect": "تحویل جزئی چندمرحله‌ای با آزمون"
- },
- "ORD-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ثبت سفارش توسط پشتیبان ساخته نشده",
-  "defect": "نقش پشتیبان"
- },
- "ORD-09": {
-  "category": "built_unaccepted",
-  "location": "src/fulfillment/service.ts (note/event)",
-  "tests": "fulfillment.test «یادداشت‌ها فقط‌افزودنی»",
-  "defect": "خط زمانی یکپارچه برای مشتری"
- },
- "ORD-10": {
-  "category": "tested",
-  "location": "src/orders/service.ts",
-  "tests": "orders.test «همان کلید ⇒ همان سفارش»؛ «دوبار کلیک هم‌زمان»؛ finance-hardening «کلید یکسان با payload متفاوت: تعارض صریح»",
-  "defect": ""
- },
- "PAY-01": {
-  "category": "tested",
-  "location": "src/shared/money.ts؛ قیود DB",
-  "tests": "money.test؛ orders.test «پایگاه داده خودش از دست‌کاری مبالغ…»",
-  "defect": ""
- },
- "PAY-02": {
-  "category": "tested",
-  "location": "src/payments/service.ts",
-  "tests": "payments.test «سفارش مختلط: …مبلغ از کلای…» (مبلغ فقط از سرور)؛ «تکرار با همان کلید»",
-  "defect": ""
- },
- "PAY-03": {
-  "category": "external",
-  "location": "src/payments/gateway.ts (sandbox)",
-  "tests": "payments.test «کران امنیتی: sandbox decide…»؛ درگاه واقعی وصل نیست",
-  "defect": "اعتبار و قرارداد درگاه واقعی (متغیرهای محیطی)"
- },
- "PAY-04": {
-  "category": "external",
-  "location": "src/payments/service.ts",
-  "tests": "payments.test «callback هم‌زمان ← فقط یک اثر مالی» (sandbox)",
-  "defect": "وب‌هوک واقعی درگاه"
- },
- "PAY-05": {
-  "category": "tested",
-  "location": "src/payments/service.ts",
-  "tests": "payments.test «نتیجهٔ نامعلوم ← unknown؛ پس از سررسید expired بدون اثر»",
-  "defect": ""
- },
- "PAY-06": {
-  "category": "external",
-  "location": "src/payments/service.ts",
-  "tests": "payments.test «ناموفق ← …امکان تلاش دوباره» (sandbox)",
-  "defect": "استعلام وضعیت از درگاه واقعی"
- },
- "PAY-07": {
-  "category": "external",
-  "location": "src/payments/service.ts",
-  "tests": "payments.test «پرداخت پس از لغو/انقضا: وجه اعمال نمی‌شود، در unapplied» (sandbox)",
-  "defect": "تطبیق با درگاه واقعی"
- },
- "PAY-08": {
-  "category": "tested",
-  "location": "src/payments/service.ts؛ plan.ts؛ src/payments/plan.ts؛ src/orders/remaining.ts",
-  "tests": "payments.test «بیعانه ← باقی‌مانده: کمیسیون تجمعی-نسبی…»؛ tests/order-remainder.test.ts (۱۰۰۰/۳۰۰، چندمرسوله)، tests/policy-terms.test.ts",
-  "defect": ""
- },
- "PAY-09": {
-  "category": "tested",
-  "location": "src/payments/service.ts؛ src/payments/service.ts (refund: adjusted/reversed، مهاجرت 0022)",
-  "tests": "payments.test «بازپرداخت جزئی نسبی»؛ «بازپرداخت کامل مرسولهٔ ارسال‌نشده»؛ finance-hardening «رقابت بازپرداخت و پرداخت تسویه»؛ tests/order-remainder.test.ts «بازپرداخت جزئی…» (۱۰۰۰/۳۰۰/۱، لغو کامل، لغو بخشی، فروشندهٔ دیگر، تکرار)",
-  "defect": ""
- },
- "PAY-10": {
-  "category": "built_unaccepted",
-  "location": "src/payments/reports.ts",
-  "tests": "finance-reports.test «گروه سفارش: due/sellerNet/expectedNet…»",
-  "defect": "رسید قابل چاپ"
- },
- "FIN-01": {
-  "category": "built_unaccepted",
-  "location": "src/payments/ledger.ts؛ src/sellers/terms.ts",
-  "tests": "iam.test «کمیسیون: «صفر اختصاصی» با «استفاده از پیش‌فرض»…»؛ payments.test «کمیسیون تجمعی-نسبی»",
-  "defect": "درصد کمیسیون تصمیم کسب‌وکار (پیشنهادی)"
- },
- "FIN-02": {
-  "category": "tested",
-  "location": "src/promo/service.ts",
-  "tests": "fulfillment.test «کوپن پلتفرم‌محور…»؛ «کوپن فروشنده‌محور…»",
-  "defect": ""
- },
- "FIN-03": {
-  "category": "tested",
-  "location": "src/payments/ledger.ts",
-  "tests": "payments.test «بیعانه ← باقی‌مانده: …مجموع…»؛ finance-reports «پلتفرم متوازن»",
-  "defect": ""
- },
- "FIN-04": {
-  "category": "tested",
-  "location": "src/payments/ledger.ts",
-  "tests": "finance-reports.test «دفتر کل: ادمین همه‌چیز را می‌بیند؛ فروشنده فقط ر…»؛ foundation «لاگ فقط‌افزودنی»",
-  "defect": ""
- },
- "FIN-05": {
-  "category": "built_unaccepted",
-  "location": "src/payments/reports.ts",
-  "tests": "finance-reports.test «جزئیات تسویه»",
-  "defect": "صورت‌حساب چاپی/PDF"
- },
- "FIN-06": {
-  "category": "tested",
-  "location": "src/payments/settlement.ts",
-  "tests": "finance-reports.test «فروشنده held/eligible/settleabl…»؛ finance-hardening «مرجوعی باز، مغایرت… مهلت نگهداشت»",
-  "defect": ""
- },
- "FIN-07": {
-  "category": "external",
-  "location": "src/payments/settlement.ts (dry-run)",
-  "tests": "payments.test «پیش‌نمایش (dry run)…»؛ finance-hardening «دو پرداخت هم‌زمان یک تسویه ⇒ یک سند payout»؛ انتقال بانکی واقعی انجام نمی‌شود",
-  "defect": "اتصال بانکی/تأیید انسانی پرداخت واقعی"
- },
- "FIN-08": {
-  "category": "external",
-  "location": "src/payments/settlement.ts",
-  "tests": "finance-hardening «مجوز تسویه فقط با پیش‌نیاز روشن می‌شود…»",
-  "defect": "نتیجهٔ بانک واقعی"
- },
- "FIN-09": {
-  "category": "built_unaccepted",
-  "location": "src/payments/service.ts",
-  "tests": "finance-hardening «بازپرداخت پس از تأیید و پیش از پرداخت: پرداخت مسد…»",
-  "defect": "برگشت پس از تسویه‌شده"
- },
- "FIN-10": {
-  "category": "built_unaccepted",
-  "location": "src/payments/reports.ts؛ src/reports/service.ts",
-  "tests": "finance-reports.test «خلاصهٔ مالی»",
-  "defect": "گزارش درآمد مستقل با خروجی"
- },
- "SHP-01": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "پوشش مقصد فراتر از شهر فروشنده نیست",
-  "defect": "جدول مناطق"
- },
- "SHP-02": {
-  "category": "built_unaccepted",
-  "location": "src/orders/service.ts (shipping)",
-  "tests": "orders.test «سه فروشنده ⇒ سه مرسوله با حمل جدا»",
-  "defect": "تعرفهٔ حجیم"
- },
- "SHP-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "طبقه/آسانسور ساخته نشده",
-  "defect": "فیلدها و هزینه"
- },
- "SHP-04": {
-  "category": "built_unaccepted",
-  "location": "src/orders/remaining.ts",
-  "tests": "finance-hardening «نصب: ارائه‌نشده رد؛ بدون شرایط آماده نیست؛ استعلام»",
-  "defect": "سایر خدمات تحویل"
- },
- "SHP-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "استعلام حمل ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SHP-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "پنجره تحویل ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SHP-07": {
-  "category": "tested",
-  "location": "src/orders/service.ts",
-  "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا»",
-  "defect": ""
- },
- "SHP-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "سند تحویل به حمل‌کننده ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SHP-09": {
-  "category": "built_unaccepted",
-  "location": "src/fulfillment/service.ts",
-  "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل»",
-  "defect": "اثبات تحویل (کد/عکس)"
- },
- "SHP-10": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "عدم تحویل/نوبت مجدد ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-01": {
-  "category": "tested",
-  "location": "src/fulfillment/service.ts",
-  "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent؛ فروشند…»",
-  "defect": ""
- },
- "RMA-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "علت/مدارک ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "سیاست زمان خرید ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "تعیین مسئولیت ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جمع‌آوری/بررسی ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "تعویض جزئی ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ضمانت/تعمیر ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "RMA-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "بسته‌شدن پرونده ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "CMS-01": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
-  "tests": "content.test «ذخیرهٔ نسخه‌دار؛ عمق >۳ و پیوند خطرناک رد»",
-  "defect": "قالب نوع‌صفحه"
- },
- "CMS-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "قواعد تقدم قالب ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "CMS-03": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
-  "tests": "content.test «بلوک ناشناس/HTML-پیوند خطرناک… رد می‌شود»",
-  "defect": "کتابخانهٔ بلوک گسترده"
- },
- "CMS-04": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
-  "tests": "e2e cms: ویرایش صفحه با داده زنده",
-  "defect": "ویرایشگر چیدمان بصری"
- },
- "CMS-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "تنظیم اندازه نمایش ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "CMS-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "منبع داده بلوک ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "CMS-07": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts",
-  "tests": "content.test (بلوک‌های مجاز؛ ناحیه خرید حفاظت‌شده)",
-  "defect": "اتصال کامل به سبد"
- },
- "CMS-08": {
-  "category": "tested",
-  "location": "src/content/service.ts",
-  "tests": "content.test «فقط مدیر می‌سازد؛ پیش‌نویس عمومی دیده نمی‌شود»",
-  "defect": ""
- },
- "CMS-09": {
-  "category": "tested",
-  "location": "src/content/revisions.ts",
-  "tests": "content.test «هر ذخیره نسخه می‌سازد؛ بازگردانی نسخهٔ جدید «پی…»",
-  "defect": ""
- },
- "CMS-10": {
-  "category": "tested",
-  "location": "src/content/service.ts",
-  "tests": "content.test «زمان‌بندی: بدون تاریخ رد؛ پیش از سررسید منتشر نم…»؛ «تأخیر cron…»",
-  "defect": ""
- },
- "CMS-11": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "هدر/فوتر/منو قابل ویرایش ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "CMS-12": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts؛ src/storage/*",
-  "tests": "content.test «ثبت عمومی؛ اعتبارسنجی؛ سقف ساعتی…»؛ «PNG واقعی»",
-  "defect": "فرم‌ساز"
- },
- "BLG-01": {
-  "category": "tested",
-  "location": "src/content/service.ts",
-  "tests": "content.test «نویسنده: ساخت و نمایش در مقاله»",
-  "defect": ""
- },
- "BLG-02": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts",
-  "tests": "content.test «بلوک ناشناس/HTML… رد می‌شود»",
-  "defect": "ویرایشگر غنی کامل"
- },
- "BLG-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "فهرست مطالب ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BLG-04": {
-  "category": "tested",
-  "location": "src/content/service.ts",
-  "tests": "content.test «زمان‌بندی…»؛ «تأخیر cron: مقالهٔ موعدرسیده با اولین خواندن عمومی…»",
-  "defect": ""
- },
- "BLG-05": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts",
-  "tests": "بلوک محصول مجاز است؛ آزمون اختصاصی نیست",
-  "defect": "نمایش قیمت/موجودی زنده"
- },
- "BLG-06": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts",
-  "tests": "content.test «تغییر نامک مقالهٔ منتشرشده ریدایرکت ۳۰۱ می‌سازد»",
-  "defect": "پیشنهاد پیوند داخلی"
- },
- "BLG-07": {
-  "category": "tested",
-  "location": "src/content/service.ts",
-  "tests": "content.test «نظر در انتظار می‌ماند تا مدیر تأیید کند؛ سقف ساع…»",
-  "defect": ""
- },
- "BLG-08": {
-  "category": "built_unaccepted",
-  "location": "src/content/readiness.ts",
-  "tests": "foundation «مقدار تعیین‌نشده مانع آمادگی انتشار است»",
-  "defect": "کنترل کیفیت متن"
- },
- "SEO-01": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts (فیلدهای متا)",
-  "tests": "content.test (متا در مقاله/صفحه)",
-  "defect": "الگوی متا"
- },
- "SEO-02": {
-  "category": "tested",
-  "location": "src/content/slug.ts؛ service.ts",
-  "tests": "content.test «نامک فارسی ساخته می‌شود…»؛ «تغییر نامک فارسی ریدایرکت می‌سازد»؛ «ریدایرکت اعمال و شمارش می‌شود؛ حلقه…»",
-  "defect": ""
- },
- "SEO-03": {
-  "category": "built_unaccepted",
-  "location": "web/src/app/*",
-  "tests": "canonical در صفحات؛ آزمون واحد ندارد",
-  "defect": "آزمون canonical"
- },
- "SEO-04": {
-  "category": "tested",
-  "location": "src/api/server.ts (robots)",
-  "tests": "robots.test «allowIndex خاموش… noindex,nofollow»؛ «allowIndex=1: index,follow»",
-  "defect": ""
- },
- "SEO-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "سیاست فیلتر ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "ProductGroup ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "Offer معتبر ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "نقد واقعی ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-09": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "Breadcrumb/Article ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-10": {
-  "category": "built_unaccepted",
-  "location": "src/platform/siteconfig.ts (sitemapXml، robotsText)",
-  "tests": "tests/platform.test.ts (robots/sitemap)",
-  "defect": "lastmod ندارد؛ sitemap.xml/robots.ts استاتیک Next هنوز به این API وصل نشده"
- },
- "SEO-11": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "رندر/صفحه‌بندی سئو ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEO-12": {
-  "category": "external",
-  "location": "src/content/service.ts (404 beacon)",
-  "tests": "content.test «بیکن ۴۰۴ می‌شمارد…»",
-  "defect": "Search Console واقعی (اتصال بیرونی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
- },
- "DSN-01": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)؛ components.css/base.css فقط var(--…) می‌خوانند",
-  "tests": "e2e/run.ts: بررسی ایستا «هیچ رنگ خامی (hex/rgb) خارج از tokens.css نیست» روی همهٔ css/tsx اپ",
-  "defect": "رنگ/نام برند نمونه‌اند (تصمیم باز)؛ با تعیین برند فقط tokens.css عوض می‌شود؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-02": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
-  "tests": "e2e: ترتیب تصویر←عنوان←فروشنده←قیمت←تحویل در خانه، دسته و جست‌وجو یکسان (یک جزء مشترک)",
-  "defect": "صفحهٔ فروشنده/پیشنهادهای مشابه در بسته‌های بعد از همین جزء استفاده کنند؛ آزمون را تکرار کنید؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-03": {
-  "category": "incomplete",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
-  "tests": "e2e: بندانگشتی تصویر و alt را عوض می‌کند؛ بزرگ‌نمایی با کیبورد باز/بسته می‌شود؛ همهٔ تصاویر width/height/alt دارند",
-  "defect": "اتصال تصویر به تنوع/کالای درست و «تصویر اندازه‌گذاری» به داده کاتالوگ بسته ۲ وابسته است؛ فعلاً فقط تصویر SVG نمونه؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-04": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
-  "tests": "e2e: تنوع ناموجود غیرفعال با متن «ناموجود»؛ انتخاب = رنگ + نام + ✓ + وضعیت؛ تغییر انتخاب قیمت/وضعیت را عوض می‌کند؛ axe بدون تخلف",
-  "defect": "خواندن تنوع از کاتالوگ در بسته ۲؛ قیمت/موجودی نهایی همچنان از سرور؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-05": {
-  "category": "incomplete",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)، /compare",
-  "tests": "e2e: جدول مقایسه با واحد سانتی‌متر/ماه/تومان، سرایند scope، پیمایش با کیبورد؛ axe بدون تخلف",
-  "defect": "ویژگی‌ها و واحدها باید از قالب ویژگی دسته (بسته ۲) بیایند؛ هزینه نصب/حمل به بسته ۴؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-06": {
-  "category": "built_unaccepted",
-  "location": "web/src/styles/*.css، web/e2e/run.ts",
-  "tests": "e2e: ۹ مسیر × ۵ عرض (۳۶۰، ۳۹۰، ۷۶۸، ۱۰۲۴، ۱۴۴۰) بدون سرریز افقی (scrollWidth و نقطه‌به‌نقطهٔ عناصر). این آزمون سه خطای واقعی (پنل، جست‌وجوی هدر) را پیدا کرد و رفع شد",
-  "defect": "هر صفحهٔ جدید باید به فهرست ROUTES آزمون اضافه شود"
- },
- "DSN-07": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد) (.ltr، bdi)، components/Money.tsx",
-  "tests": "e2e: lang=fa/dir=rtl؛ SKU و تلفن direction=ltr و unicode-bidi=isolate؛ قیمت داخل bdi؛ فونت Vazirmatn بارگذاری می‌شود",
-  "defect": "بازبینی بصری با متن واقعی کاتالوگ در بسته ۲؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-08": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)، Gallery.tsx (dialog بومی)",
-  "tests": "e2e با کیبورد در Chrome: منوی موبایل، کشوی فیلتر، بزرگ‌نمایی گالری و مودال: باز شدن با Enter، نشت‌نکردن فوکوس به صفحه (۱۲ Tab)، بستن با Esc، بازگشت فوکوس به دکمهٔ بازکننده؛ اولین Tab = «رفتن به محتوا»",
-  "defect": "هر مودال/کشوی جدید باید از همین اجزا ساخته و در آزمون اضافه شود؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-09": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)، SampleForm.tsx، app/error.tsx، not-found.tsx",
-  "tests": "e2e: حالت خالی با اقدام، خطا (علت + اقدام + تلاش دوباره)، ۴۰۴، اسکلت بارگذاری، و فرم با خطا مقادیر را نگه می‌دارد و aria-invalid/پیام مرتبط دارد",
-  "defect": "پیام‌های واقعی هر فرم/ماژول با ساخت آن ماژول؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "DSN-10": {
-  "category": "incomplete",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)، Gallery.tsx",
-  "tests": "e2e: همهٔ img ابعاد width/height و alt دارند؛ تصاویر پایین صفحه lazy؛ تصویر اصلی fetchpriority=high",
-  "defect": "«اندازه مناسب» (چندین اندازه/فرمت) به خط‌لولهٔ پردازش تصویر و آداپتر فایل بسته ۲ وابسته است؛ فعلاً SVG سبک نمونه؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "SRC-01": {
-  "category": "built_unaccepted",
-  "location": "web/public/kit/app.js (normal)",
-  "tests": "نرمال‌سازی ی/ک و ارقام در مرورگر؛ آزمون واحد ندارد",
-  "defect": "جستجوی سروری"
- },
- "SRC-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "SRC-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
-  "defect": "موتور جستجو"
- },
- "ACC-01": {
-  "category": "external",
-  "location": "src/iam/*",
-  "tests": "iam.test «کد تصادفی…»؛ otp-atomic.test؛ پیامک sandbox",
-  "defect": "پیامک واقعی"
- },
- "ACC-02": {
-  "category": "tested",
-  "location": "src/iam/routes.ts",
-  "tests": "iam.test «مشتری ۲ با تغییر شناسه نشانی مشتری ۱ را نه می‌بین»",
-  "defect": ""
- },
- "ACC-03": {
-  "category": "built_unaccepted",
-  "location": "src/orders/routes.ts",
-  "tests": "orders.test «مالکیت: سفارش مشتری دیگر ۴۰۴»",
-  "defect": "رابط مشتری"
- },
- "ACC-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "رسید/فاکتور ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ACC-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "علاقه‌مندی/مقایسه سمت سرور ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ACC-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "درخواست خدمات ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ACC-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "نظر خریدار تأییدشده ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ACC-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "حریم خصوصی (حذف/خروجی) ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "MKT-01": {
-  "category": "tested",
-  "location": "src/promo/service.ts",
-  "tests": "fulfillment.test «ساخت: فروشنده فقط برای فروشگاه خودش»؛ «قواعد: …حداقل…»",
-  "defect": ""
- },
- "MKT-02": {
-  "category": "tested",
-  "location": "src/promo/service.ts",
-  "tests": "fulfillment.test «هم‌زمانی: سقف کل = ۱…»؛ «انقضای سفارش، استفادهٔ کوپن را برمی‌گرداند»",
-  "defect": ""
- },
- "MKT-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "تجمیع تخفیف ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "MKT-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کمپین/بنر ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "MKT-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مجموعه محصول ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "MKT-06": {
-  "category": "external",
-  "location": "src/iam/sms.ts (sandbox)",
-  "tests": "otp-atomic «sandbox معتبر است؛ real و ناشناخته راه‌اندازی را متوق…»",
-  "defect": "ارائه‌دهندهٔ پیامک واقعی"
- },
- "MKT-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "پیام بازاریابی ساخته نشده",
-  "defect": "رضایت و ارائه‌دهنده؛ ساخته نشده؛ پذیرش نهایی نیازمند اتصال بیرونی"
- },
- "MKT-08": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "گزارش کمپین ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BI-01": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "رویداد قیف ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BI-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "خرید معتبر برای تحلیل ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BI-03": {
-  "category": "built_unaccepted",
-  "location": "src/reports/service.ts",
-  "tests": "finance-reports «خلاصهٔ مالی»",
-  "defect": "گزارش سود"
- },
- "BI-04": {
-  "category": "built_unaccepted",
-  "location": "src/reports/service.ts",
-  "tests": "finance-reports «فروشنده…»",
-  "defect": "بخشی از معیار پذیرش آزموده یا تکمیل نشده"
- },
- "BI-05": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "کیفیت کاتالوگ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BI-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "جستجوی بی‌نتیجه ثبت نمی‌شود",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "BI-07": {
-  "category": "built_unaccepted",
-  "location": "src/reports/service.ts",
-  "tests": "finance-hardening «بازهٔ نامعتبر رد»",
-  "defect": "تقویم شمسی"
- },
- "BI-08": {
-  "category": "built_unaccepted",
-  "location": "src/reports/admin-lists.ts",
-  "tests": "content «فقط مدیر؛ موبایل ماسک؛ ممیزی صفحه‌بندی»",
-  "defect": "خروجی CSV/تطبیق"
- },
- "SEC-01": {
-  "category": "tested",
-  "location": "src/iam/routes.ts؛ src/catalog/routes.ts",
-  "tests": "iam.test «مشتری ۲ با تغییر شناسه…»؛ «فروشنده ۱ با تغییر شناسهٔ فروشنده در URL…»؛ catalog «فروشنده ۱ با تغییر شناسه/نامک»",
-  "defect": ""
- },
- "SEC-02": {
-  "category": "built_unaccepted",
-  "location": "src/iam/*؛ src/iam/admin-users.ts (مسدودسازی، اعطا/لغو نقش مدیر)",
-  "tests": "iam.test «ماتریس نقش × مسیر»؛ «نقش‌ها… از روی پایگاه داده»؛ tests/admin-users.test.ts، tests/admin-users-concurrency.test.ts (دو نمونهٔ API، هر دو DB)",
-  "defect": "فقط نقش‌های admin/seller/customer؛ مجوزهای جدا برای دیدن/ویرایش/انتشار/استرداد/خروجی ساخته نشده"
- },
- "SEC-03": {
-  "category": "built_unaccepted",
-  "location": "src/iam/*",
-  "tests": "iam.test (نقش مدیر)",
-  "defect": "احراز دومرحله‌ای مدیر"
- },
- "SEC-04": {
-  "category": "external",
-  "location": "src/iam/service.ts",
-  "tests": "otp-atomic.test «۱۲ درخواست هم‌زمان…»؛ «سقف IP…»؛ iam «کد منقضی رد می‌شود»",
-  "defect": "پیامک واقعی (اتصال بیرونی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
- },
- "SEC-05": {
-  "category": "tested",
-  "location": "src/iam/service.ts",
-  "tests": "iam.test «توکن نشست خام در پایگاه داده نیست»؛ «نشست منقضی…»؛ «CSRF…»",
-  "defect": ""
- },
- "SEC-06": {
-  "category": "tested",
-  "location": "src/api/server.ts؛ src/content/service.ts",
-  "tests": "iam.test «ورودی اضافه یا نادرست ۴۰۰»؛ content «HTML-پیوند خطرناک رد»",
-  "defect": ""
- },
- "SEC-07": {
-  "category": "built_unaccepted",
-  "location": "src/applications/validate.ts؛ src/content/service.ts",
-  "tests": "applications.test «SVG/HTML رد»؛ content «PNG واقعی با تشخیص از محتوا»",
-  "defect": "اسکن بدافزار"
- },
- "SEC-08": {
-  "category": "built_unaccepted",
-  "location": "src/shared/config.ts",
-  "tests": "iam.test «کد ثابت در staging/production رد»؛ هیچ راز در مخزن",
-  "defect": "چرخش کلید (راهنمای عملیات)"
- },
- "SEC-09": {
-  "category": "tested",
-  "location": "src/settings/service.ts؛ لاگ ممیزی",
-  "tests": "foundation «تنظیمات و لاگ تغییرات فقط‌افزودنی‌اند»؛ iam «هر تغییر شرایط در لاگ ممیزی»",
-  "defect": ""
- },
- "SEC-10": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "داده عکس منزل ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "OPS-01": {
-  "category": "tested",
-  "location": "src/shared/config.ts",
-  "tests": "foundation «در production آداپتر sandbox و پایگاه محلی رد می‌شود»؛ iam «در staging…»",
-  "defect": ""
- },
- "OPS-02": {
-  "category": "tested",
-  "location": "src/db/migrate.ts؛ db/migrations",
-  "tests": "foundation «اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره»؛ «فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود»",
-  "defect": ""
- },
- "OPS-03": {
-  "category": "built_unaccepted",
-  "location": "docs/RUNBOOK.md",
-  "tests": "روش پشتیبان/بازیابی مستند؛ آزموده روی محیط واقعی نیست",
-  "defect": "اجرای واقعی روی DB اصلی"
- },
- "OPS-04": {
-  "category": "external",
-  "location": "—",
-  "tests": "مانیتورینگ بیرونی وصل نیست",
-  "defect": "سرویس مانیتورینگ"
- },
- "OPS-05": {
-  "category": "built_unaccepted",
-  "location": "src/api/server.ts",
-  "tests": "api.test «سلامت و اتصال پایگاه داده»",
-  "defect": "جمع‌آوری مرکزی خطا"
- },
- "OPS-06": {
-  "category": "built_unaccepted",
-  "location": "src/content/service.ts (کش ۵ ثانیه)",
-  "tests": "e2e cms pollPub",
-  "defect": "بخشی از معیار پذیرش آزموده یا تکمیل نشده"
- },
- "OPS-07": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "آزمون بار اجرا نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "OPS-08": {
-  "category": "built_unaccepted",
-  "location": "docs/RUNBOOK.md",
-  "tests": "مستند شده",
-  "defect": "آموزش تعاملی"
- },
- "INT-01": {
-  "category": "external",
-  "location": "src/payments/gateway.ts؛ src/iam/sms.ts؛ src/storage/adapter.ts",
-  "tests": "storage.test؛ otp-atomic «sandbox معتبر است؛ real…»؛ درگاه real وصل نیست",
-  "defect": "اتصال واقعی (متغیرهای محیطی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
- },
- "INT-02": {
-  "category": "external",
-  "location": "src/payments/routes.ts",
-  "tests": "payments.test «کران امنیتی…»",
-  "defect": "امضای وب‌هوک واقعی"
- },
- "INT-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "صف خطا/تلاش مجدد ساخته نشده",
-  "defect": "ساخته نشده؛ پذیرش نهایی نیازمند اتصال بیرونی"
- },
- "INT-04": {
-  "category": "external",
-  "location": "—",
-  "tests": "اتصال انبار/حسابداری بیرونی نیست",
-  "defect": "پذیرش نهایی نیازمند سرویس بیرونی واقعی (sandbox ساخته/آزموده)"
- },
- "INT-05": {
-  "category": "built_unaccepted",
-  "location": "src/dev/seed.ts؛ src/sellers/bulk.ts",
-  "tests": "catalog «seedCatalog دوباره بی‌اثر است»",
-  "defect": "واردسازی واقعی"
- },
- "INT-06": {
-  "category": "built_unaccepted",
-  "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
-  "tests": "مسیرها مستندند",
-  "defect": "قرارداد OpenAPI؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
- },
- "ADV-01": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ADV-02": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ADV-03": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ADV-04": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "ADV-05": {
-  "category": "external",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ نیازمند ارائه‌دهندهٔ اقساط",
-  "defect": "پذیرش نهایی نیازمند سرویس بیرونی واقعی (sandbox ساخته/آزموده)"
- },
- "ADV-06": {
-  "category": "incomplete",
-  "location": "—",
-  "tests": "مرحلهٔ ۷؛ ساخته نشده",
-  "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
- },
- "SEL-11": {
-  "category": "built_unaccepted",
-  "location": "src/sellers/activation.ts؛ src/payments/plan.ts",
-  "tests": "iam.test «بیعانه: کلید فعال‌سازی مستقل…»؛ payments.test «سفارش مختلط»",
-  "defect": "درصد بیعانه تصمیم کسب‌وکار است (پیشنهادی)"
- },
- "PAY-11": {
-  "category": "tested",
-  "location": "src/payments/plan.ts",
-  "tests": "payments.test «سفارش مختلط: گزینه‌های بیعانه/کامل»",
-  "defect": ""
- },
- "FIN-11": {
-  "category": "tested",
-  "location": "src/sellers/terms.ts",
-  "tests": "iam.test «کمیسیون…»؛ otp-atomic «تغییر کمیسیون یا اشتراک «own»…»؛ applications «بدون تغییر/پیش‌فرض/اختصاصی صفر»",
-  "defect": ""
- },
- "SUB-01": {
-  "category": "built_unaccepted",
-  "location": "db/migrations/0024_platform_modules.up.sql؛ src/platform/subscriptions.ts؛ web/public/panels/live-platform.js",
-  "tests": "tests/platform.test.ts (اشتراک)؛ web/e2e/platform.ts (UI→API→DB→بازخوانی)",
-  "defect": "sandbox است؛ مبلغ/دوره پیشنهادی‌اند و فروش واقعی تا تأیید مالک خاموش؛ پرداخت واقعی صورتحساب نیست"
- },
- "SUB-02": {
-  "category": "built_unaccepted",
-  "location": "src/platform/subscriptions.ts (renewDue)",
-  "tests": "tests/platform.test.ts (تمدید فقط با صورتحساب پرداخت‌شده و یک‌بار؛ اجرای هم‌زمان؛ انقضا)",
-  "defect": "تمدید با پرداخت واقعی آزموده نشده؛ زمان‌بندی خودکار renewDue به cron وصل نشده است"
- },
- "SUB-03": {
-  "category": "tested",
-  "location": "src/platform/subscriptions.ts",
-  "tests": "tests/platform.test.ts (subscription_state و commission_bp بدون تغییر؛ بدون سند مالی)",
-  "defect": ""
- },
- "OPS-09": {
-  "category": "built_unaccepted",
-  "location": "src/fulfillment/service.ts",
-  "tests": "fulfillment.test «یادداشت‌ها فقط‌افزودنی؛ فروشنده فقط مرسولهٔ خو…»",
-  "defect": "تفکیک مسئول"
- }
+  "CAT-01": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/taxonomy.ts؛ src/catalog/routes.ts",
+    "tests": "content.test «CRUD فقط مدیر؛ نامک یکتا؛ حذف مورد در حال استفاده…» (دسته/برچسب)",
+    "defect": "درخت چندسطحی با آزمون عمق/جابه‌جایی و رابط مدیریت کامل"
+  },
+  "CAT-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کدی برای الگوی ویژگی هر دسته ساخته نشده",
+    "defect": "الگو و اعتبارسنجی ویژگی بر اساس دسته"
+  },
+  "CAT-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کدی برای فیلد عددی با واحد (ابعاد) فراتر از ابعاد محصول نیست؛ catalog.test فقط اعتبار ابعاد را می‌سنجد",
+    "defect": "واحد و تبدیل واحد"
+  },
+  "CAT-04": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/service.ts؛ db/migrations/0004",
+    "tests": "catalog.test «تنوع‌ها: افزودن، قیمت اختصاصی، حذف=غیرفعال…»؛ «شکست ساخت به‌صورت اتمی برگشت می‌خورد»",
+    "defect": "انتخاب‌گر تنوع در UI فروشگاه با داده زنده"
+  },
+  "CAT-05": {
+    "category": "tested",
+    "location": "src/catalog/service.ts",
+    "tests": "catalog.test «SKU در محدودهٔ فروشنده یکتاست»؛ «فیلدهای نامعتبر: …SKU»",
+    "defect": ""
+  },
+  "CAT-06": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/service.ts؛ src/orders/service.ts",
+    "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا» (چند فروشنده در سبد)؛ صفحهٔ مقایسهٔ پیشنهادها آزموده نشده",
+    "defect": "نمایش و رتبهٔ پیشنهاد چند فروشنده برای یک کالا"
+  },
+  "CAT-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کد تطبیق محصول یکسان بین فروشندگان وجود ندارد",
+    "defect": "موتور تطبیق + تأیید مدیر"
+  },
+  "CAT-08": {
+    "category": "built_unaccepted",
+    "location": "db/migrations/0004؛ src/inventory/stock.ts",
+    "tests": "ساختار ست در پایگاه داده؛ آزمون پذیرش ست در catalog.test نیست",
+    "defect": "رابط ساخت ست و آزمون موجودی اجزا"
+  },
+  "CAT-09": {
+    "category": "built_unaccepted",
+    "location": "src/platform/gallery.ts؛ src/catalog/service.ts (gallery عمومی)؛ web/public/panels/live-platform.js؛ src/content/service.ts (رسانه)",
+    "tests": "tests/platform.test.ts (گالری: مالکیت/ترتیب/alt)؛ web/e2e/platform.ts (آپلود، ترتیب، حذف و نمایش در صفحهٔ عمومی /p/)؛ content.test؛ storage.test",
+    "defect": "گالری آپلودی تا صفحهٔ عمومی آزموده شد؛ اتصال هر تصویر به «تنوع» و ذخیره‌سازی S3 واقعی انجام نشده (معیار پذیرش «اتصال به تنوع» ناقص)"
+  },
+  "CAT-10": {
+    "category": "built_unaccepted",
+    "location": "src/sellers/bulk.ts",
+    "tests": "فقط ماژول بارگذاری دسته‌ای فروشنده؛ آزمون اختصاصی ندارد",
+    "defect": "CSV محصول و آزمون پذیرش"
+  },
+  "CAT-11": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/service.ts (آمادگی انتشار)",
+    "tests": "catalog.test «انتشار ناقص: ۴۲۲ با فهرست دقیق فیلدها»",
+    "defect": "امتیاز کیفیت محتوا و صف بازبینی"
+  },
+  "CAT-12": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/service.ts؛ لاگ ممیزی",
+    "tests": "catalog.test «هر تغییر در لاگ ممیزی ثبت می‌شود»؛ «دو ویرایش هم‌زمان با یک نسخه»",
+    "defect": "نمایش تاریخچه و بازگردانی"
+  },
+  "SEL-01": {
+    "category": "tested",
+    "location": "src/applications/*",
+    "tests": "applications.test «شروع idempotent؛ یک درخواست فعال برای هر کاربر»؛ «ذخیرهٔ گام در دستگاه ۱؛ ادامه از دستگاه ۲»",
+    "defect": ""
+  },
+  "SEL-02": {
+    "category": "built_unaccepted",
+    "location": "src/applications/*؛ src/sellers/terms.ts",
+    "tests": "applications.test «مدرک: نوع از محتوا…»؛ «پذیرش: hash لازم…»؛ «بازبینی تک‌تک مدارک با دلیل»",
+    "defect": "متن قرارداد حقوقی واقعی (ورودی صاحب کسب‌وکار)"
+  },
+  "SEL-03": {
+    "category": "tested",
+    "location": "src/sellers/service.ts؛ src/applications/*؛ web/public/panels/live-admin.js (sellerProfile/logo/addresses)",
+    "tests": "catalog.test «فروشنده فقط نام/شهر/ارسال خودش…»؛ applications.test «نشانی‌های جدا، شخص تماس و لوگو»؛ web/e2e/panels.ts (پروفایل، لوگو، نشانی، ایزولاسیون)",
+    "defect": ""
+  },
+  "SEL-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "نقش کارمند فروشنده ساخته نشده",
+    "defect": "نقش و دسترسی کارمند"
+  },
+  "SEL-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کنترل دسته/منطقه فروشنده ساخته نشده",
+    "defect": "قواعد مجاز بودن دسته/منطقه"
+  },
+  "SEL-06": {
+    "category": "built_unaccepted",
+    "location": "src/catalog/service.ts",
+    "tests": "catalog.test «فروشنده می‌سازد (انتشارِ مستقیم → در انتظار)، عم…»",
+    "defect": "رابط صف تأیید مدیر"
+  },
+  "SEL-07": {
+    "category": "built_unaccepted",
+    "location": "web/public/panels/live.js",
+    "tests": "e2e panels: داشبورد با داده زنده؛ آزمون واحد API ندارد",
+    "defect": "شاخص‌های اشتراک/مالی کامل"
+  },
+  "SEL-08": {
+    "category": "built_unaccepted",
+    "location": "src/reports/service.ts",
+    "tests": "finance-reports.test «اعداد با دیتابیس برابرند…»",
+    "defect": "شاخص عملکرد پیشرفته"
+  },
+  "SEL-09": {
+    "category": "built_unaccepted",
+    "location": "src/sellers/admin-ops.ts",
+    "tests": "applications.test «تغییر بانک ⇒ تسویه بسته؛ تغییر هویت ⇒ فروش بسته»",
+    "defect": "تعلیق دستی با تعیین تکلیف سفارش‌ها"
+  },
+  "SEL-10": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "فروشندهٔ منتخب پیاده‌سازی نشده",
+    "defect": "قاعدهٔ انتخاب"
+  },
+  "INV-01": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "تنها یک انبار منطقی برای هر تنوع (inv_stock)",
+    "defect": "چندانبار"
+  },
+  "INV-02": {
+    "category": "tested",
+    "location": "src/inventory/stock.ts",
+    "tests": "catalog.test «onHand/reserved/available جدا هستند»؛ «کاتالوگ عمومی onHand/reserved را بیرون نمی‌دهد»",
+    "defect": ""
+  },
+  "INV-03": {
+    "category": "built_unaccepted",
+    "location": "src/inventory/stock.ts؛ src/fulfillment/service.ts",
+    "tests": "catalog.test «کاهش موجودی…»؛ fulfillment.test «ارسال فقط پس از پرداخت کامل»",
+    "defect": "دفتر حرکت کامل با گزارش"
+  },
+  "INV-04": {
+    "category": "tested",
+    "location": "src/inventory/stock.ts؛ db/migrations/0004",
+    "tests": "catalog.test «۳۰ رزرو هم‌زمان یک‌تایی روی ۱۰: دقیقاً ۱۰ موفق»؛ «قیدهای پایگاه داده»؛ orders.test «آخرین واحد موجودی»",
+    "defect": ""
+  },
+  "INV-05": {
+    "category": "tested",
+    "location": "src/orders/service.ts (expire)",
+    "tests": "orders.test «پس از موعد: وضعیت expired، رزرو آزاد»؛ «رقابت لغو و انقضا (۱۰ دور)»؛ «endpoint cron…»",
+    "defect": ""
+  },
+  "INV-06": {
+    "category": "built_unaccepted",
+    "location": "db/migrations/0004",
+    "tests": "ساختار ست؛ آزمون موجودی اجزا نیست",
+    "defect": "آزمون پذیرش موجودی اجزا"
+  },
+  "INV-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "انتقال بین انبارها ساخته نشده",
+    "defect": "INV-01 لازم است"
+  },
+  "INV-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "انبارگردانی ساخته نشده",
+    "defect": "فرایند شمارش"
+  },
+  "INV-09": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "هشدار کمبود ساخته نشده",
+    "defect": "آستانه و اعلان"
+  },
+  "INV-10": {
+    "category": "built_unaccepted",
+    "location": "src/fulfillment/service.ts (restock)",
+    "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent»؛ payments.test «بازپرداخت با اقلام»",
+    "defect": "رابط مرجوعی انبار"
+  },
+  "CST-01": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (گزینه‌های ساخت)"
+  },
+  "CST-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (قیمت گزینه)"
+  },
+  "CST-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (ابعاد آزاد)"
+  },
+  "CST-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (پیشنهاد نسخه‌دار)"
+  },
+  "CST-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (ظرفیت تولید)"
+  },
+  "CST-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (تقویم کاری)"
+  },
+  "CST-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (تأیید مشخصات)"
+  },
+  "CST-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ماژول سفارش ساخت پیاده‌سازی نشده",
+    "defect": "ساخت کامل (پیشرفت ساخت)"
+  },
+  "ORD-01": {
+    "category": "tested",
+    "location": "src/orders/service.ts؛ src/orders/routes.ts",
+    "tests": "orders.test «سبد هر مشتری جداست…»؛ «ورود لازم است؛ ورودی اضافه (مثل قیمت از کلاینت) رد…»؛ «تنوع واقعی: قیمت تنوع از سرور»",
+    "defect": ""
+  },
+  "ORD-02": {
+    "category": "tested",
+    "location": "src/orders/service.ts؛ db/migrations/0006",
+    "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا با حمل جدا»؛ «snapshot»؛ «وضعیت‌ها جدا»",
+    "defect": ""
+  },
+  "ORD-03": {
+    "category": "tested",
+    "location": "src/orders/service.ts",
+    "tests": "orders.test «کالای آرشیوشده پس از افزودن به سبد: ثبت سفارش ۴۰۹»؛ «نشانی دیگران… ۴۰۰»",
+    "defect": ""
+  },
+  "ORD-04": {
+    "category": "built_unaccepted",
+    "location": "src/orders/service.ts (snapshot)",
+    "tests": "orders.test «snapshot: تغییر بعدی قیمت…»",
+    "defect": "نسخهٔ سفارش پس از ویرایش"
+  },
+  "ORD-05": {
+    "category": "built_unaccepted",
+    "location": "src/fulfillment/service.ts",
+    "tests": "fulfillment.test «ارسال فقط پس از پرداخت کامل و آماده‌سازی»",
+    "defect": "تأیید صریح فروشنده با مهلت"
+  },
+  "ORD-06": {
+    "category": "tested",
+    "location": "src/payments/service.ts؛ src/fulfillment/service.ts",
+    "tests": "payments.test «بازپرداخت با اقلام: بیش از تعداد ممنوع»؛ fulfillment.test «بازپرداخت جزئی مرسولهٔ آماده‌شده»؛ tests/order-remainder.test.ts «لغو بخشی از اقلام» (موجودی و تعهد همان بخش)",
+    "defect": ""
+  },
+  "ORD-07": {
+    "category": "built_unaccepted",
+    "location": "src/orders/remaining.ts؛ src/fulfillment/service.ts",
+    "tests": "fulfillment.test «ارسال فقط…»؛ finance-hardening «نصب…»",
+    "defect": "تحویل جزئی چندمرحله‌ای با آزمون"
+  },
+  "ORD-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ثبت سفارش توسط پشتیبان ساخته نشده",
+    "defect": "نقش پشتیبان"
+  },
+  "ORD-09": {
+    "category": "built_unaccepted",
+    "location": "src/fulfillment/service.ts (note/event)",
+    "tests": "fulfillment.test «یادداشت‌ها فقط‌افزودنی»",
+    "defect": "خط زمانی یکپارچه برای مشتری"
+  },
+  "ORD-10": {
+    "category": "tested",
+    "location": "src/orders/service.ts",
+    "tests": "orders.test «همان کلید ⇒ همان سفارش»؛ «دوبار کلیک هم‌زمان»؛ finance-hardening «کلید یکسان با payload متفاوت: تعارض صریح»",
+    "defect": ""
+  },
+  "PAY-01": {
+    "category": "tested",
+    "location": "src/shared/money.ts؛ قیود DB",
+    "tests": "money.test؛ orders.test «پایگاه داده خودش از دست‌کاری مبالغ…»",
+    "defect": ""
+  },
+  "PAY-02": {
+    "category": "tested",
+    "location": "src/payments/service.ts",
+    "tests": "payments.test «سفارش مختلط: …مبلغ از کلای…» (مبلغ فقط از سرور)؛ «تکرار با همان کلید»",
+    "defect": ""
+  },
+  "PAY-03": {
+    "category": "external",
+    "location": "src/payments/gateway.ts (sandbox)",
+    "tests": "payments.test «کران امنیتی: sandbox decide…»؛ درگاه واقعی وصل نیست",
+    "defect": "اعتبار و قرارداد درگاه واقعی (متغیرهای محیطی)"
+  },
+  "PAY-04": {
+    "category": "external",
+    "location": "src/payments/service.ts",
+    "tests": "payments.test «callback هم‌زمان ← فقط یک اثر مالی» (sandbox)",
+    "defect": "وب‌هوک واقعی درگاه"
+  },
+  "PAY-05": {
+    "category": "tested",
+    "location": "src/payments/service.ts",
+    "tests": "payments.test «نتیجهٔ نامعلوم ← unknown؛ پس از سررسید expired بدون اثر»",
+    "defect": ""
+  },
+  "PAY-06": {
+    "category": "external",
+    "location": "src/payments/service.ts",
+    "tests": "payments.test «ناموفق ← …امکان تلاش دوباره» (sandbox)",
+    "defect": "استعلام وضعیت از درگاه واقعی"
+  },
+  "PAY-07": {
+    "category": "external",
+    "location": "src/payments/service.ts",
+    "tests": "payments.test «پرداخت پس از لغو/انقضا: وجه اعمال نمی‌شود، در unapplied» (sandbox)",
+    "defect": "تطبیق با درگاه واقعی"
+  },
+  "PAY-08": {
+    "category": "tested",
+    "location": "src/payments/service.ts؛ plan.ts؛ src/payments/plan.ts؛ src/orders/remaining.ts",
+    "tests": "payments.test «بیعانه ← باقی‌مانده: کمیسیون تجمعی-نسبی…»؛ tests/order-remainder.test.ts (۱۰۰۰/۳۰۰، چندمرسوله)، tests/policy-terms.test.ts",
+    "defect": ""
+  },
+  "PAY-09": {
+    "category": "tested",
+    "location": "src/payments/service.ts؛ src/payments/service.ts (refund: adjusted/reversed، مهاجرت 0022)",
+    "tests": "payments.test «بازپرداخت جزئی نسبی»؛ «بازپرداخت کامل مرسولهٔ ارسال‌نشده»؛ finance-hardening «رقابت بازپرداخت و پرداخت تسویه»؛ tests/order-remainder.test.ts «بازپرداخت جزئی…» (۱۰۰۰/۳۰۰/۱، لغو کامل، لغو بخشی، فروشندهٔ دیگر، تکرار)",
+    "defect": ""
+  },
+  "PAY-10": {
+    "category": "built_unaccepted",
+    "location": "src/payments/reports.ts",
+    "tests": "finance-reports.test «گروه سفارش: due/sellerNet/expectedNet…»",
+    "defect": "رسید قابل چاپ"
+  },
+  "FIN-01": {
+    "category": "built_unaccepted",
+    "location": "src/payments/ledger.ts؛ src/sellers/terms.ts",
+    "tests": "iam.test «کمیسیون: «صفر اختصاصی» با «استفاده از پیش‌فرض»…»؛ payments.test «کمیسیون تجمعی-نسبی»",
+    "defect": "درصد کمیسیون تصمیم کسب‌وکار (پیشنهادی)"
+  },
+  "FIN-02": {
+    "category": "tested",
+    "location": "src/promo/service.ts",
+    "tests": "fulfillment.test «کوپن پلتفرم‌محور…»؛ «کوپن فروشنده‌محور…»",
+    "defect": ""
+  },
+  "FIN-03": {
+    "category": "tested",
+    "location": "src/payments/ledger.ts",
+    "tests": "payments.test «بیعانه ← باقی‌مانده: …مجموع…»؛ finance-reports «پلتفرم متوازن»",
+    "defect": ""
+  },
+  "FIN-04": {
+    "category": "tested",
+    "location": "src/payments/ledger.ts",
+    "tests": "finance-reports.test «دفتر کل: ادمین همه‌چیز را می‌بیند؛ فروشنده فقط ر…»؛ foundation «لاگ فقط‌افزودنی»",
+    "defect": ""
+  },
+  "FIN-05": {
+    "category": "built_unaccepted",
+    "location": "src/payments/reports.ts",
+    "tests": "finance-reports.test «جزئیات تسویه»",
+    "defect": "صورت‌حساب چاپی/PDF"
+  },
+  "FIN-06": {
+    "category": "tested",
+    "location": "src/payments/settlement.ts",
+    "tests": "finance-reports.test «فروشنده held/eligible/settleabl…»؛ finance-hardening «مرجوعی باز، مغایرت… مهلت نگهداشت»",
+    "defect": ""
+  },
+  "FIN-07": {
+    "category": "external",
+    "location": "src/payments/settlement.ts (dry-run)",
+    "tests": "payments.test «پیش‌نمایش (dry run)…»؛ finance-hardening «دو پرداخت هم‌زمان یک تسویه ⇒ یک سند payout»؛ انتقال بانکی واقعی انجام نمی‌شود",
+    "defect": "اتصال بانکی/تأیید انسانی پرداخت واقعی"
+  },
+  "FIN-08": {
+    "category": "external",
+    "location": "src/payments/settlement.ts",
+    "tests": "finance-hardening «مجوز تسویه فقط با پیش‌نیاز روشن می‌شود…»",
+    "defect": "نتیجهٔ بانک واقعی"
+  },
+  "FIN-09": {
+    "category": "built_unaccepted",
+    "location": "src/payments/service.ts",
+    "tests": "finance-hardening «بازپرداخت پس از تأیید و پیش از پرداخت: پرداخت مسد…»",
+    "defect": "برگشت پس از تسویه‌شده"
+  },
+  "FIN-10": {
+    "category": "built_unaccepted",
+    "location": "src/payments/reports.ts؛ src/reports/service.ts",
+    "tests": "finance-reports.test «خلاصهٔ مالی»",
+    "defect": "گزارش درآمد مستقل با خروجی"
+  },
+  "SHP-01": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "پوشش مقصد فراتر از شهر فروشنده نیست",
+    "defect": "جدول مناطق"
+  },
+  "SHP-02": {
+    "category": "built_unaccepted",
+    "location": "src/orders/service.ts (shipping)",
+    "tests": "orders.test «سه فروشنده ⇒ سه مرسوله با حمل جدا»",
+    "defect": "تعرفهٔ حجیم"
+  },
+  "SHP-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "طبقه/آسانسور ساخته نشده",
+    "defect": "فیلدها و هزینه"
+  },
+  "SHP-04": {
+    "category": "built_unaccepted",
+    "location": "src/orders/remaining.ts",
+    "tests": "finance-hardening «نصب: ارائه‌نشده رد؛ بدون شرایط آماده نیست؛ استعلام»",
+    "defect": "سایر خدمات تحویل"
+  },
+  "SHP-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "استعلام حمل ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SHP-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "پنجره تحویل ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SHP-07": {
+    "category": "tested",
+    "location": "src/orders/service.ts",
+    "tests": "orders.test «سه فروشنده ⇒ سه مرسولهٔ جدا»",
+    "defect": ""
+  },
+  "SHP-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "سند تحویل به حمل‌کننده ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SHP-09": {
+    "category": "built_unaccepted",
+    "location": "src/fulfillment/service.ts",
+    "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل»",
+    "defect": "اثبات تحویل (کد/عکس)"
+  },
+  "SHP-10": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "عدم تحویل/نوبت مجدد ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-01": {
+    "category": "tested",
+    "location": "src/fulfillment/service.ts",
+    "tests": "fulfillment.test «مرجوعی: فقط پس از تحویل؛ سقف تعداد؛ idempotent؛ فروشند…»",
+    "defect": ""
+  },
+  "RMA-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "علت/مدارک ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "سیاست زمان خرید ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "تعیین مسئولیت ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جمع‌آوری/بررسی ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "تعویض جزئی ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ضمانت/تعمیر ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "RMA-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "بسته‌شدن پرونده ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "CMS-01": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+    "tests": "content.test «ذخیرهٔ نسخه‌دار؛ عمق >۳ و پیوند خطرناک رد»",
+    "defect": "قالب نوع‌صفحه"
+  },
+  "CMS-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "قواعد تقدم قالب ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "CMS-03": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+    "tests": "content.test «بلوک ناشناس/HTML-پیوند خطرناک… رد می‌شود»",
+    "defect": "کتابخانهٔ بلوک گسترده"
+  },
+  "CMS-04": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts؛ src/content/routes.ts؛ web/src/panels/*",
+    "tests": "e2e cms: ویرایش صفحه با داده زنده",
+    "defect": "ویرایشگر چیدمان بصری"
+  },
+  "CMS-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "تنظیم اندازه نمایش ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "CMS-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "منبع داده بلوک ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "CMS-07": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts",
+    "tests": "content.test (بلوک‌های مجاز؛ ناحیه خرید حفاظت‌شده)",
+    "defect": "اتصال کامل به سبد"
+  },
+  "CMS-08": {
+    "category": "tested",
+    "location": "src/content/service.ts",
+    "tests": "content.test «فقط مدیر می‌سازد؛ پیش‌نویس عمومی دیده نمی‌شود»",
+    "defect": ""
+  },
+  "CMS-09": {
+    "category": "tested",
+    "location": "src/content/revisions.ts",
+    "tests": "content.test «هر ذخیره نسخه می‌سازد؛ بازگردانی نسخهٔ جدید «پی…»",
+    "defect": ""
+  },
+  "CMS-10": {
+    "category": "tested",
+    "location": "src/content/service.ts",
+    "tests": "content.test «زمان‌بندی: بدون تاریخ رد؛ پیش از سررسید منتشر نم…»؛ «تأخیر cron…»",
+    "defect": ""
+  },
+  "CMS-11": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "هدر/فوتر/منو قابل ویرایش ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "CMS-12": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts؛ src/storage/*",
+    "tests": "content.test «ثبت عمومی؛ اعتبارسنجی؛ سقف ساعتی…»؛ «PNG واقعی»",
+    "defect": "فرم‌ساز"
+  },
+  "BLG-01": {
+    "category": "tested",
+    "location": "src/content/service.ts",
+    "tests": "content.test «نویسنده: ساخت و نمایش در مقاله»",
+    "defect": ""
+  },
+  "BLG-02": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts",
+    "tests": "content.test «بلوک ناشناس/HTML… رد می‌شود»",
+    "defect": "ویرایشگر غنی کامل"
+  },
+  "BLG-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "فهرست مطالب ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BLG-04": {
+    "category": "tested",
+    "location": "src/content/service.ts",
+    "tests": "content.test «زمان‌بندی…»؛ «تأخیر cron: مقالهٔ موعدرسیده با اولین خواندن عمومی…»",
+    "defect": ""
+  },
+  "BLG-05": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts",
+    "tests": "بلوک محصول مجاز است؛ آزمون اختصاصی نیست",
+    "defect": "نمایش قیمت/موجودی زنده"
+  },
+  "BLG-06": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts",
+    "tests": "content.test «تغییر نامک مقالهٔ منتشرشده ریدایرکت ۳۰۱ می‌سازد»",
+    "defect": "پیشنهاد پیوند داخلی"
+  },
+  "BLG-07": {
+    "category": "tested",
+    "location": "src/content/service.ts",
+    "tests": "content.test «نظر در انتظار می‌ماند تا مدیر تأیید کند؛ سقف ساع…»",
+    "defect": ""
+  },
+  "BLG-08": {
+    "category": "built_unaccepted",
+    "location": "src/content/readiness.ts",
+    "tests": "foundation «مقدار تعیین‌نشده مانع آمادگی انتشار است»",
+    "defect": "کنترل کیفیت متن"
+  },
+  "SEO-01": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts (فیلدهای متا)",
+    "tests": "content.test (متا در مقاله/صفحه)",
+    "defect": "الگوی متا"
+  },
+  "SEO-02": {
+    "category": "tested",
+    "location": "src/content/slug.ts؛ service.ts",
+    "tests": "content.test «نامک فارسی ساخته می‌شود…»؛ «تغییر نامک فارسی ریدایرکت می‌سازد»؛ «ریدایرکت اعمال و شمارش می‌شود؛ حلقه…»",
+    "defect": ""
+  },
+  "SEO-03": {
+    "category": "built_unaccepted",
+    "location": "web/src/app/*",
+    "tests": "canonical در صفحات؛ آزمون واحد ندارد",
+    "defect": "آزمون canonical"
+  },
+  "SEO-04": {
+    "category": "tested",
+    "location": "src/api/server.ts (robots)",
+    "tests": "robots.test «allowIndex خاموش… noindex,nofollow»؛ «allowIndex=1: index,follow»",
+    "defect": ""
+  },
+  "SEO-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "سیاست فیلتر ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "ProductGroup ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "Offer معتبر ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "نقد واقعی ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-09": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "Breadcrumb/Article ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-10": {
+    "category": "built_unaccepted",
+    "location": "src/platform/siteconfig.ts (sitemapXml/publicConfig)؛ src/platform/paths.ts؛ web/src/app/{robots,sitemap}.ts؛ web/src/lib/site-config.ts؛ web/src/kit/seo.tsx (withSite)",
+    "tests": "tests/platform.test.ts (sitemap فقط /p/ معتبر؛ فروشندهٔ معلق/پیش‌نویس/نامک خراب خارج)؛ tests/paths-contract.test.ts؛ web/e2e/robots-html.ts (robots/sitemap واقعی با تنظیم ذخیره‌شده و closed)؛ web/e2e/platform.ts (HTML اولیه)",
+    "defect": "lastmod برای محصول ثبت نمی‌شود (فقط مقاله/صفحه)؛ «تغییر واقعی» محصول در sitemap اندازه‌گیری نمی‌شود"
+  },
+  "SEO-11": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "رندر/صفحه‌بندی سئو ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEO-12": {
+    "category": "external",
+    "location": "src/content/service.ts (404 beacon)",
+    "tests": "content.test «بیکن ۴۰۴ می‌شمارد…»",
+    "defect": "Search Console واقعی (اتصال بیرونی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
+  },
+  "DSN-01": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)؛ components.css/base.css فقط var(--…) می‌خوانند",
+    "tests": "e2e/run.ts: بررسی ایستا «هیچ رنگ خامی (hex/rgb) خارج از tokens.css نیست» روی همهٔ css/tsx اپ",
+    "defect": "رنگ/نام برند نمونه‌اند (تصمیم باز)؛ با تعیین برند فقط tokens.css عوض می‌شود؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-02": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
+    "tests": "e2e: ترتیب تصویر←عنوان←فروشنده←قیمت←تحویل در خانه، دسته و جست‌وجو یکسان (یک جزء مشترک)",
+    "defect": "صفحهٔ فروشنده/پیشنهادهای مشابه در بسته‌های بعد از همین جزء استفاده کنند؛ آزمون را تکرار کنید؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-03": {
+    "category": "incomplete",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
+    "tests": "e2e: بندانگشتی تصویر و alt را عوض می‌کند؛ بزرگ‌نمایی با کیبورد باز/بسته می‌شود؛ همهٔ تصاویر width/height/alt دارند",
+    "defect": "اتصال تصویر به تنوع/کالای درست و «تصویر اندازه‌گذاری» به داده کاتالوگ بسته ۲ وابسته است؛ فعلاً فقط تصویر SVG نمونه؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-04": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
+    "tests": "e2e: تنوع ناموجود غیرفعال با متن «ناموجود»؛ انتخاب = رنگ + نام + ✓ + وضعیت؛ تغییر انتخاب قیمت/وضعیت را عوض می‌کند؛ axe بدون تخلف",
+    "defect": "خواندن تنوع از کاتالوگ در بسته ۲؛ قیمت/موجودی نهایی همچنان از سرور؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-05": {
+    "category": "incomplete",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)، /compare",
+    "tests": "e2e: جدول مقایسه با واحد سانتی‌متر/ماه/تومان، سرایند scope، پیمایش با کیبورد؛ axe بدون تخلف",
+    "defect": "ویژگی‌ها و واحدها باید از قالب ویژگی دسته (بسته ۲) بیایند؛ هزینه نصب/حمل به بسته ۴؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-06": {
+    "category": "built_unaccepted",
+    "location": "web/src/styles/*.css، web/e2e/run.ts",
+    "tests": "e2e: ۹ مسیر × ۵ عرض (۳۶۰، ۳۹۰، ۷۶۸، ۱۰۲۴، ۱۴۴۰) بدون سرریز افقی (scrollWidth و نقطه‌به‌نقطهٔ عناصر). این آزمون سه خطای واقعی (پنل، جست‌وجوی هدر) را پیدا کرد و رفع شد",
+    "defect": "هر صفحهٔ جدید باید به فهرست ROUTES آزمون اضافه شود"
+  },
+  "DSN-07": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد) (.ltr، bdi)، components/Money.tsx",
+    "tests": "e2e: lang=fa/dir=rtl؛ SKU و تلفن direction=ltr و unicode-bidi=isolate؛ قیمت داخل bdi؛ فونت Vazirmatn بارگذاری می‌شود",
+    "defect": "بازبینی بصری با متن واقعی کاتالوگ در بسته ۲؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-08": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)، Gallery.tsx (dialog بومی)",
+    "tests": "e2e با کیبورد در Chrome: منوی موبایل، کشوی فیلتر، بزرگ‌نمایی گالری و مودال: باز شدن با Enter، نشت‌نکردن فوکوس به صفحه (۱۲ Tab)، بستن با Esc، بازگشت فوکوس به دکمهٔ بازکننده؛ اولین Tab = «رفتن به محتوا»",
+    "defect": "هر مودال/کشوی جدید باید از همین اجزا ساخته و در آزمون اضافه شود؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-09": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)، SampleForm.tsx، app/error.tsx، not-found.tsx",
+    "tests": "e2e: حالت خالی با اقدام، خطا (علت + اقدام + تلاش دوباره)، ۴۰۴، اسکلت بارگذاری، و فرم با خطا مقادیر را نگه می‌دارد و aria-invalid/پیام مرتبط دارد",
+    "defect": "پیام‌های واقعی هر فرم/ماژول با ساخت آن ماژول؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "DSN-10": {
+    "category": "incomplete",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)، Gallery.tsx",
+    "tests": "e2e: همهٔ img ابعاد width/height و alt دارند؛ تصاویر پایین صفحه lazy؛ تصویر اصلی fetchpriority=high",
+    "defect": "«اندازه مناسب» (چندین اندازه/فرمت) به خط‌لولهٔ پردازش تصویر و آداپتر فایل بسته ۲ وابسته است؛ فعلاً SVG سبک نمونه؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "SRC-01": {
+    "category": "built_unaccepted",
+    "location": "web/public/kit/app.js (normal)",
+    "tests": "نرمال‌سازی ی/ک و ارقام در مرورگر؛ آزمون واحد ندارد",
+    "defect": "جستجوی سروری"
+  },
+  "SRC-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "SRC-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی سروری ساخته نشده؛ فقط جستجوی نمونه سمت مرورگر (web/public/kit/app.js normal)",
+    "defect": "موتور جستجو"
+  },
+  "ACC-01": {
+    "category": "external",
+    "location": "src/iam/*",
+    "tests": "iam.test «کد تصادفی…»؛ otp-atomic.test؛ پیامک sandbox",
+    "defect": "پیامک واقعی"
+  },
+  "ACC-02": {
+    "category": "tested",
+    "location": "src/iam/routes.ts",
+    "tests": "iam.test «مشتری ۲ با تغییر شناسه نشانی مشتری ۱ را نه می‌بین»",
+    "defect": ""
+  },
+  "ACC-03": {
+    "category": "built_unaccepted",
+    "location": "src/orders/routes.ts",
+    "tests": "orders.test «مالکیت: سفارش مشتری دیگر ۴۰۴»",
+    "defect": "رابط مشتری"
+  },
+  "ACC-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "رسید/فاکتور ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ACC-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "علاقه‌مندی/مقایسه سمت سرور ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ACC-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "درخواست خدمات ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ACC-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "نظر خریدار تأییدشده ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ACC-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "حریم خصوصی (حذف/خروجی) ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "MKT-01": {
+    "category": "tested",
+    "location": "src/promo/service.ts",
+    "tests": "fulfillment.test «ساخت: فروشنده فقط برای فروشگاه خودش»؛ «قواعد: …حداقل…»",
+    "defect": ""
+  },
+  "MKT-02": {
+    "category": "tested",
+    "location": "src/promo/service.ts",
+    "tests": "fulfillment.test «هم‌زمانی: سقف کل = ۱…»؛ «انقضای سفارش، استفادهٔ کوپن را برمی‌گرداند»",
+    "defect": ""
+  },
+  "MKT-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "تجمیع تخفیف ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "MKT-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کمپین/بنر ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "MKT-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مجموعه محصول ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "MKT-06": {
+    "category": "external",
+    "location": "src/iam/sms.ts (sandbox)",
+    "tests": "otp-atomic «sandbox معتبر است؛ real و ناشناخته راه‌اندازی را متوق…»",
+    "defect": "ارائه‌دهندهٔ پیامک واقعی"
+  },
+  "MKT-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "پیام بازاریابی ساخته نشده",
+    "defect": "رضایت و ارائه‌دهنده؛ ساخته نشده؛ پذیرش نهایی نیازمند اتصال بیرونی"
+  },
+  "MKT-08": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "گزارش کمپین ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BI-01": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "رویداد قیف ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BI-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "خرید معتبر برای تحلیل ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BI-03": {
+    "category": "built_unaccepted",
+    "location": "src/reports/service.ts",
+    "tests": "finance-reports «خلاصهٔ مالی»",
+    "defect": "گزارش سود"
+  },
+  "BI-04": {
+    "category": "built_unaccepted",
+    "location": "src/reports/service.ts",
+    "tests": "finance-reports «فروشنده…»",
+    "defect": "بخشی از معیار پذیرش آزموده یا تکمیل نشده"
+  },
+  "BI-05": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "کیفیت کاتالوگ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BI-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "جستجوی بی‌نتیجه ثبت نمی‌شود",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "BI-07": {
+    "category": "built_unaccepted",
+    "location": "src/reports/service.ts",
+    "tests": "finance-hardening «بازهٔ نامعتبر رد»",
+    "defect": "تقویم شمسی"
+  },
+  "BI-08": {
+    "category": "built_unaccepted",
+    "location": "src/reports/admin-lists.ts",
+    "tests": "content «فقط مدیر؛ موبایل ماسک؛ ممیزی صفحه‌بندی»",
+    "defect": "خروجی CSV/تطبیق"
+  },
+  "SEC-01": {
+    "category": "tested",
+    "location": "src/iam/routes.ts؛ src/catalog/routes.ts",
+    "tests": "iam.test «مشتری ۲ با تغییر شناسه…»؛ «فروشنده ۱ با تغییر شناسهٔ فروشنده در URL…»؛ catalog «فروشنده ۱ با تغییر شناسه/نامک»",
+    "defect": ""
+  },
+  "SEC-02": {
+    "category": "built_unaccepted",
+    "location": "src/iam/*؛ src/iam/admin-users.ts (مسدودسازی، اعطا/لغو نقش مدیر)",
+    "tests": "iam.test «ماتریس نقش × مسیر»؛ «نقش‌ها… از روی پایگاه داده»؛ tests/admin-users.test.ts، tests/admin-users-concurrency.test.ts (دو نمونهٔ API، هر دو DB)",
+    "defect": "فقط نقش‌های admin/seller/customer؛ مجوزهای جدا برای دیدن/ویرایش/انتشار/استرداد/خروجی ساخته نشده"
+  },
+  "SEC-03": {
+    "category": "built_unaccepted",
+    "location": "src/iam/*",
+    "tests": "iam.test (نقش مدیر)",
+    "defect": "احراز دومرحله‌ای مدیر"
+  },
+  "SEC-04": {
+    "category": "external",
+    "location": "src/iam/service.ts",
+    "tests": "otp-atomic.test «۱۲ درخواست هم‌زمان…»؛ «سقف IP…»؛ iam «کد منقضی رد می‌شود»",
+    "defect": "پیامک واقعی (اتصال بیرونی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
+  },
+  "SEC-05": {
+    "category": "tested",
+    "location": "src/iam/service.ts",
+    "tests": "iam.test «توکن نشست خام در پایگاه داده نیست»؛ «نشست منقضی…»؛ «CSRF…»",
+    "defect": ""
+  },
+  "SEC-06": {
+    "category": "tested",
+    "location": "src/api/server.ts؛ src/content/service.ts",
+    "tests": "iam.test «ورودی اضافه یا نادرست ۴۰۰»؛ content «HTML-پیوند خطرناک رد»",
+    "defect": ""
+  },
+  "SEC-07": {
+    "category": "built_unaccepted",
+    "location": "src/applications/validate.ts؛ src/content/service.ts",
+    "tests": "applications.test «SVG/HTML رد»؛ content «PNG واقعی با تشخیص از محتوا»",
+    "defect": "اسکن بدافزار"
+  },
+  "SEC-08": {
+    "category": "built_unaccepted",
+    "location": "src/shared/config.ts",
+    "tests": "iam.test «کد ثابت در staging/production رد»؛ هیچ راز در مخزن",
+    "defect": "چرخش کلید (راهنمای عملیات)"
+  },
+  "SEC-09": {
+    "category": "tested",
+    "location": "src/settings/service.ts؛ لاگ ممیزی",
+    "tests": "foundation «تنظیمات و لاگ تغییرات فقط‌افزودنی‌اند»؛ iam «هر تغییر شرایط در لاگ ممیزی»",
+    "defect": ""
+  },
+  "SEC-10": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "داده عکس منزل ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "OPS-01": {
+    "category": "tested",
+    "location": "src/shared/config.ts",
+    "tests": "foundation «در production آداپتر sandbox و پایگاه محلی رد می‌شود»؛ iam «در staging…»",
+    "defect": ""
+  },
+  "OPS-02": {
+    "category": "tested",
+    "location": "src/db/migrate.ts؛ db/migrations",
+    "tests": "foundation «اعمال، تکرارِ بی‌اثر، بازگشت و اعمال دوباره»؛ «فایل مهاجرتِ اعمال‌شده که تغییر کند رد می‌شود»",
+    "defect": ""
+  },
+  "OPS-03": {
+    "category": "built_unaccepted",
+    "location": "docs/RUNBOOK.md",
+    "tests": "روش پشتیبان/بازیابی مستند؛ آزموده روی محیط واقعی نیست",
+    "defect": "اجرای واقعی روی DB اصلی"
+  },
+  "OPS-04": {
+    "category": "external",
+    "location": "—",
+    "tests": "مانیتورینگ بیرونی وصل نیست",
+    "defect": "سرویس مانیتورینگ"
+  },
+  "OPS-05": {
+    "category": "built_unaccepted",
+    "location": "src/api/server.ts",
+    "tests": "api.test «سلامت و اتصال پایگاه داده»",
+    "defect": "جمع‌آوری مرکزی خطا"
+  },
+  "OPS-06": {
+    "category": "built_unaccepted",
+    "location": "src/content/service.ts (کش ۵ ثانیه)",
+    "tests": "e2e cms pollPub",
+    "defect": "بخشی از معیار پذیرش آزموده یا تکمیل نشده"
+  },
+  "OPS-07": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "آزمون بار اجرا نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "OPS-08": {
+    "category": "built_unaccepted",
+    "location": "docs/RUNBOOK.md",
+    "tests": "مستند شده",
+    "defect": "آموزش تعاملی"
+  },
+  "INT-01": {
+    "category": "external",
+    "location": "src/payments/gateway.ts؛ src/iam/sms.ts؛ src/storage/adapter.ts",
+    "tests": "storage.test؛ otp-atomic «sandbox معتبر است؛ real…»؛ درگاه real وصل نیست",
+    "defect": "اتصال واقعی (متغیرهای محیطی)؛ پذیرش نهایی نیازمند اتصال/آزمون واقعی بیرونی (در sandbox آزموده شده)"
+  },
+  "INT-02": {
+    "category": "external",
+    "location": "src/payments/routes.ts",
+    "tests": "payments.test «کران امنیتی…»",
+    "defect": "امضای وب‌هوک واقعی"
+  },
+  "INT-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "صف خطا/تلاش مجدد ساخته نشده",
+    "defect": "ساخته نشده؛ پذیرش نهایی نیازمند اتصال بیرونی"
+  },
+  "INT-04": {
+    "category": "external",
+    "location": "—",
+    "tests": "اتصال انبار/حسابداری بیرونی نیست",
+    "defect": "پذیرش نهایی نیازمند سرویس بیرونی واقعی (sandbox ساخته/آزموده)"
+  },
+  "INT-05": {
+    "category": "built_unaccepted",
+    "location": "src/dev/seed.ts؛ src/sellers/bulk.ts",
+    "tests": "catalog «seedCatalog دوباره بی‌اثر است»",
+    "defect": "واردسازی واقعی"
+  },
+  "INT-06": {
+    "category": "built_unaccepted",
+    "location": "(مسیر قدیمی ثبت‌شده حذف شد)",
+    "tests": "مسیرها مستندند",
+    "defect": "قرارداد OpenAPI؛ مسیر پیاده‌سازی در شواهد قبلی وجود ندارد؛ باید با محل واقعی (web/src/kit، web/src/styles) دوباره مستند و آزموده شود"
+  },
+  "ADV-01": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ADV-02": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ADV-03": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ADV-04": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "ADV-05": {
+    "category": "external",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ نیازمند ارائه‌دهندهٔ اقساط",
+    "defect": "پذیرش نهایی نیازمند سرویس بیرونی واقعی (sandbox ساخته/آزموده)"
+  },
+  "ADV-06": {
+    "category": "incomplete",
+    "location": "—",
+    "tests": "مرحلهٔ ۷؛ ساخته نشده",
+    "defect": "پیاده‌سازی معیار پذیرش انجام نشده یا فقط بخشی/فقط‌خواندنی است"
+  },
+  "SEL-11": {
+    "category": "built_unaccepted",
+    "location": "src/sellers/activation.ts؛ src/payments/plan.ts",
+    "tests": "iam.test «بیعانه: کلید فعال‌سازی مستقل…»؛ payments.test «سفارش مختلط»",
+    "defect": "درصد بیعانه تصمیم کسب‌وکار است (پیشنهادی)"
+  },
+  "PAY-11": {
+    "category": "tested",
+    "location": "src/payments/plan.ts",
+    "tests": "payments.test «سفارش مختلط: گزینه‌های بیعانه/کامل»",
+    "defect": ""
+  },
+  "FIN-11": {
+    "category": "tested",
+    "location": "src/sellers/terms.ts",
+    "tests": "iam.test «کمیسیون…»؛ otp-atomic «تغییر کمیسیون یا اشتراک «own»…»؛ applications «بدون تغییر/پیش‌فرض/اختصاصی صفر»",
+    "defect": ""
+  },
+  "SUB-01": {
+    "category": "built_unaccepted",
+    "location": "db/migrations/0024_platform_modules.up.sql؛ src/platform/subscriptions.ts؛ web/public/panels/live-platform.js",
+    "tests": "tests/platform.test.ts (اشتراک)؛ web/e2e/platform.ts (UI→API→DB→بازخوانی)",
+    "defect": "sandbox است؛ مبلغ/دوره پیشنهادی‌اند و فروش واقعی تا تأیید مالک خاموش؛ پرداخت واقعی صورتحساب نیست"
+  },
+  "SUB-02": {
+    "category": "built_unaccepted",
+    "location": "src/platform/subscriptions.ts (renewDue، snapshot قیمت/دوره/شرایط)؛ src/api/server.ts (job محافظت‌شده)",
+    "tests": "tests/platform.test.ts (تمدید فقط با صورتحساب پرداخت‌شده؛ هم‌زمان؛ انقضا؛ اجرای دیرهنگام؛ snapshot؛ job محافظت‌شده)",
+    "defect": "پرداخت صورتحساب فقط sandbox است؛ تمدید با پرداخت واقعی آزموده نشده و شرایط اشتراک هنوز تأیید مالک را ندارد"
+  },
+  "SUB-03": {
+    "category": "tested",
+    "location": "src/platform/subscriptions.ts",
+    "tests": "tests/platform.test.ts (subscription_state و commission_bp بدون تغییر؛ بدون سند مالی)",
+    "defect": ""
+  },
+  "OPS-09": {
+    "category": "built_unaccepted",
+    "location": "src/fulfillment/service.ts",
+    "tests": "fulfillment.test «یادداشت‌ها فقط‌افزودنی؛ فروشنده فقط مرسولهٔ خو…»",
+    "defect": "تفکیک مسئول"
+  }
 }

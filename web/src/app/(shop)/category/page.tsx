@@ -1,4 +1,5 @@
 import { KitPage, kitPublicMeta } from "@/kit/KitPage";
+import { withSite } from "@/kit/seo";
 export const dynamic = "force-dynamic";
-export const metadata = kitPublicMeta("category", "/category");
+export async function generateMetadata() { return withSite(kitPublicMeta("category", "/category")); }
 export default function Page() { return <KitPage name="category" ssr="/category" />; }

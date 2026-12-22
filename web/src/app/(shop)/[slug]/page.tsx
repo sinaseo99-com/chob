@@ -1,7 +1,7 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { KitShell } from "@/kit/KitShell";
-import { kitSeo, KitLd } from "@/kit/seo";
+import { kitSeo, KitLd, withSite } from "@/kit/seo";
 import { abs } from "@/lib/seo";
 import { fetchPage } from "@/lib/content-server";
 import { PageBlocks } from "@/lib/blocks";
@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await fetchPage((await params).slug);
   if (!p) return { title: "صفحه پیدا نشد", robots: { index: false, follow: false } };
   const firstText = (p.blocks.find((b) => b.type === "text")?.body as string | undefined) ?? "";
-  return kitSeo({ title: p.seoTitle || p.title, description: p.seoDescription || firstText.slice(0, 160) || p.title, path: `/${p.slug}`, noindex: p.noindex });
+  return withSite(kitSeo({ title: p.seoTitle || p.title, description: p.seoDescription || firstText.slice(0, 160) || p.title, path: `/${p.slug}`, noindex: p.noindex }), { explicit: !!p.seoTitle });
 }
 /** صفحهٔ بلوکیِ ذخیره‌شده؛ فقط منتشرشده. مسیر نامعلوم 404 واقعی می‌دهد (و بیکن مانیتور ۴۰۴ را فعال می‌کند). */
 export default async function Page({ params }: Props) {

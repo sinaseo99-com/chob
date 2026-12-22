@@ -39,6 +39,7 @@ export function AccountView() {
               <span className="price">{toman(o.total)} <small className="unit">تومان</small></span>
             </div>))}
       </section>
+      <p><a className="btn secondary" href="/account/messages" data-account-messages>پیام‌های من</a></p>
       <button className="btn secondary" data-logout type="button">خروج از حساب</button>
     </div>
   );

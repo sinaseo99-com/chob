@@ -51,7 +51,7 @@ const autoSku = () => `DRAFT-${randomBytes(5).toString("hex").toUpperCase()}`;
 
 export interface VariantDto { id: string; name: string; sku: string; price: string | null; onHand: number; reserved: number; available: number; isDefault: boolean; status: string }
 export interface ProductDto {
-  id: string; uuid: string; title: string; category: string; categoryName: string; seller: string; price: string; basePrice: string; baseOnHand: number; baseReserved: number; baseAvailable: number; onHand: number; reserved: number; available: number; image: string; gallery: string[]; ready: boolean; material: string; color: string; style: string;
+  id: string; uuid: string; title: string; category: string; categoryName: string; seller: string; price: string; basePrice: string; baseOnHand: number; baseReserved: number; baseAvailable: number; onHand: number; reserved: number; available: number; image: string; gallery: string[]; galleryAlts?: string[]; ready: boolean; material: string; color: string; style: string;
   width: number; height: number; depth: number; stock: number; sku: string; status: string; description: string; seoTitle: string; seoDescription: string; seoKeyword: string; version: number; isSample: boolean; variants: VariantDto[]; extra: Record<string, string | boolean>;
 }
 
@@ -67,13 +67,18 @@ async function assemble(q: Queryable, rows: PRow[]): Promise<ProductDto[]> {
   const vs = await q.query<VRow>(`SELECT v.id, v.product_id, v.sku, v.name, v.price_rial, v.is_default, v.status, v.position, i.on_hand, i.reserved FROM catalog_variants v JOIN inventory_stock i ON i.variant_id = v.id WHERE v.product_id IN (${ids.map((_, i) => `$${i + 1}`).join(",")}) ORDER BY v.is_default DESC, v.position, v.id`, ids);
   const by = new Map<string, VariantDto[]>();
   for (const v of vs.rows) (by.get(v.product_id) ?? by.set(v.product_id, []).get(v.product_id)!).push({ id: v.id, name: v.name, sku: v.sku, price: v.price_rial === null ? null : v.price_rial.toString(), onHand: v.on_hand, reserved: v.reserved, available: v.on_hand - v.reserved, isDefault: !!v.is_default, status: v.status });
+  // تصاویر آپلودی (گالری فروشنده): اگر باشند جای نام‌های تصویر کیت را می‌گیرند؛ ترتیب = position؛ اولین = تصویر اصلی
+  const up = new Map<string, { url: string; alt: string }[]>();
+  const ur = await q.query<{ product_id: string; media_id: string; alt: string }>(`SELECT product_id, media_id, alt FROM catalog_product_images WHERE product_id IN (${ids.map((_, i) => "$" + (i + 1)).join(",")}) ORDER BY position, id`, ids);
+  for (const u of ur.rows) (up.get(u.product_id) ?? up.set(u.product_id, []).get(u.product_id)!).push({ url: `/api/files/media/${u.media_id}`, alt: u.alt });
   return rows.map((r) => {
     const variants = by.get(r.id) ?? []; const active = variants.filter((v) => v.status === "active");
     const prices = active.map((v) => BigInt(v.price ?? r.price_rial.toString()));
     const low = prices.length ? prices.reduce((a, b) => (b < a ? b : a)) : r.price_rial;
     let gallery: string[] = []; try { gallery = JSON.parse(r.gallery) as string[]; } catch { /* خالی */ }
+    const uploads = up.get(r.id) ?? []; let galleryAlts: string[] | undefined; if (uploads.length) { gallery = uploads.map((u) => u.url); galleryAlts = uploads.map((u) => u.alt); }
     let extra: Record<string, string | boolean> = {}; try { extra = JSON.parse(r.extra) as Record<string, string | boolean>; } catch { /* خالی */ }
-    return { id: r.slug, uuid: r.id, title: r.title, category: r.cat_slug, categoryName: r.cat_title, seller: r.seller_slug, price: low.toString(), basePrice: r.price_rial.toString(), baseOnHand: variants.find((v) => v.isDefault)?.onHand ?? 0, baseReserved: variants.find((v) => v.isDefault)?.reserved ?? 0, baseAvailable: variants.find((v) => v.isDefault)?.available ?? 0, onHand: active.reduce((n, v) => n + v.onHand, 0), reserved: active.reduce((n, v) => n + v.reserved, 0), available: active.reduce((n, v) => n + v.available, 0), image: r.image, gallery: gallery.length ? gallery : [r.image], ready: !!r.ready, material: r.material, color: r.color, style: r.style,
+    return { id: r.slug, uuid: r.id, title: r.title, category: r.cat_slug, categoryName: r.cat_title, seller: r.seller_slug, price: low.toString(), basePrice: r.price_rial.toString(), baseOnHand: variants.find((v) => v.isDefault)?.onHand ?? 0, baseReserved: variants.find((v) => v.isDefault)?.reserved ?? 0, baseAvailable: variants.find((v) => v.isDefault)?.available ?? 0, onHand: active.reduce((n, v) => n + v.onHand, 0), reserved: active.reduce((n, v) => n + v.reserved, 0), available: active.reduce((n, v) => n + v.available, 0), image: uploads.length ? uploads[0]!.url : r.image, gallery: gallery.length ? gallery : [r.image], galleryAlts, ready: !!r.ready, material: r.material, color: r.color, style: r.style,
       width: r.width_cm, height: r.height_cm, depth: r.depth_cm, stock: active.reduce((n, v) => n + v.available, 0), sku: (variants.find((v) => v.isDefault) ?? variants[0])?.sku ?? "", status: r.status, description: r.description,
       seoTitle: r.seo_title, seoDescription: r.seo_description, seoKeyword: r.seo_keyword, version: r.version, isSample: !!r.is_sample, variants, extra };
   });

@@ -1,7 +1,7 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { KitShell } from "@/kit/KitShell";
-import { kitSeo, KitLd } from "@/kit/seo";
+import { kitSeo, KitLd , withSite } from "@/kit/seo";
 import { abs } from "@/lib/seo";
 import { brand } from "@/lib/brand";
 import { fetchArticle, CATEGORY_NAMES } from "@/lib/content-server";
@@ -13,7 +13,7 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await fetchArticle((await params).id);
   if (!a) return { title: "مقاله پیدا نشد", robots: { index: false, follow: false } };
-  return kitSeo({ title: a.seoTitle || a.title, description: a.seoDescription || a.excerpt, path: `/blog/${a.slug}`, canonical: a.canonical ?? undefined, noindex: a.noindex, image: a.coverUrl ?? undefined, type: "article" });
+  return withSite(kitSeo({ title: a.seoTitle || a.title, description: a.seoDescription || a.excerpt, path: `/blog/${a.slug}`, canonical: a.canonical ?? undefined, noindex: a.noindex, image: a.coverUrl ?? undefined, type: "article" }), { hasImage: !!a.coverUrl, explicit: !!a.seoTitle });
 }
 /** مقالهٔ ذخیره‌شده: عنوان، نویسنده، تاریخ، تصویر و متن از دیتابیس در HTML اولیه؛ فقط منتشرشده‌ها (پیش‌نویس/زمان‌بندی‌نشده 404). */
 export default async function Page({ params }: Props) {

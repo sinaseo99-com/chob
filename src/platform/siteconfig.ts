@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { tx, type Pool } from "../db/pool.js";
 import { audit, HttpError, type Principal } from "../iam/service.js";
+import { PATHS, isSlug } from "./paths.js";
 
 const Path = z.string().regex(/^\/[A-Za-z0-9\/_\-.%]{0,119}$/, "نشانی باید با / شروع شود");
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "رنگ باید #RRGGBB باشد");
@@ -61,10 +62,18 @@ const xe = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt
 export async function sitemapXml(pool: Pool, allowIndex: boolean, origin: string) {
   const { value } = await readSeo(pool); if (!allowIndex || value.indexing === "closed") return null;
   const urls: string[] = [];
-  if (value.sitemap.products) for (const r of (await pool.query<any>("SELECT slug FROM catalog_products WHERE status = 'published' AND is_sample = 0 ORDER BY slug")).rows) urls.push(`/product/${r.slug}`);
-  if (value.sitemap.articles) for (const r of (await pool.query<any>("SELECT slug FROM content_articles WHERE status = 'published' ORDER BY slug")).rows) urls.push(`/blog/${r.slug}`);
-  if (value.sitemap.pages) for (const r of (await pool.query<any>("SELECT slug FROM content_pages WHERE status = 'published' ORDER BY slug")).rows) urls.push(`/${r.slug}`);
+  // فقط منتشرشده، غیرنمونه، فروشندهٔ فعال، تنوع فعال، نامک معتبر؛ پیش‌نویس/آرشیو/خصوصی/خراب هرگز.
+  if (value.sitemap.products) for (const r of (await pool.query<any>("SELECT p.slug FROM catalog_products p JOIN sellers_sellers s ON s.id = p.seller_id WHERE p.status = 'published' AND p.is_sample = 0 AND s.status = 'active' AND EXISTS (SELECT 1 FROM catalog_variants v WHERE v.product_id = p.id AND v.status = 'active') ORDER BY p.slug")).rows) if (isSlug(r.slug)) urls.push(PATHS.product(r.slug));
+  // مقاله/صفحه: noindex و canonical به نشانی دیگر خارج‌اند (canonical خالی یا همان نشانی خودش پذیرفته است)
+  if (value.sitemap.articles) for (const r of (await pool.query<any>("SELECT slug, canonical FROM content_articles WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug) && (!r.canonical || r.canonical === PATHS.article(r.slug) || r.canonical === origin + PATHS.article(r.slug))) urls.push(PATHS.article(r.slug));
+  if (value.sitemap.pages) for (const r of (await pool.query<any>("SELECT slug FROM content_pages WHERE status = 'published' AND noindex = 0 ORDER BY slug")).rows) if (isSlug(r.slug)) urls.push(PATHS.page(r.slug));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${xe(origin + u)}</loc></url>`).join("\n")}\n</urlset>\n`;
+}
+/** پیکربندی عمومیِ بدون راز برای رندر سمت سرور سایت (سئو + ظاهر + نشانی رسانه‌ها). */
+export async function publicConfig(pool: Pool) {
+  const [seo, appearance] = [await readConfig(pool, "seo"), await readConfig(pool, "appearance")];
+  const s = seo.value as z.infer<typeof SeoCfg>, a = appearance.value as z.infer<typeof AppearanceCfg>;
+  return { seo: s, appearance: a, stored: { seo: seo.stored, appearance: appearance.stored }, ogImageUrl: s.ogImageMediaId ? `/api/files/media/${s.ogImageMediaId}` : null, logoUrl: a.logoMediaId ? `/api/files/media/${a.logoMediaId}` : null };
 }
 /** پر کردن گروهی عنوان سئوی خالی از روی قالب. apply=false فقط پیش‌نمایش (بدون نوشتن). نسخه/ممیزی حفظ می‌شود. */
 export async function bulkFillSeoTitle(pool: Pool, p: Principal, body: unknown, requestId?: string) {

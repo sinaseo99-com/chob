@@ -196,6 +196,80 @@ describe("درون‌ریزی و برون‌بری", () => {
   });
 });
 
+describe("اتمی‌بودن اعمال درون‌ریزی", () => {
+  const snap = async (sku: string) => { const r = (await sql("SELECT v.price_rial vp, p.version, i.on_hand, i.reserved, (SELECT COUNT(*) FROM inventory_movements m WHERE m.variant_id = v.id) mv FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id JOIN inventory_stock i ON i.variant_id = v.id WHERE v.sku = $1", [sku]))[0]; return JSON.stringify([String(r.vp), r.version, r.on_hand, r.reserved, Number(r.mv)]); };
+  it("رزرو پس از پیش‌نمایش بالا رفته: ردیف کاملاً رد می‌شود و هیچ اثر جزئی (قیمت، نسخه، موجودی، دفتر) نمی‌ماند؛ ردیف سالم هم‌کار اعمال می‌شود", async () => {
+    const a = await sid("arman"); const p1 = await mkProduct(arman, "arman"), p2 = await mkProduct(arman, "arman");
+    const pv = (await call("POST", `/api/seller/${a}/import/preview`, { cookie: arman, body: { csv: `sku,price_rial,on_hand\n${p1.sku},130000000,2\n${p2.sku},140000000,7` } })).json(); expect(pv.changed).toBe(2);
+    await db.pool.query("UPDATE inventory_stock SET reserved = 4 WHERE variant_id = (SELECT id FROM catalog_variants WHERE sku = $1)", [p1.sku]); // رزرو بالا رفت، موجودی فیزیکی ثابت
+    const before = await snap(p1.sku);
+    const ap = (await call("POST", `/api/seller/${a}/import/${pv.id}/apply`, { cookie: arman, body: {} })).json(); expect(ap).toMatchObject({ applied: 1, replayed: false }); expect(ap.skipped).toHaveLength(1); expect(ap.skipped[0].sku).toBe(p1.sku);
+    expect(await snap(p1.sku)).toBe(before);
+    expect(String((await sql("SELECT price_rial FROM catalog_variants WHERE sku = $1", [p2.sku]))[0].price_rial)).toBe("140000000");
+    const again = (await call("POST", `/api/seller/${a}/import/${pv.id}/apply`, { cookie: arman, body: {} })).json(); expect(again).toMatchObject({ applied: 1, replayed: true }); expect(again.skipped).toEqual(ap.skipped);
+    expect(await snap(p1.sku)).toBe(before);
+  });
+  it("تنوع غیرفعال یا محصول بایگانی‌شده پس از پیش‌نمایش: رد کامل", async () => {
+    const a = await sid("arman"); const p1 = await mkProduct(arman, "arman"), p2 = await mkProduct(arman, "arman");
+    const pv = (await call("POST", `/api/seller/${a}/import/preview`, { cookie: arman, body: { csv: `sku,price_rial\n${p1.sku},111000000\n${p2.sku},112000000` } })).json();
+    await db.pool.query("UPDATE catalog_variants SET status = 'disabled' WHERE sku = $1", [p1.sku]); await db.pool.query("UPDATE catalog_products SET status = 'archived' WHERE id = (SELECT product_id FROM catalog_variants WHERE sku = $1)", [p2.sku]);
+    const b1 = await snap(p1.sku), b2 = await snap(p2.sku);
+    const ap = (await call("POST", `/api/seller/${a}/import/${pv.id}/apply`, { cookie: arman, body: {} })).json(); expect(ap.applied).toBe(0); expect(ap.skipped).toHaveLength(2);
+    expect(await snap(p1.sku)).toBe(b1); expect(await snap(p2.sku)).toBe(b2);
+  });
+});
+
+describe("سئو: خروجی واقعی sitemap و پیکربندی عمومی", () => {
+  it("sitemap فقط /p/ معتبر، منتشرشده، فروشندهٔ فعال، غیرنمونه و تنوع فعال؛ پیش‌نویس/فروشندهٔ غیرفعال/نامک خراب وارد نمی‌شود", async () => {
+    process.env.NEXT_PUBLIC_ALLOW_INDEX = "1";
+    try {
+      const c0 = (await call("GET", "/api/admin/site-config/seo", { cookie: admin })).json(); expect((await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: c0.version, value: { ...c0.value, indexing: "inherit" } } })).statusCode).toBe(200);
+      const ok = await mkProduct(arman, "arman"); const draft = await mkProduct(arman, "arman", { status: "draft" }); const other = await mkProduct(choob, "choob");
+      await db.pool.query("UPDATE catalog_products SET slug = $2 WHERE slug = $1", [other.slug, "bad slug!"]); // نامک خراب
+      const okC = await mkProduct(choob, "choob"); await db.pool.query("UPDATE sellers_sellers SET status = 'suspended' WHERE slug = 'choob'");
+      const x = (await call("GET", "/api/seo/sitemap.xml")).body;
+      expect(x).toContain(`/p/${ok.slug}</loc>`); expect(x).not.toContain("/product/");
+      expect(x).not.toContain(`/p/${draft.slug}<`); expect(x).not.toContain(`/p/${okC.slug}<`); expect(x).not.toContain("bad%20slug"); expect(x).not.toContain("bad slug");
+      await db.pool.query("UPDATE sellers_sellers SET status = 'active' WHERE slug = 'choob'");
+    } finally { delete process.env.NEXT_PUBLIC_ALLOW_INDEX; }
+  });
+  it("پیکربندی عمومی: بدون ورود در دسترس، با نشانی لوگو/OG و بدون راز؛ ذخیره و خواندن دوباره", async () => {
+    expect((await call("GET", "/api/site/public-config")).statusCode).toBe(200); // بدون کوکی
+    const cur = (await call("GET", "/api/admin/site-config/seo", { cookie: admin })).json();
+    const w = await call("PUT", "/api/admin/site-config/seo", { cookie: admin, body: { expectedVersion: cur.version, value: { ...cur.value, siteName: "نام آزمایشی", titleTemplate: "%title% – %site%", defaultDescription: "توضیح پیش‌فرض آزمایشی" } } }); expect(w.statusCode, w.body).toBe(200);
+    const after = (await call("GET", "/api/site/public-config")).json(); expect(after.seo).toMatchObject({ siteName: "نام آزمایشی", titleTemplate: "%title% – %site%" }); expect(after.stored.seo).toBe(true); expect(JSON.stringify(after)).not.toMatch(/secret|token|password/i);
+  });
+});
+
+describe("پیام مشتری و فروشنده: مالکیت، تکرار، صفحه‌بندی", () => {
+  it("دو مشتری و دو فروشنده: هر طرف فقط گفتگوی خودش را می‌بیند؛ ارسال/پاسخ تکراری پیام تکراری نمی‌سازد", async () => {
+    const key = "11111111-1111-4111-8111-111111111111";
+    const a = (await call("POST", "/api/messages", { cookie: c1, body: { seller: "arman", subject: "پرسش مالکیت یک", body: "سلام، موجود است؟", clientKey: key } })); expect(a.statusCode, a.body).toBe(201);
+    const a2 = (await call("POST", "/api/messages", { cookie: c1, body: { seller: "arman", subject: "پرسش مالکیت یک", body: "سلام، موجود است؟", clientKey: key } })).json(); expect(a2).toMatchObject({ id: a.json().id, replayed: true });
+    const a3 = (await call("POST", "/api/messages", { cookie: c1, body: { seller: "arman", subject: "پرسش مالکیت یک", body: "سلام، موجود است؟" } })).json(); expect(a3.id).toBe(a.json().id); // بدون کلید: همان متن در ۶۰ ثانیه
+    const b = (await call("POST", "/api/messages", { cookie: c2, body: { seller: "choob", subject: "پرسش مالکیت دو", body: "قیمت نهایی؟" } })).json();
+    expect(Number((await sql("SELECT COUNT(*) n FROM msg_conversations WHERE subject IN ('پرسش مالکیت یک','پرسش مالکیت دو')"))[0].n)).toBe(2);
+    expect((await call("GET", `/api/messages/${a.json().id}`, { cookie: c2 })).statusCode).toBe(404); expect((await call("GET", `/api/messages/${a.json().id}`, { cookie: choob })).statusCode).toBe(404); expect((await call("GET", `/api/messages/${b.id}`, { cookie: arman })).statusCode).toBe(404);
+    expect((await call("POST", `/api/messages/${a.json().id}/reply`, { cookie: c2, body: { body: "نفوذ" } })).statusCode).toBe(404);
+    expect((await call("GET", "/api/messages", { cookie: c1 })).json().conversations.map((x: any) => x.subject)).not.toContain("پرسش مالکیت دو");
+    const rk = "22222222-2222-4222-8222-222222222222";
+    const r1 = (await call("POST", `/api/messages/${a.json().id}/reply`, { cookie: arman, body: { body: "بله موجود است", clientKey: rk } })).json(); const r2 = (await call("POST", `/api/messages/${a.json().id}/reply`, { cookie: arman, body: { body: "بله موجود است", clientKey: rk } })).json();
+    expect(r2).toMatchObject({ id: r1.id, replayed: true }); expect(Number((await sql("SELECT COUNT(*) n FROM msg_messages WHERE conversation_id = $1", [a.json().id]))[0].n)).toBe(2);
+    expect((await call("GET", "/api/messages/unread", { cookie: c1 })).json().customer).toBeGreaterThanOrEqual(1);
+    expect((await call("POST", "/api/messages", { cookie: c1, body: { seller: "arman", subject: "x", body: "y" } })).statusCode).toBe(400); // اعتبارسنجی سروری
+    expect((await call("POST", "/api/messages", { body: { seller: "arman", subject: "بدون ورود", body: "سلام" } })).statusCode).toBe(401);
+  });
+  it("صفحه‌بندی رشتهٔ پیام: صفحهٔ آخر + قدیمی‌تر؛ فهرست گفتگوها صفحه‌بندی", async () => {
+    const id = (await call("POST", "/api/messages", { cookie: c1, body: { seller: "choob", subject: "رشتهٔ طولانی", body: "پیام 0" } })).json().id as string;
+    for (let i = 1; i <= 6; i++) { await db.pool.query("INSERT INTO msg_messages(id, conversation_id, sender_id, sender_side, body, created_at) SELECT UUID(), $1, customer_id, 'customer', $2, TIMESTAMPADD(SECOND, $3, CURRENT_TIMESTAMP(6)) FROM msg_conversations WHERE id = $1", [id, "پیام " + i, i]); }
+    const p1 = (await call("GET", `/api/messages/${id}?limit=4`, { cookie: c1 })).json(); expect(p1.messages.map((m: any) => m.body)).toEqual(["پیام 3", "پیام 4", "پیام 5", "پیام 6"]); expect(p1.hasMore).toBe(true);
+    const p2 = (await call("GET", `/api/messages/${id}?limit=4&before=${p1.nextBefore}`, { cookie: c1 })).json(); expect(p2.messages.map((m: any) => m.body)).toEqual(["پیام 0", "پیام 1", "پیام 2"]); expect(p2.hasMore).toBe(false);
+    expect((await call("GET", `/api/messages/${id}?before=00000000-0000-4000-8000-000000000000`, { cookie: c1 })).statusCode).toBe(400);
+    for (let i = 0; i < 22; i++) await db.pool.query("INSERT INTO msg_conversations(id, seller_id, customer_id, subject) SELECT UUID(), seller_id, customer_id, $2 FROM msg_conversations WHERE id = $1", [id, "گفتگو " + i]);
+    const l1 = (await call("GET", "/api/messages?page=1", { cookie: c1 })).json(); expect(l1.conversations).toHaveLength(20); expect(l1.hasMore).toBe(true); expect((await call("GET", "/api/messages?page=2", { cookie: c1 })).json().conversations.length).toBeGreaterThan(0);
+  });
+});
+
 describe("اشتراک (sandbox)", () => {
   const DAY = 86_400_000;
   it("طرح پیشنهادی بدون تأیید قابل استفاده نیست؛ شروع، صورتحساب، پرداخت sandbox، لغو و تکرار", async () => {
@@ -241,6 +315,28 @@ describe("اشتراک (sandbox)", () => {
     expect((await sql("SELECT status FROM sub_subscriptions WHERE seller_id = $1", [avangId]))[0].status).toBe("expired");
     expect((await sql("SELECT status FROM sub_invoices WHERE seller_id = $1", [avangId]))[0].status).toBe("void");
     expect(await renewDue(db.pool, t)).toEqual({ renewed: 0, expired: 0, cancelled: 0 });
+  });
+  it("snapshot قیمت/دوره/شرایط، اجرای دیرهنگام، تکراری و job زمان‌بندی‌شدهٔ محافظت‌شده", async () => {
+    const own = await sid("own"); const a = await sid("arman");
+    // اشتراک فعلی arman را کنار بگذار: لغو و سررسید، سپس اشتراک تازه
+    await db.pool.query("UPDATE sub_subscriptions SET status = 'cancelled' WHERE seller_id = $1", [a]);
+    const st = await call("POST", `/api/admin/sellers/${a}/subscription`, { cookie: admin, body: { planCode: "basic-30" } }); expect(st.statusCode, st.body).toBe(201);
+    const snap = st.json().subscription.plan; expect(snap).toMatchObject({ priceRial: "5000000", periodDays: 30 });
+    await db.pool.query("UPDATE sub_plans SET price_rial = 9000000, period_days = 10, features = 'تغییر بعدی' WHERE code = 'basic-30'"); // تغییر طرح بعد از شروع
+    const inv = st.json().invoices[0].id as string; await call("POST", `/api/admin/subscription/invoices/${inv}/sandbox-pay`, { cookie: admin });
+    const late = new Date(Date.now() + 100 * DAY); // اجرای خیلی دیرهنگام
+    expect(await renewDue(db.pool, late)).toMatchObject({ renewed: 1 });
+    const sid2 = st.json().subscription.id as string; const invs = await sql("SELECT amount_rial, period_start, period_end FROM sub_invoices WHERE subscription_id = $1 ORDER BY period_start", [sid2]);
+    expect(invs).toHaveLength(2); expect(String(invs[1].amount_rial)).toBe("5000000"); // قیمت snapshot، نه طرح جدید
+    expect(new Date(invs[1].period_start).getTime()).toBe(new Date(invs[0].period_end).getTime()); expect(new Date(invs[1].period_end).getTime() - new Date(invs[1].period_start).getTime()).toBe(30 * DAY); // دورهٔ پیوسته و ۳۰ روزه
+    expect(await renewDue(db.pool, late)).toMatchObject({ renewed: 0, expired: 1 }); // دورهٔ بعد هنوز پرداخت‌نشده و سررسیدشده ⇒ انقضا؛ صورتحساب تکراری نیست
+    expect(Number((await sql("SELECT COUNT(*) n FROM sub_invoices WHERE subscription_id = $1", [sid2]))[0].n)).toBe(2);
+    const sub = (await call("GET", `/api/seller/${a}/subscription`, { cookie: arman })).json().subscription; expect(sub.plan.terms).toBe("ثبت محصول نامحدود");
+    // فروشگاه خود پلتفرم معاف است حتی اگر ردیف اشتراک دستی ساخته شود
+    expect((await call("POST", `/api/admin/sellers/${own}/subscription`, { cookie: admin, body: { planCode: "basic-30" } })).statusCode).toBe(409);
+    // job محافظت‌شده
+    expect((await call("GET", "/api/internal/jobs/expire-orders")).statusCode).toBe(401);
+    const job = await app.inject({ method: "GET", url: "/api/internal/jobs/expire-orders", headers: { authorization: "Bearer cron-test-secret" } }); expect(job.statusCode).toBe(200); expect(job.json().subscriptions).toMatchObject({ renewed: 0 });
   });
   it("فروش واقعی هنوز غیرقابل‌فعال‌سازی است", async () => {
     const r = await call("PUT", "/api/admin/settings/subscription_sales_enabled", { cookie: admin, body: { expectedVersion: 0, value: "on", confirm: true } });

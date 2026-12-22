@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
 import { abs, orgLd, websiteLd } from "@/lib/seo";
 import { JsonLd } from "@/components/Bits";
+import { siteConfig, indexable } from "@/lib/site-config";
 import { kitProducts, kitSellers, kitArticles, kitAuthor, type KitProduct, type KitArticle } from "./catalog";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -22,7 +23,7 @@ const crumbs = (items: { name: string; path: string }[]) => ({ "@context": "http
 export function productLd(p: KitProduct & { description?: string; seoDescription?: string }, seller: { name: string }) {
   const s = seller;
   return [
-    { "@context": "https://schema.org", "@type": "Product", name: p.title, sku: p.sku, image: p.gallery.map((g) => abs(`/kit/images/${g}.jpg`)), description: (p.seoDescription || p.description || `${p.title} — ${p.material}`).slice(0, 500), material: p.material, color: p.color, category: p.categoryName,
+    { "@context": "https://schema.org", "@type": "Product", name: p.title, sku: p.sku, image: p.gallery.map((g) => abs(g.startsWith("/") ? g : `/kit/images/${g}.jpg`)), description: (p.seoDescription || p.description || `${p.title} — ${p.material}`).slice(0, 500), material: p.material, color: p.color, category: p.categoryName,
       brand: { "@type": "Brand", name: s.name },
       offers: { "@type": "Offer", url: abs(`/p/${p.id}`), price: p.price, priceCurrency: "IRR", availability: p.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock", seller: { "@type": "Organization", name: s.name } } },
     crumbs([{ name: "خانه", path: "/" }, { name: p.categoryName, path: `/category?cat=${p.category}` }, { name: p.title, path: `/p/${p.id}` }]),
@@ -37,3 +38,16 @@ export function articleLd(a: KitArticle) {
 export const KitLd = ({ data }: { data: object | object[] }) => <JsonLd data={data} />;
 export const homeLd = () => [orgLd(), websiteLd()];
 export { kitProducts, kitSellers, kitArticles };
+
+/** تنظیمات ذخیره‌شدهٔ سئو را روی متای ساخته‌شده اعمال می‌کند: قالب عنوان، نام سایت، توضیح پیش‌فرض، تصویر OG، نوع کارت و بسته‌بودن ایندکس. */
+export async function withSite(m: Metadata, o: { home?: boolean; hasImage?: boolean; explicit?: boolean } = {}): Promise<Metadata> {
+  const c = await siteConfig(); if (!c || !c.stored.seo) return m;
+  const site = c.seo.siteName || brand.name, abs0 = (m.title as { absolute?: string } | undefined)?.absolute;
+  const raw = abs0 ? abs0.replace(new RegExp(`\\s*\\|\\s*${brand.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : "";
+  const tpl = (t: string) => c.seo.titleTemplate.replace(/%title%/g, t).replace(/%site%|%siteName%/g, site).replace(/\s+/g, " ").trim();
+  const title = raw && !o.explicit ? tpl(raw) : abs0; const desc = o.home && c.seo.defaultDescription ? c.seo.defaultDescription : (m.description || c.seo.defaultDescription || undefined);
+  const img = !o.hasImage && c.ogImageUrl ? [{ url: abs(c.ogImageUrl) }] : (m.openGraph?.images as never);
+  const og = m.openGraph ? { ...m.openGraph, siteName: site, title: title ?? m.openGraph.title, description: desc ?? m.openGraph.description, images: img } : undefined;
+  const closed = !indexable(c);
+  return { ...m, title: title ? { absolute: title } : m.title, description: desc, openGraph: og as Metadata["openGraph"], twitter: m.twitter ? { ...m.twitter, card: c.seo.twitterCard, title: title ?? (m.twitter as { title?: string }).title, images: (img as never) ?? (m.twitter as { images?: never }).images } as Metadata["twitter"] : undefined, ...(closed ? { robots: { index: false, follow: false } } : {}) };
+}

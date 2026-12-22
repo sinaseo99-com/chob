@@ -31,9 +31,9 @@ export async function setPlanStatus(pool: Pool, p: Principal, id: string, body: 
 }
 const invDto = (r: any) => ({ id: r.id, amountRial: String(r.amount_rial), periodStart: r.period_start, periodEnd: r.period_end, dueAt: r.due_at, status: r.status as string, paidAt: r.paid_at ?? null, sandbox: true });
 async function view(pool: Pool, sellerId: string) {
-  const s = (await pool.query<any>("SELECT u.*, p.code, p.title, p.price_rial, p.period_days FROM sub_subscriptions u JOIN sub_plans p ON p.id = u.plan_id WHERE u.seller_id = $1 ORDER BY u.created_at DESC, u.id LIMIT 1", [sellerId])).rows[0];
+  const s = (await pool.query<any>("SELECT u.*, p.code, p.title, u.price_rial AS price_rial_snap, u.period_days AS period_days_snap FROM sub_subscriptions u JOIN sub_plans p ON p.id = u.plan_id WHERE u.seller_id = $1 ORDER BY u.created_at DESC, u.id LIMIT 1", [sellerId])).rows[0];
   const invoices = (await pool.query<any>("SELECT * FROM sub_invoices WHERE seller_id = $1 ORDER BY period_start DESC, id LIMIT 50", [sellerId])).rows.map(invDto);
-  return { sandbox: true, salesEnabled: false, subscription: s ? { id: s.id, status: s.status as string, plan: { code: s.code, title: s.title, priceRial: String(s.price_rial), periodDays: Number(s.period_days) }, periodStart: s.period_start, periodEnd: s.period_end, autoRenew: !!s.auto_renew, cancelledAt: s.cancelled_at ?? null } : null, invoices };
+  return { sandbox: true, salesEnabled: false, subscription: s ? { id: s.id, status: s.status as string, plan: { code: s.plan_code ?? s.code, title: s.plan_title ?? s.title, priceRial: String(s.price_rial_snap ?? s.price_rial), periodDays: Number(s.period_days_snap ?? s.period_days), terms: s.terms ?? "" }, periodStart: s.period_start, periodEnd: s.period_end, autoRenew: !!s.auto_renew, cancelledAt: s.cancelled_at ?? null } : null, invoices };
 }
 export async function sellerView(pool: Pool, p: Principal, sellerId: string) { if (!p.isAdmin && !p.sellerIds.includes(sellerId)) throw new HttpError(403, "forbidden", "دسترسی ندارید."); return view(pool, ID(sellerId)); }
 /** شروع اشتراک sandbox: فقط طرح فعال؛ هر فروشنده حداکثر یک اشتراک فعال (قید یکتایی دیتابیس)؛ صورتحسابِ دورهٔ اول یک‌بار ساخته می‌شود. */
@@ -47,7 +47,7 @@ export async function startSubscription(pool: Pool, p: Principal, sellerId: stri
       if (pl.status !== "active") throw new HttpError(409, "plan_not_active", "این طرح هنوز توسط مدیر تأیید و فعال نشده است.");
       if ((await q.query("SELECT 1 FROM sub_subscriptions WHERE seller_id = $1 AND status = 'active'", [sellerId])).rows[0]) throw new HttpError(409, "already_subscribed", "این فروشنده اشتراک فعال دارد.");
       const id = randomUUID(); const end = new Date(now.getTime() + Number(pl.period_days) * DAY);
-      await q.query("INSERT INTO sub_subscriptions(id, seller_id, plan_id, period_start, period_end) VALUES ($1,$2,$3,$4,$5)", [id, sellerId, pl.id, now, end]);
+      await q.query("INSERT INTO sub_subscriptions(id, seller_id, plan_id, period_start, period_end, plan_code, plan_title, price_rial, period_days, terms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [id, sellerId, pl.id, now, end, pl.code, pl.title, pl.price_rial, pl.period_days, pl.features]); // قیمت/دوره/شرایط در لحظهٔ شروع snapshot می‌شود
       await q.query("INSERT INTO sub_invoices(id, subscription_id, seller_id, amount_rial, period_start, period_end, due_at) VALUES ($1,$2,$3,$4,$5,$6,$7)", [randomUUID(), id, sellerId, pl.price_rial, now, end, new Date(now.getTime() + b.dueDays * DAY)]);
       await audit(q, { actor: p.userId, action: "subscription.started", entity: "subscription", entityId: id, after: { sellerId, plan: b.planCode, sandbox: true }, requestId });
     });
@@ -82,8 +82,9 @@ export async function renewDue(pool: Pool, now = new Date(), limit = 100) {
   let renewed = 0, expired = 0, cancelled = 0;
   for (const id of ids) {
     await tx(pool, async (q) => {
-      const s = (await q.query<any>("SELECT u.*, p.price_rial, p.period_days FROM sub_subscriptions u JOIN sub_plans p ON p.id = u.plan_id WHERE u.id = $1 AND u.status = 'active' AND u.period_end <= $2 FOR UPDATE", [id, now])).rows[0]; if (!s) return;
+      const s = (await q.query<any>("SELECT u.*, sl.kind AS seller_kind FROM sub_subscriptions u JOIN sellers_sellers sl ON sl.id = u.seller_id WHERE u.id = $1 AND u.status = 'active' AND u.period_end <= $2 FOR UPDATE", [id, now])).rows[0]; if (!s) return;
       const paid = (await q.query("SELECT 1 FROM sub_invoices WHERE subscription_id = $1 AND period_start = $2 AND status = 'paid'", [id, s.period_start])).rows[0];
+      if (s.seller_kind === "platform") return; // فروشگاه خود پلتفرم معاف است: صورتحسابی ساخته نمی‌شود
       if (s.cancelled_at || !s.auto_renew) { await q.query("UPDATE sub_subscriptions SET status = 'cancelled' WHERE id = $1", [id]); cancelled++; return; }
       if (!paid) { await q.query("UPDATE sub_subscriptions SET status = 'expired' WHERE id = $1", [id]); await q.query("UPDATE sub_invoices SET status = 'void' WHERE subscription_id = $1 AND period_start = $2 AND status = 'open'", [id, s.period_start]); expired++; return; }
       const end = new Date(new Date(s.period_end).getTime() + Number(s.period_days) * DAY);

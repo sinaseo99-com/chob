@@ -62,19 +62,30 @@ export async function apply(pool: Pool, p: Principal, sellerId: string, jobId: s
   if (!z.string().uuid().safeParse(jobId).success) throw new HttpError(404, "not_found", "پیدا نشد.");
   return tx(pool, async (q) => {
     const job = (await q.query<any>("SELECT * FROM imp_jobs WHERE id = $1 AND seller_id = $2 FOR UPDATE", [jobId, sellerId])).rows[0]; if (!job) throw new HttpError(404, "not_found", "پیدا نشد.");
-    if (job.status === "applied") return { id: jobId, status: "applied", applied: Number(job.applied_n), replayed: true, skipped: [] as { sku: string; message: string }[] };
+    if (job.status === "applied") { const r = job.result ? JSON.parse(job.result) : { applied: Number(job.applied_n), skipped: [] }; return { id: jobId, status: "applied", applied: r.applied as number, skipped: r.skipped as { sku: string; message: string }[], replayed: true }; }
     const errors = JSON.parse(job.errors) as unknown[]; if (errors.length && !b.skipInvalid) throw new HttpError(409, "has_errors", "فایل خطا دارد؛ ابتدا اصلاح کنید یا ردیف‌های نامعتبر را صریحاً نادیده بگیرید.", { errorCount: errors.length });
     const plan = JSON.parse(job.plan) as Change[]; let n = 0; const skipped: { sku: string; message: string }[] = [];
     for (const c of plan) {
-      const cur = (await q.query<any>("SELECT v.product_id, COALESCE(v.price_rial, p.price_rial) AS price, i.on_hand, i.reserved FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id JOIN inventory_stock i ON i.variant_id = v.id WHERE v.id = $1 AND v.seller_id = $2 FOR UPDATE", [c.variantId, sellerId])).rows[0];
-      if (!cur) { skipped.push({ sku: c.sku, message: "تنوع دیگر وجود ندارد." }); continue; }
-      if (String(cur.price) !== c.priceFrom || Number(cur.on_hand) !== c.onHandFrom) { skipped.push({ sku: c.sku, message: "از زمان پیش‌نمایش تغییر کرده است؛ دوباره پیش‌نمایش بگیرید." }); continue; }
-      if (c.priceTo) { await q.query("UPDATE catalog_variants SET price_rial = $2 WHERE id = $1", [c.variantId, c.priceTo]); await q.query("UPDATE catalog_products SET version = version + 1 WHERE id = $1", [cur.product_id]); }
-      if (c.onHandTo !== null) { try { await stock.setOnHand(q, c.variantId, c.onHandTo, { actor: p.userId, reason: "درون‌ریزی CSV", ref: `import:${jobId}` }); } catch (e) { if (e instanceof stock.StockError) { skipped.push({ sku: c.sku, message: e.message }); continue; } throw e; } }
-      n++;
+      // هر ردیف: همه یا هیچ (savepoint). هر خطا/ناسازگاری، همهٔ اثرهای همان ردیف را (قیمت، نسخه، موجودی، دفتر حرکت) برمی‌گرداند.
+      await q.query("SAVEPOINT imp_row");
+      const reject = async (message: string) => { await q.query("ROLLBACK TO SAVEPOINT imp_row"); await q.query("RELEASE SAVEPOINT imp_row"); skipped.push({ sku: c.sku, message }); };
+      try {
+        const cur = (await q.query<any>("SELECT v.product_id, v.status AS vstatus, p.status AS pstatus, COALESCE(v.price_rial, p.price_rial) AS price, i.on_hand, i.reserved FROM catalog_variants v JOIN catalog_products p ON p.id = v.product_id JOIN inventory_stock i ON i.variant_id = v.id WHERE v.id = $1 AND v.seller_id = $2 AND p.seller_id = $2 FOR UPDATE", [c.variantId, sellerId])).rows[0];
+        if (!cur) { await reject("تنوع دیگر وجود ندارد یا متعلق به این فروشگاه نیست."); continue; }
+        if (cur.vstatus !== "active" || cur.pstatus === "archived") { await reject("تنوع یا محصول دیگر فعال نیست."); continue; }
+        if (String(cur.price) !== c.priceFrom || Number(cur.on_hand) !== c.onHandFrom) { await reject("از زمان پیش‌نمایش تغییر کرده است؛ دوباره پیش‌نمایش بگیرید."); continue; }
+        if (c.onHandTo !== null && c.onHandTo < Number(cur.reserved)) { await reject(`موجودی پیشنهادی کمتر از رزرو جاری (${cur.reserved}) است.`); continue; }
+        if (c.priceTo) { await q.query("UPDATE catalog_variants SET price_rial = $2 WHERE id = $1", [c.variantId, c.priceTo]); await q.query("UPDATE catalog_products SET version = version + 1 WHERE id = $1", [cur.product_id]); }
+        if (c.onHandTo !== null) await stock.setOnHand(q, c.variantId, c.onHandTo, { actor: p.userId, reason: "درون‌ریزی CSV", ref: `import:${jobId}` });
+        await q.query("RELEASE SAVEPOINT imp_row"); n++;
+      } catch (e) {
+        if (e instanceof stock.StockError) { await reject(e.message); continue; }
+        throw e; // خطای غیرمنتظره: کل تراکنش برمی‌گردد
+      }
     }
-    await q.query("UPDATE imp_jobs SET status = 'applied', applied_n = $2, applied_at = CURRENT_TIMESTAMP(6) WHERE id = $1", [jobId, n]);
+    const result = { applied: n, skipped };
+    await q.query("UPDATE imp_jobs SET status = 'applied', applied_n = $2, result = $3, applied_at = CURRENT_TIMESTAMP(6) WHERE id = $1", [jobId, n, JSON.stringify(result)]);
     await audit(q, { actor: p.userId, action: "import.applied", entity: "import", entityId: jobId, after: { applied: n, skipped: skipped.length }, requestId });
-    return { id: jobId, status: "applied", applied: n, replayed: false, skipped };
+    return { id: jobId, status: "applied", ...result, replayed: false };
   });
 }

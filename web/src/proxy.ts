@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/api-server";
 
 type Me = { authenticated: boolean; user?: { roles: string[]; sellerIds: string[] } };
 
-const GATED = /^\/(admin|panel)(\/|$)|^\/account$|^\/seller\/register\/(?!account$)/;
+const GATED = /^\/(admin|panel)(\/|$)|^\/account(\/|$)|^\/seller\/register\/(?!account$)/;
 /** ریدایرکت‌های ذخیره‌شده (SEO): حداکثر ۵ پرش پشت‌سرهم، حلقه → رها؛ نتیجه با کش کوتاه (۵ ثانیهٔ مثبت، ۳ ثانیهٔ منفی) تا هر صفحه یک درخواست API نسازد. */
 const rcache = new Map<string, { at: number; to: string | null; status: number }>();
 async function resolveStored(path: string): Promise<{ to: string; status: number } | null> {

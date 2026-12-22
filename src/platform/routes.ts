@@ -23,10 +23,10 @@ export function registerPlatformApi(app: FastifyInstance, d: Deps, g: Guards) {
   app.delete("/api/panel/products/:slug/images/:imageId", async (req) => gallery.removeImage(d, g.needUser(req), slugOf(req), par(req, "imageId"), req.id));
   // ── پیام‌ها ──
   app.post("/api/messages", async (req, reply) => reply.code(201).send(await messages.startConversation(P, g.needUser(req), req.body, req.id)));
-  app.get("/api/messages", async (req) => messages.listFor(P, g.needUser(req), "customer"));
-  app.get("/api/seller/:sid/messages", async (req) => messages.listFor(P, g.needUser(req), "seller", par(req, "sid")));
+  app.get("/api/messages", async (req) => messages.listFor(P, g.needUser(req), "customer", undefined, Number((req.query as { page?: string }).page ?? 1)));
+  app.get("/api/seller/:sid/messages", async (req) => messages.listFor(P, g.needUser(req), "seller", par(req, "sid"), Number((req.query as { page?: string }).page ?? 1)));
   app.get("/api/messages/unread", async (req) => { const q = z.object({ seller: z.string().uuid().optional() }).safeParse(req.query); return messages.unreadFor(P, g.needUser(req), q.success ? q.data.seller : undefined); });
-  app.get("/api/messages/:id", async (req) => messages.openConversation(P, g.needUser(req), par(req, "id")));
+  app.get("/api/messages/:id", async (req) => messages.openConversation(P, g.needUser(req), par(req, "id"), req.query as { limit?: string; before?: string }));
   app.post("/api/messages/:id/reply", async (req, reply) => reply.code(201).send(await messages.reply(P, g.needUser(req), par(req, "id"), req.body, req.id)));
   app.post("/api/messages/:id/close", async (req) => messages.setClosed(P, g.needUser(req), par(req, "id"), z.object({ closed: z.boolean() }).strict().parse(req.body).closed));
   // ── سئو و ظاهر ──
@@ -35,6 +35,7 @@ export function registerPlatformApi(app: FastifyInstance, d: Deps, g: Guards) {
   app.put("/api/admin/site-config/:key", async (req) => site.writeConfig(P, g.needAdmin(req), par(req, "key"), req.body, req.id));
   app.post("/api/admin/seo/bulk-fill", async (req) => site.bulkFillSeoTitle(P, g.needAdmin(req), req.body, req.id));
   const allow = () => d.cfg.APP_ENV !== "production" ? process.env.NEXT_PUBLIC_ALLOW_INDEX === "1" : process.env.NEXT_PUBLIC_ALLOW_INDEX === "1";
+  app.get("/api/site/public-config", async (_req, reply) => reply.header("cache-control", "no-store").send(await site.publicConfig(P)));
   app.get("/api/seo/robots.txt", async (_req, reply) => reply.header("content-type", "text/plain; charset=utf-8").send(await site.robotsText(P, allow(), origin(d))));
   app.get("/api/seo/sitemap.xml", async (_req, reply) => { const x = await site.sitemapXml(P, allow(), origin(d)); if (x === null) return reply.code(404).send({ error: { code: "not_found", message: "نقشهٔ سایت در حالت بسته فعال نیست." } }); return reply.header("content-type", "application/xml; charset=utf-8").send(x); });
   // ── درون‌ریزی/برون‌بری ──
