@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isDuplicateKey, parseJson, tx, type Pool, type Queryable } from "../db/pool.js";
 import { audit, HttpError, type Deps, type Principal } from "../iam/service.js";
+import { mediaPolicy, discussionPolicy } from "../platform/siteconfig.js";
 import { makeStore } from "../storage/adapter.js";
 import { recordRevision } from "./revisions.js";
 import { normalizeSlug, parseSlug, SLUG_RE, SLUG_MIN, SLUG_MAX } from "./slug.js";
@@ -150,11 +151,12 @@ export async function getPagePublic(pool: Pool, slug: string) { await publishDue
 // ───── نظرات ─────
 export const CommentIn = z.object({ body: z.string().trim().min(3).max(1000) }).strict();
 export async function postComment(pool: Pool, p: Principal, slug: string, body: unknown) {
-  const b = CommentIn.parse(body); const id = randomUUID();
+  const b = CommentIn.parse(body); const id = randomUUID(); const pol = await discussionPolicy(pool);
+  if (!pol.commentsEnabled) throw new HttpError(403, "comments_closed", "ثبت دیدگاه فعلاً بسته است.");
   return tx(pool, async (q) => {
     const a = (await q.query<any>("SELECT id FROM content_articles WHERE slug = $1 AND status = 'published'", [slug])).rows[0]; if (!a) throw new HttpError(404, "not_found", "مقاله پیدا نشد.");
     const n = (await q.query<any>("SELECT COUNT(*) AS n FROM content_comments WHERE user_id = $1 AND created_at > (CURRENT_TIMESTAMP(6) - INTERVAL 1 HOUR)", [p.userId])).rows[0];
-    if (Number(n.n) >= 5) throw new HttpError(429, "too_many", "تعداد نظرهای اخیر زیاد است؛ کمی بعد دوباره تلاش کن.");
+    if (Number(n.n) >= pol.maxPerHour) throw new HttpError(429, "too_many", "تعداد نظرهای اخیر زیاد است؛ کمی بعد دوباره تلاش کن.");
     await q.query("INSERT INTO content_comments(id, article_id, user_id, author_name, body) VALUES ($1,$2,$3,$4,$5)", [id, a.id, p.userId, p.name || "کاربر", b.body]);
     return { id, status: "pending" };
   });
@@ -262,8 +264,9 @@ export function sniff(b: Buffer): { mime: string; ext: string } | null {
 export const MediaIn = z.object({ contentBase64: z.string().min(8).max(2_800_000), alt: z.string().trim().max(200).default(""), name: z.string().trim().max(160).default("") }).strict();
 export async function uploadMedia(d: Deps, p: Principal, body: unknown, requestId?: string) {
   needAdmin(p); const b = MediaIn.parse(body); const buf = Buffer.from(b.contentBase64, "base64");
-  if (buf.length < 8 || buf.length > 2 * 1024 * 1024) throw new HttpError(413, "file_too_large", "حجم تصویر باید حداکثر ۲ مگابایت باشد.");
-  const k = sniff(buf); if (!k) throw new HttpError(415, "file_type_invalid", "فقط JPG، PNG یا WebP مجاز است.");
+  const pol = await mediaPolicy(d.pool);
+  if (buf.length < 8 || buf.length > pol.maxBytes) throw new HttpError(413, "file_too_large", `حجم تصویر باید حداکثر ${pol.maxKb} کیلوبایت باشد.`);
+  const k = sniff(buf); if (!k || !pol.types.has(k.mime)) throw new HttpError(415, "file_type_invalid", "نوع این تصویر مجاز نیست (طبق تنظیمات رسانه).");
   const id = randomUUID(); const key = `media-${id}.${k.ext}`; await makeStore(d.cfg).put("public", key, buf, k.mime);
   await tx(d.pool, async (q) => { await q.query("INSERT INTO media_files(id, storage_key, mime, size_bytes, alt, original_name, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)", [id, key, k.mime, buf.length, b.alt, b.name.replace(/[^\p{L}\p{N}._ -]/gu, "").slice(0, 160), p.userId]); await audit(q, { actor: p.userId, action: "media.uploaded", entity: "media", entityId: id, after: { mime: k.mime, size: buf.length }, requestId }); });
   return { id, url: `/api/files/media/${id}`, mime: k.mime, size: buf.length, alt: b.alt };

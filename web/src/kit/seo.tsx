@@ -44,11 +44,13 @@ export async function withSite(m: Metadata, o: { home?: boolean; hasImage?: bool
   const snap = await siteSnapshot(), c = snap.cfg;
   // تنظیمات در دسترس نیست (و تنظیم معتبر قابل‌اتکایی نداریم) ⇒ پاسخ محدودکننده، نه «ایندکس‌پذیر»
   if (brand.allowIndex && snap.status === "unavailable") return { ...m, robots: { index: false, follow: false } };
+  const tagline = o.home ? c?.general?.tagline?.trim() : "";
+  if (tagline && c && !c.stored.seo) { const t0 = (m.title as { absolute?: string } | undefined)?.absolute; if (t0 && !t0.includes(tagline)) return { ...m, title: { absolute: `${t0} — ${tagline}` } }; }
   if (!c || !c.stored.seo) return m;
   const site = c.seo.siteName || brand.name, abs0 = (m.title as { absolute?: string } | undefined)?.absolute;
   const raw = abs0 ? abs0.replace(new RegExp(`\\s*\\|\\s*${brand.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "") : "";
   const tpl = (t: string) => c.seo.titleTemplate.replace(/%title%/g, t).replace(/%site%|%siteName%/g, site).replace(/\s+/g, " ").trim();
-  const title = raw && !o.explicit ? tpl(raw) : abs0; const desc = o.home && c.seo.defaultDescription ? c.seo.defaultDescription : (m.description || c.seo.defaultDescription || undefined);
+  const title0 = raw && !o.explicit ? tpl(raw) : abs0; const title = tagline && title0 && !title0.includes(tagline) ? `${title0} — ${tagline}` : title0; const desc = o.home && c.seo.defaultDescription ? c.seo.defaultDescription : (m.description || c.seo.defaultDescription || undefined);
   const img = !o.hasImage && c.ogImageUrl ? [{ url: abs(c.ogImageUrl) }] : (m.openGraph?.images as never);
   const og = m.openGraph ? { ...m.openGraph, siteName: site, title: title ?? m.openGraph.title, description: desc ?? m.openGraph.description, images: img } : undefined;
   const closed = !indexable(snap);

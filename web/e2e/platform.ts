@@ -129,6 +129,21 @@ const uid = () => randomUUID().replace(/-/g, "");
     await as("arman"); await open("/panel/subscription", "[data-subscription-plan]"); check("اشتراک: فروشنده طرح و صورتحساب sandbox را می‌بیند", (await text()).includes("طرح آزمون") && !!(await page.$("[data-invoices]")));
     await page.click("[data-lp=scancel]"); check("اشتراک: لغو از UI", await until(async () => (await call("arman", "GET", `/api/seller/${aid}/subscription`)).json.subscription.autoRenew === false));
     check("اشتراک: فروش واقعی هنوز خاموش", (await call("arman", "GET", `/api/seller/${aid}/subscription`)).json.salesEnabled === false);
+    // ۸) تنظیمات همگانی/رسانه/گفت‌وگو، پیوندها، ماژول‌ها و نمای سئو
+    await as("admin");
+    await open("/admin/settings/general", "form[data-lp-form=cfgset]"); await setVal("form[data-lp-form=cfgset] [name=tagline]", "شعار آزمون"); await page.click("form[data-lp-form=cfgset] button[type=submit]");
+    check("تنظیمات همگانی: ذخیرهٔ سروری از UI", await until(async () => (await call("admin", "GET", "/api/site/public-config")).json.general.tagline === "شعار آزمون"));
+    await open("/admin/settings/media", "form[data-lp-form=cfgset]"); await setVal("form[data-lp-form=cfgset] [name=maxUploadKb]", "10"); await page.click("form[data-lp-form=cfgset] button[type=submit]");
+    check("رسانه: مقدار نامعتبر در کلاینت رد شد و ذخیره نشد", (await call("admin", "GET", "/api/admin/site-config/media")).json.value.maxUploadKb === 2048 && await page.$eval("form[data-lp-form=cfgset] [data-form-error]", (e: any) => !e.hidden && e.textContent.length > 5));
+    await setVal("form[data-lp-form=cfgset] [name=maxUploadKb]", "100"); await page.click("form[data-lp-form=cfgset] button[type=submit]");
+    check("رسانه: ذخیره از UI", await until(async () => (await call("admin", "GET", "/api/admin/site-config/media")).json.value.maxUploadKb === 100));
+    await open("/admin/settings/discussion", "form[data-lp-form=cfgset]"); await page.click("form[data-lp-form=cfgset] [name=commentsEnabled]"); await page.click("form[data-lp-form=cfgset] button[type=submit]");
+    check("گفت‌وگو: بستن دیدگاه از UI", await until(async () => (await call("admin", "GET", "/api/admin/site-config/discussion")).json.value.commentsEnabled === false));
+    await open("/admin/settings/permalinks", "[data-permalink-locked]"); check("پیوندها: قرارداد فقط‌خواندنی با /p/ دیده می‌شود", (await text()).includes("/p/{slug}"));
+    await open("/admin/settings/reading", "[data-unbuilt]"); await open("/admin/settings/writing", "[data-unbuilt]"); check("خواندن/نوشتن: صادقانه «ساخته نشده»", (await text()).includes("ساخته نشده"));
+    await open("/admin/modules", "[data-module=catalog]"); check("ماژول‌ها: وضعیت واقعی نمایش داده شد", (await text()).includes("اشتراک") && (await text()).includes("sandbox"));
+    await open("/admin/seo", "[data-seo-overview]"); check("سئو: نمای کلی ایندکس بسته در محیط آزمون", (await text()).includes("بسته"));
+    await as("arman"); const stx = await call("arman", "GET", "/api/admin/site-config/media"); check("تنظیمات: فروشنده مجاز به خواندن/نوشتن نیست", stx.status === 403);
     check("خطای جاوااسکریپت صفحه نداشتیم", errs.length === 0, errs.join(" | "));
   } catch (e) { fail = true; console.log("✗ خطای اجرا", e); }
   finally { await browser.close(); api.kill(); srv.kill(); await db.drop().catch(() => {}); }

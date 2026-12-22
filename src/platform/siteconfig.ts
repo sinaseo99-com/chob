@@ -23,7 +23,11 @@ export const AppearanceCfg = z.object({
   announcement: z.object({ enabled: z.boolean().default(false), text: z.string().trim().max(200).default(""), href: Path.nullable().default(null) }).strict().default({ enabled: false, text: "", href: null }),
   homeSections: z.object({ featured: z.boolean().default(true), categories: z.boolean().default(true), blog: z.boolean().default(true) }).strict().default({ featured: true, categories: true, blog: true }),
 }).strict().refine((a) => !a.announcement.enabled || a.announcement.text.length >= 3, { message: "متن اعلان باید حداقل ۳ نویسه باشد", path: ["announcement", "text"] });
-const SCHEMAS = { seo: SeoCfg, appearance: AppearanceCfg } as const; type Key = keyof typeof SCHEMAS;
+export const GeneralCfg = z.object({ tagline: z.string().trim().max(120).default("") }).strict();
+export const DiscussionCfg = z.object({ commentsEnabled: z.boolean().default(true), maxPerHour: z.number().int().min(1).max(60).default(5) }).strict();
+export const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MediaCfg = z.object({ maxUploadKb: z.number().int().min(50).max(2048).default(2048), allowedTypes: z.array(z.enum(MEDIA_TYPES)).min(1).default([...MEDIA_TYPES]) }).strict();
+const SCHEMAS = { seo: SeoCfg, appearance: AppearanceCfg, general: GeneralCfg, discussion: DiscussionCfg, media: MediaCfg } as const; type Key = keyof typeof SCHEMAS;
 const need = (p: Principal) => { if (!p.isAdmin) throw new HttpError(403, "forbidden", "دسترسی ندارید."); };
 const keyOf = (k: string): Key => { if (!(k in SCHEMAS)) throw new HttpError(404, "not_found", "پیدا نشد."); return k as Key; };
 
@@ -37,7 +41,7 @@ export async function writeConfig(pool: Pool, p: Principal, key: string, body: u
   need(p); const k = keyOf(key);
   const b = z.object({ expectedVersion: z.number().int().min(0), value: z.unknown() }).strict().parse(body); const v = SCHEMAS[k].parse(b.value);
   return tx(pool, async (q) => {
-    const mid = k === "seo" ? (v as z.infer<typeof SeoCfg>).ogImageMediaId : (v as z.infer<typeof AppearanceCfg>).logoMediaId;
+    const mid = k === "seo" ? (v as z.infer<typeof SeoCfg>).ogImageMediaId : k === "appearance" ? (v as z.infer<typeof AppearanceCfg>).logoMediaId : null;
     if (mid && !(await q.query("SELECT 1 FROM media_files WHERE id = $1", [mid])).rows[0]) throw new HttpError(422, "media_missing", "تصویر پیدا نشد.");
     const cur = (await q.query<any>("SELECT version, cvalue FROM site_config WHERE ckey = $1 FOR UPDATE", [k])).rows[0];
     if (!cur) {
@@ -106,11 +110,16 @@ export async function sitemapXml(pool: Pool, allowIndex: boolean, origin: string
   const { open, entries } = await sitemapEntries(pool, allowIndex, origin); if (!open) return null;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.map((e) => `<url><loc>${xe(origin + e.path)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`;
 }
+/** سیاست رسانه (اثر واقعی روی بارگذاری گالری و رسانهٔ مدیر): حداکثر حجم و نوع‌های مجاز. */
+export async function mediaPolicy(pool: Pool) { const v = (await readConfig(pool, "media")).value as z.infer<typeof MediaCfg>; return { maxBytes: v.maxUploadKb * 1024, types: new Set<string>(v.allowedTypes), maxKb: v.maxUploadKb }; }
+export async function discussionPolicy(pool: Pool) { return (await readConfig(pool, "discussion")).value as z.infer<typeof DiscussionCfg>; }
+/** نمای فقط‌خواندنیِ قرارداد پیوندهای یکتا: قابل تغییر نیست تا لینک‌های موجود، canonical و sitemap بی‌صدا خراب نشوند. */
+export const permalinkContract = () => ({ editable: false, reason: "تغییر قالب پیوند یکتا بدون نگاشت کامل ریدایرکت پیوندهای قدیمی ممکن نیست؛ تا آن زمان قرارداد ثابت است.", paths: { product: "/p/{slug}", seller: "/s/{slug}", article: "/blog/{slug}", page: "/{slug}" }, slugRule: "حروف/ارقام (فارسی مجاز)، خط‌تیره و زیرخط؛ حداکثر ۱۱۹ نویسه" });
 /** پیکربندی عمومیِ بدون راز برای رندر سمت سرور سایت (سئو + ظاهر + نشانی رسانه‌ها). */
 export async function publicConfig(pool: Pool) {
-  const [seo, appearance] = [await readConfig(pool, "seo"), await readConfig(pool, "appearance")];
+  const [seo, appearance, general] = [await readConfig(pool, "seo"), await readConfig(pool, "appearance"), await readConfig(pool, "general")];
   const s = seo.value as z.infer<typeof SeoCfg>, a = appearance.value as z.infer<typeof AppearanceCfg>;
-  return { seo: s, appearance: a, stored: { seo: seo.stored, appearance: appearance.stored }, ogImageUrl: s.ogImageMediaId ? `/api/files/media/${s.ogImageMediaId}` : null, logoUrl: a.logoMediaId ? `/api/files/media/${a.logoMediaId}` : null };
+  return { seo: s, appearance: a, general: general.value as z.infer<typeof GeneralCfg>, stored: { seo: seo.stored, appearance: appearance.stored }, ogImageUrl: s.ogImageMediaId ? `/api/files/media/${s.ogImageMediaId}` : null, logoUrl: a.logoMediaId ? `/api/files/media/${a.logoMediaId}` : null };
 }
 /** پر کردن گروهی عنوان سئوی خالی از روی قالب. apply=false فقط پیش‌نمایش (بدون نوشتن). نسخه/ممیزی حفظ می‌شود. */
 export async function bulkFillSeoTitle(pool: Pool, p: Principal, body: unknown, requestId?: string) {
@@ -127,4 +136,24 @@ export async function bulkFillSeoTitle(pool: Pool, p: Principal, body: unknown, 
     }
     return { entity: b.entity, applied: b.apply, count: plan.length, samples: plan.slice(0, 5) };
   });
+}
+
+/** نمای مدیریتیِ وضعیت واقعی ماژول‌ها و سئو (فقط‌خواندنی؛ همه از دادهٔ همین سامانه). */
+export async function platformOverview(pool: Pool, p: Principal, allowIndex: boolean, origin: string) {
+  need(p); const n = async (q: string) => Number((await pool.query<any>(q)).rows[0].n);
+  const seo = (await readSeo(pool)).value; const sm = await sitemapEntries(pool, allowIndex, origin);
+  const products = await n("SELECT COUNT(*) n FROM catalog_products WHERE status = 'published' AND is_sample = 0"), samples = await n("SELECT COUNT(*) n FROM catalog_products WHERE status = 'published' AND is_sample = 1");
+  const convs = await n("SELECT COUNT(*) n FROM msg_conversations"), subs = await n("SELECT COUNT(*) n FROM sub_subscriptions WHERE status = 'active'"), jobs = await n("SELECT COUNT(*) n FROM imp_jobs WHERE status = 'applied'");
+  const redirects = await n("SELECT COUNT(*) n FROM seo_redirects"), cfgs = await n("SELECT COUNT(*) n FROM site_config");
+  return {
+    modules: [
+      { key: "catalog", title: "کاتالوگ و موجودی", state: "active", detail: `${products} محصول واقعی منتشرشده؛ ${samples} نمونه (خارج از ایندکس)` },
+      { key: "messages", title: "پیام مشتری و فروشنده", state: "active", detail: `${convs} گفتگو؛ بدون پیامک/اعلان بیرونی` },
+      { key: "import-export", title: "درون‌ریزی/برون‌بری قیمت و موجودی", state: "active", detail: `${jobs} درون‌ریزی اعمال‌شده` },
+      { key: "subscriptions", title: "اشتراک فروشندگان", state: "sandbox", detail: `${subs} اشتراک آزمایشی فعال؛ فروش واقعی خاموش و بدون پرداخت واقعی` },
+      { key: "seo", title: "سئو و ایندکس", state: allowIndex && seo.indexing !== "closed" ? "open" : "closed", detail: allowIndex ? (seo.indexing === "closed" ? "از پنل بسته شده" : "محیط اجازهٔ ایندکس می‌دهد") : "محیط آزمایشی/دمو: ایندکس همیشه بسته" },
+      { key: "site-settings", title: "تنظیمات سایت", state: "active", detail: `${cfgs} سند تنظیم ذخیره‌شده` },
+    ],
+    seo: { allowIndex, indexing: seo.indexing, sitemapOpen: sm.open, sitemapUrls: sm.entries.length, sitemapKinds: Object.fromEntries(["product", "seller", "article", "page"].map((k) => [k, sm.entries.filter((e) => e.kind === k).length])), redirects, disallowPaths: seo.disallowPaths.length },
+  };
 }

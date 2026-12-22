@@ -6,6 +6,7 @@ import { audit, HttpError, type Deps, type Principal } from "../iam/service.js";
 import { getOne } from "../catalog/service.js";
 import { sniff } from "../content/service.js";
 import { makeStore } from "../storage/adapter.js";
+import { mediaPolicy } from "./siteconfig.js";
 
 export const MAX_IMAGES = 12;
 const ID = (v: unknown) => { const x = z.string().uuid().safeParse(v); if (!x.success) throw new HttpError(404, "not_found", "پیدا نشد."); return x.data; };
@@ -21,8 +22,9 @@ export async function publicImages(pool: Pool, slug: string) {
 }
 export async function addImage(d: Deps, p: Principal, slug: string, body: unknown, requestId?: string) {
   const pr = await getOne(d.pool, p, slug); const b = Up.parse(body); const buf = Buffer.from(b.contentBase64, "base64");
-  if (buf.length < 8 || buf.length > 2 * 1024 * 1024) throw new HttpError(413, "file_too_large", "حجم تصویر باید حداکثر ۲ مگابایت باشد.");
-  const k = sniff(buf); if (!k) throw new HttpError(415, "file_type_invalid", "فقط JPG، PNG یا WebP مجاز است.");
+  const pol = await mediaPolicy(d.pool);
+  if (buf.length < 8 || buf.length > pol.maxBytes) throw new HttpError(413, "file_too_large", `حجم تصویر باید حداکثر ${pol.maxKb} کیلوبایت باشد.`);
+  const k = sniff(buf); if (!k || !pol.types.has(k.mime)) throw new HttpError(415, "file_type_invalid", "نوع این تصویر مجاز نیست (طبق تنظیمات رسانه).");
   const n = Number((await d.pool.query<any>("SELECT COUNT(*) n FROM catalog_product_images WHERE product_id = $1", [pr.uuid])).rows[0].n);
   if (n >= MAX_IMAGES) throw new HttpError(409, "gallery_full", `حداکثر ${MAX_IMAGES} تصویر برای هر محصول مجاز است.`);
   const mid = randomUUID(), iid = randomUUID(), key = `media-${mid}.${k.ext}`;

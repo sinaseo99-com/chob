@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api-server";
 export interface SiteCfg {
   seo: { siteName: string; titleTemplate: string; defaultDescription: string; twitterCard: "summary" | "summary_large_image"; indexing: "inherit" | "closed"; disallowPaths: string[]; sitemap: { products: boolean; articles: boolean; pages: boolean } };
   appearance: { accentColor: string | null; density: "comfortable" | "compact"; footerNote: string; announcement: { enabled: boolean; text: string; href: string | null }; homeSections: { featured: boolean; categories: boolean; blog: boolean } };
+  general?: { tagline: string };
   stored: { seo: boolean; appearance: boolean }; ogImageUrl: string | null; logoUrl: string | null;
 }
 /** وضعیت پیکربندی: ok = تازه از API؛ stale = شکست دریافت ولی تنظیم معتبر قبلی هنوز در بازهٔ مجاز؛ unavailable = شکست بدون تنظیم معتبرِ قابل‌اتکا؛ none = دمو/بدون API (تنظیمی وجود ندارد). */

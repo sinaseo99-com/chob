@@ -35,6 +35,8 @@ export function registerPlatformApi(app: FastifyInstance, d: Deps, g: Guards) {
   app.put("/api/admin/site-config/:key", async (req) => site.writeConfig(P, g.needAdmin(req), par(req, "key"), req.body, req.id));
   app.post("/api/admin/seo/bulk-fill", async (req) => site.bulkFillSeoTitle(P, g.needAdmin(req), req.body, req.id));
   const allow = () => d.cfg.APP_ENV !== "production" ? process.env.NEXT_PUBLIC_ALLOW_INDEX === "1" : process.env.NEXT_PUBLIC_ALLOW_INDEX === "1";
+  app.get("/api/admin/platform/overview", async (req, reply) => reply.header("cache-control", "no-store").send(await site.platformOverview(P, g.needAdmin(req), allow(), origin(d))));
+  app.get("/api/site/permalinks", async (_req, reply) => reply.header("cache-control", "no-store").send(site.permalinkContract()));
   app.get("/api/site/public-config", async (_req, reply) => reply.header("cache-control", "no-store").send(await site.publicConfig(P)));
   app.get("/api/site/sitemap-entries", async (_req, reply) => reply.header("cache-control", "no-store").send(await site.sitemapEntries(P, allow(), origin(d))));
   app.get("/api/seo/robots.txt", async (_req, reply) => reply.header("content-type", "text/plain; charset=utf-8").send(await site.robotsText(P, allow(), origin(d))));

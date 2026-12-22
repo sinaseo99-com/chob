@@ -227,6 +227,55 @@ describe("درون‌ریزی و برون‌بری", () => {
   });
 });
 
+describe("تنظیمات همگانی/رسانه/گفت‌وگو/پیوندها: ذخیرهٔ سروری، مجوز و اثر واقعی", () => {
+  const put = async (key: string, value: unknown, cookie = admin) => { const cur = (await call("GET", `/api/admin/site-config/${key}`, { cookie: admin })).json(); return call("PUT", `/api/admin/site-config/${key}`, { cookie, body: { expectedVersion: cur.version, value } }); };
+  it("مجوز: فقط مدیر می‌نویسد؛ مقدار نامعتبر رد می‌شود؛ ممیزی و نسخه ثبت می‌شود", async () => {
+    for (const k of ["general", "discussion", "media"]) { expect((await call("PUT", `/api/admin/site-config/${k}`, { cookie: arman, body: { expectedVersion: 0, value: {} } })).statusCode).toBe(403); expect((await call("GET", `/api/admin/site-config/${k}`, { cookie: c1 })).statusCode).toBe(403); }
+    expect((await put("media", { maxUploadKb: 10, allowedTypes: ["image/png"] })).statusCode).toBe(400); expect((await put("media", { maxUploadKb: 100, allowedTypes: [] })).statusCode).toBe(400); expect((await put("discussion", { commentsEnabled: true, maxPerHour: 0 })).statusCode).toBe(400);
+    expect((await put("general", { tagline: "x".repeat(121) })).statusCode).toBe(400); expect((await put("general", { tagline: "ساخته‌شده برای خانه", extra: 1 })).statusCode).toBe(400);
+    const ok = await put("general", { tagline: "همه‌چیز برای خانهٔ چوبی" }); expect(ok.statusCode, ok.body).toBe(200); expect(ok.json().version).toBeGreaterThanOrEqual(1);
+    expect((await call("GET", "/api/site/public-config")).json().general.tagline).toBe("همه‌چیز برای خانهٔ چوبی");
+    // نسخه‌ی قدیمی ⇒ ۴۰۹
+    expect((await call("PUT", "/api/admin/site-config/general", { cookie: admin, body: { expectedVersion: 0, value: { tagline: "قدیمی" } } })).statusCode).toBe(409);
+    expect(Number((await sql("SELECT COUNT(*) n FROM ops_audit_log WHERE action = 'site_config.changed' AND entity_id = 'general'"))[0].n)).toBeGreaterThanOrEqual(1);
+  });
+  it("رسانه: حجم و نوع مجاز روی بارگذاری گالری و رسانهٔ مدیر اثر می‌گذارد", async () => {
+    const p = await mkProduct(arman, "arman"); const base = `/api/panel/products/${p.slug}/images`;
+    expect((await put("media", { maxUploadKb: 50, allowedTypes: ["image/png"] })).statusCode).toBe(200);
+    expect((await call("POST", base, { cookie: arman, body: { contentBase64: png(90), alt: "ok" } })).statusCode).toBe(201); // PNG کوچک مجاز
+    const big = Buffer.concat([PNG, Buffer.alloc(60 * 1024, 1)]).toString("base64"); const r = await call("POST", base, { cookie: arman, body: { contentBase64: big, alt: "big" } }); expect(r.statusCode).toBe(413); expect(r.body).toContain("50"); // حجم بیش از ۵۰ کیلوبایت
+    expect((await call("POST", "/api/admin/content/media", { cookie: admin, body: { contentBase64: big, alt: "b" } })).statusCode).toBe(413);
+    const webp = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0, 0, 0, 0]), Buffer.from("WEBPVP8 "), Buffer.alloc(20)]).toString("base64");
+    expect((await call("POST", base, { cookie: arman, body: { contentBase64: webp, alt: "w" } })).statusCode).toBe(415); // WebP دیگر مجاز نیست
+    expect((await put("media", { maxUploadKb: 2048, allowedTypes: ["image/jpeg", "image/png", "image/webp"] })).statusCode).toBe(200);
+  });
+  it("گفت‌وگو: بستن دیدگاه‌ها و سقف ساعتی اثر واقعی دارد", async () => {
+    const art = await call("POST", "/api/admin/content/articles", { cookie: admin, body: { slug: "post-comments-x", title: "مقالهٔ دیدگاه", body: "متن", status: "published" } }); expect(art.statusCode, art.body).toBe(201);
+    const send = () => call("POST", "/api/content/articles/post-comments-x/comments", { cookie: c1, body: { body: "دیدگاه آزمایشی" } });
+    expect((await put("discussion", { commentsEnabled: false, maxPerHour: 5 })).statusCode).toBe(200); const closed = await send(); expect(closed.statusCode).toBe(403); expect(closed.body).toContain("comments_closed");
+    expect((await put("discussion", { commentsEnabled: true, maxPerHour: 1 })).statusCode).toBe(200);
+    const first = await send(); expect(first.statusCode, first.body).toBe(201); expect((await send()).statusCode).toBe(429);
+    expect((await put("discussion", { commentsEnabled: true, maxPerHour: 5 })).statusCode).toBe(200);
+  });
+  it("پیوندهای یکتا: قرارداد فقط‌خواندنی و عمومی؛ تنظیم قابل نوشتن وجود ندارد", async () => {
+    const j = (await call("GET", "/api/site/permalinks")).json(); expect(j.editable).toBe(false); expect(j.paths.product).toBe("/p/{slug}");
+    expect((await call("PUT", "/api/admin/site-config/permalinks", { cookie: admin, body: { expectedVersion: 0, value: { product: "/product/{slug}" } } })).statusCode).toBe(404);
+  });
+});
+
+describe("نمای مدیریتی ماژول‌ها و سئو (فقط‌خواندنی)", () => {
+  it("فقط مدیر؛ داده از وضعیت واقعی؛ محیط تست ایندکس را بسته نشان می‌دهد", async () => {
+    expect((await call("GET", "/api/admin/platform/overview", { cookie: arman })).statusCode).toBe(403);
+    expect((await call("GET", "/api/admin/platform/overview")).statusCode).toBe(401);
+    const r = await call("GET", "/api/admin/platform/overview", { cookie: admin }); expect(r.statusCode, r.body).toBe(200);
+    const j = r.json(); expect(j.modules.map((m: any) => m.key)).toEqual(expect.arrayContaining(["catalog", "messages", "subscriptions", "seo"]));
+    expect(j.modules.find((m: any) => m.key === "subscriptions").state).toBe("sandbox");
+    expect(typeof j.seo.sitemapUrls).toBe("number"); expect(j.seo.sitemapOpen).toBe(j.seo.allowIndex && j.seo.indexing !== "closed");
+    const n = Number((await sql("SELECT COUNT(*) n FROM catalog_products WHERE status = 'published' AND is_sample = 0"))[0].n);
+    expect(j.modules.find((m: any) => m.key === "catalog").detail).toContain(`${n} محصول`);
+  });
+});
+
 describe("درون‌ریزی/برون‌بری نسخهٔ مدیر: دامنهٔ فروشندهٔ صریح و مجوز", () => {
   it("فقط مدیر؛ فروشندهٔ ناموجود ۴۰۴؛ دامنه همان فروشنده (SKU فروشندهٔ دیگر خطا)؛ اعمال با نام مدیر ممیزی می‌شود", async () => {
     const a = await sid("arman"), ch = await sid("choob"); const p = await mkProduct(arman, "arman", { price: "100000000" }), other = await mkProduct(choob, "choob", { price: "100000000" });

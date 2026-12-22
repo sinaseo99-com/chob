@@ -35,6 +35,19 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.doUnmock("@/lib/api-server"); });
 const tick = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
 
+describe("شعار سایت (تنظیمات همگانی) در عنوان صفحهٔ اصلی", () => {
+  it("فقط در صفحهٔ اصلی و فقط وقتی تنظیم شده؛ تکراری اضافه نمی‌شود", async () => {
+    const { withSite, kitSeo } = await import("@/kit/seo");
+    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_ALLOW_INDEX", "1");
+    vi.doMock("@/lib/api-server", () => ({ apiFetch: async () => ({ status: 200, json: async () => ({ ...cfgBody("inherit", false), general: { tagline: "همه‌چیز برای خانه" } }) }) }));
+    const m2 = await import("@/kit/seo");
+    const home = await m2.withSite(m2.kitSeo({ title: "خانه", description: "د", path: "/" }), { home: true }); expect(JSON.stringify(home.title)).toContain("همه‌چیز برای خانه");
+    const other = await m2.withSite(m2.kitSeo({ title: "ت", description: "د", path: "/p/x" })); expect(JSON.stringify(other.title)).not.toContain("همه‌چیز برای خانه");
+    expect(JSON.stringify((await m2.withSite(home, { home: true })).title).split("همه‌چیز برای خانه").length).toBe(2);
+    void withSite; void kitSeo;
+  });
+});
+
 describe("محیط آزمایشی/دمو: همیشه بسته", () => {
   it("دمو و allowIndex خاموش: robots/sitemap/متا بسته، حتی اگر تنظیم ذخیره‌شده باز باشد", async () => {
     for (const env of [{ demo: "1", allow: "1" }, { allow: "" }, { allow: "0" }]) {
